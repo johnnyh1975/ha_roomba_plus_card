@@ -23,7 +23,7 @@ import type { MapLayer } from './zones/map-zone.js';
 import { diagnosticsData, diagnosticsMarkdown, renderDiagnostics } from './diagnostics.js';
 import { isPureClickKey, clickReducer, ClickState, ClickPayload } from './click-reducers.js';
 import { t, resolveLang } from './i18n/index.js';
-import { planAction } from './action-plan.js';
+import { planAction, passesOption } from './action-plan.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
 import { checkMinimums, fetchIntegrationVersion, renderVersionNotice, VersionProblem } from './version-check.js';
 
@@ -1184,20 +1184,6 @@ class RoombaPlusCard extends HTMLElement {
     }
   }
 
-  /**
-   * v2.1.0 A5 — subscribe to the integration's roomba_plus_mission_completed
-   * event so history reloads promptly at mission end, instead of relying solely
-   * on the binary_sensor.*_mission_active on→off transition (which only fires
-   * if the card happens to be rendered and processing hass updates at that
-   * instant). The state-transition trigger remains as a fallback and for
-   * environments without a WS connection.
-   *
-   * - Lazy: runs on the first hass that exposes a connection.
-   * - Idempotent: a subscribing flag + unsub handle prevent double-subscribe.
-   * - Multi-robot-safe: filters events by entry_id against this robot's own
-   *   resolved config_entry_id, so one robot's completion never reloads
-   *   another's history.
-   */
   /** v2.5.0: compare HA and integration with the card's minimums once; a
    *  notice appears at the top of the card only when something is below. */
   private maybeCheckVersions(): void {
@@ -1214,6 +1200,20 @@ class RoombaPlusCard extends HTMLElement {
     });
   }
 
+  /**
+   * v2.1.0 A5 — subscribe to the integration's roomba_plus_mission_completed
+   * event so history reloads promptly at mission end, instead of relying solely
+   * on the binary_sensor.*_mission_active on→off transition (which only fires
+   * if the card happens to be rendered and processing hass updates at that
+   * instant). The state-transition trigger remains as a fallback and for
+   * environments without a WS connection.
+   *
+   * - Lazy: runs on the first hass that exposes a connection.
+   * - Idempotent: a subscribing flag + unsub handle prevent double-subscribe.
+   * - Multi-robot-safe: filters events by entry_id against this robot's own
+   *   resolved config_entry_id, so one robot's completion never reloads
+   *   another's history.
+   */
   private maybeSubscribeMissionEvents(): void {
     if (this.missionEventUnsub || this.missionEventSubscribing) return;
     const conn = this._hass?.connection;
@@ -2035,11 +2035,9 @@ class RoombaPlusCard extends HTMLElement {
     try {
       // Set cleaning passes via select entity first (spec: "Tapping calls select.select_option")
       const passesId = (robot(this._hass, n).id('select', 'cleaning_passes') ?? '');
-      if (this.passes !== 'Auto' && this._hass.states[passesId]) {
-        await this._hass.callService('select', 'select_option', {
-          entity_id: passesId,
-          option: CHIP_TO_OPTION[this.passes] ?? this.passes,
-        });
+      const passesOpt = passesOption(this.passes, !!this._hass.states[passesId], CHIP_TO_OPTION);
+      if (passesOpt !== null) {
+        await this._hass.callService('select', 'select_option', { entity_id: passesId, option: passesOpt });
       }
       await this._hass.callService('roomba_plus', 'clean_room', {
         entity_id: entity,

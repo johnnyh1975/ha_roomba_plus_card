@@ -8,7 +8,7 @@ import { classicI7, primeCombo } from './fixtures/robots';
 describe('statusRole', () => {
   it('Classic: phase from the phase sensor, no dock activity', () => {
     const s = statusRole(classicI7(), 'i7');
-    expect(s.phase).toBe('charge');
+    expect(s.phase).toBe('charging');
     expect(s.phaseId).toBe('sensor.i7_phase');
     expect(s.dockActivityPhase).toBeNull();
     expect(s.offline).toBe(false);

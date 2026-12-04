@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCalibrationTransform, calibrationToImagePct, calibrationToImagePctNum, CALIBRATION_CANVAS_PX } from '../src/calibration';
+import { buildCalibrationTransform } from '../src/calibration';
 
 // Matches the integration's own anchor construction: (minX,minY), (maxX,minY),
 // (maxX,maxY) — point0→1 share Y (X-axis sample), point1→2 share X (Y-axis
@@ -82,21 +82,6 @@ describe('buildCalibrationTransform', () => {
   });
 });
 
-describe('calibrationToImagePct / calibrationToImagePctNum', () => {
-  const cal = buildCalibrationTransform(points)!;
-
-  it('converts to CSS percentage strings relative to the 600px canvas', () => {
-    const pct = calibrationToImagePct(cal, 0, 0);
-    expect(pct.left).toBe((300 / CALIBRATION_CANVAS_PX * 100).toFixed(1) + '%');
-    expect(pct.top).toBe((240 / CALIBRATION_CANVAS_PX * 100).toFixed(1) + '%');
-  });
-
-  it('converts to numeric percentages for SVG point lists', () => {
-    const pct = calibrationToImagePctNum(cal, 0, 0);
-    expect(pct.x).toBeCloseTo(300 / CALIBRATION_CANVAS_PX * 100, 5);
-    expect(pct.y).toBeCloseTo(240 / CALIBRATION_CANVAS_PX * 100, 5);
-  });
-});
 
 // ── v3.0.2 #38: a full affine map (mirror, quarter turns) ───────────────
 import { affineFrom3, invertAffine, composeAffine, applyAffine } from '../src/calibration';

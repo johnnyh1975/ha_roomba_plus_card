@@ -1,8 +1,8 @@
 /**
  * relevant-entity-ids.ts — the render guard's watch list.
  *
- * `set hass()` re-renders only when one of these entities changes state or
- * last_changed.
+ * `set hass()` re-renders only when one of these entities changes state,
+ * last_changed or last_updated.
  *
  * v3.0 (Plan v3 invariant 4): the list is no longer hand-maintained. It is
  * every entity of the robot — the registry index of registry.ts (same device,

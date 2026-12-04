@@ -111,23 +111,3 @@ export function buildCalibrationTransform(points: CalibrationPoint[]): Calibrati
   if (!m) return null;
   return { toPx: (xMm: number, yMm: number) => applyAffine(m, xMm, yMm), matrix: m };
 }
-
-/** CSS-percentage variant, matching mmToImagePct's {left, top} string shape. */
-export function calibrationToImagePct(
-  cal: CalibrationTransform, xMm: number, yMm: number,
-): { left: string; top: string } {
-  const { x, y } = cal.toPx(xMm, yMm);
-  return {
-    left: (x / CALIBRATION_CANVAS_PX * 100).toFixed(1) + '%',
-    top:  (y / CALIBRATION_CANVAS_PX * 100).toFixed(1) + '%',
-  };
-}
-
-/** Numeric-percentage variant, matching mmToImagePctNum's {x, y} shape
- *  (for SVG polygon point lists, which need raw numbers). */
-export function calibrationToImagePctNum(
-  cal: CalibrationTransform, xMm: number, yMm: number,
-): { x: number; y: number } {
-  const { x, y } = cal.toPx(xMm, yMm);
-  return { x: x / CALIBRATION_CANVAS_PX * 100, y: y / CALIBRATION_CANVAS_PX * 100 };
-}

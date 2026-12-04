@@ -28,7 +28,7 @@ export function classicI7(overrides: Row[] = []): HomeAssistant {
   const rows: Row[] = [
     ['vacuum.i7', null, 'docked', { friendly_name: 'i7', favorites: [{ id: 'f1', name: 'Kitchen quick' }] }],
     ['sensor.i7_battery', null, '88', { device_class: 'battery', unit_of_measurement: '%' }],
-    ['sensor.i7_phase', 'phase', 'charge'],
+    ['sensor.i7_phase', 'phase', 'charging'],
     ['sensor.i7_readiness', 'readiness', 'ready'],
     ['sensor.i7_error', 'error', 'unknown'], // None while no live error (sensor_helpers.py:150)
     ['sensor.i7_last_error_code', 'last_error_code', '0'],
@@ -55,7 +55,7 @@ export function primeCombo(overrides: Row[] = []): HomeAssistant {
   const rows: Row[] = [
     ['vacuum.combo', null, 'docked', { friendly_name: 'Combo', favorites: [{ id: '42', name: 'After dinner' }] }],
     ['sensor.combo_battery', null, '91', { device_class: 'battery', unit_of_measurement: '%' }],
-    ['sensor.combo_prime_phase', 'phase', 'charge', { dock_task: null, cleaning: null }],
+    ['sensor.combo_prime_phase', 'phase', 'charging', { dock_task: null, cleaning: null }],
     ['sensor.combo_prime_readiness', 'readiness', 'ready', { code: 0 }],
     ['sensor.combo_prime_error', 'error', 'unknown', {}],
     ['sensor.combo_prime_firmware_version', 'prime_firmware_version', '1.2.3'],
