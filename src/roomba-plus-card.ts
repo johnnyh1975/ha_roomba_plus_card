@@ -11,6 +11,7 @@ import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient } from './mission-api.js';
 import { timeSince, isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
+import { applyPrimarySurface } from './theme-contrast.js';
 import { renderRoomSelectorZone } from './zones/room-selector-zone.js';
 import { renderAlertZone, collectAlerts } from './zones/alert-zone.js';
 import { renderHouseholdZone, renderHouseholdSkeleton } from './zones/household-zone.js';
@@ -598,6 +599,7 @@ class RoombaPlusCard extends HTMLElement {
         : main;
     }
 
+    applyPrimarySurface(this);
     litRender(html`
       <ha-card class="rpc-card">
         ${this.renderRobotSelectorBar(lang)}

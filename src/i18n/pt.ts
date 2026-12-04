@@ -63,6 +63,8 @@ export const pt: TranslationDict = {
   'settings.alwaysFinish': 'Terminar sempre',
   'settings.gentleMode': 'Modo suave',
   'settings.carpetBoost': 'Reforço em tapetes',
+  'settings.on': 'Ligado',
+  'settings.off': 'Desligado',
   'settings.settingsLabel': 'Definições',
   'diag.title': 'Diagnóstico do cartão',
   'diag.versions': 'Cartão {card} · Home Assistant {ha} · integração {integration}',

@@ -62,6 +62,8 @@ export const nl: TranslationDict = {
   'settings.alwaysFinish': 'Altijd afmaken',
   'settings.gentleMode': 'Zachte modus',
   'settings.carpetBoost': 'Tapijt-boost',
+  'settings.on': 'Aan',
+  'settings.off': 'Uit',
   'settings.settingsLabel': 'Instellingen',
   'diag.title': 'Kaartdiagnose',
   'diag.versions': 'Kaart {card} · Home Assistant {ha} · integratie {integration}',

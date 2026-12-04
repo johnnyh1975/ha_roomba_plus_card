@@ -212,7 +212,7 @@ describe('renderRoomSelectorZone() — Wave B3 settings panel', () => {
       [`select.${n}_carpet_boost_select`]: st('Boost', { options: ['Auto', 'Boost', 'Off'] }),
     }, { settingsPanelOpen: true });
     const html = renderRoomSelectorZone(p);
-    expect(html).toContain('Boost ▼');
+    expect(html).toContain('Boost <span aria-hidden="true">▼</span>');
     expect(html).toContain('data-cycle-entity');
   });
 
@@ -340,14 +340,14 @@ describe('renderSettingsPanel()', () => {
     const html = renderSettingsPanel(hass, cfg, n, true);
     expect(html).toContain('Gentle mode');
     expect(html).toContain(`data-switch-entity="switch.${n}_gentle_mode"`);
-    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-checked="true"');
   });
 
   it('gentle_mode toggle reflects off state', () => {
     const hass = makeHass({ [`switch.${n}_gentle_mode`]: st('off') });
     const html = renderSettingsPanel(hass, cfg, n, true);
     const row = html.match(/<button[^>]*data-switch-entity="switch\.roomba_gentle_mode"[^>]*>/)?.[0] ?? '';
-    expect(row).toContain('aria-pressed="false"');
+    expect(row).toContain('aria-checked="false"');
     expect(row).not.toContain('rpc-setting-on');
   });
 
@@ -442,7 +442,7 @@ describe('renderSettingsPanel() — v2.5.0 F9 carpet boost', () => {
       [`select.${n}_carpet_boost_select`]: st('automatic', { options: ['automatic', 'eco', 'performance'] }),
     });
     const html = renderSettingsPanel(hass, baseConfig, n, true);
-    expect(html).toContain('Automatic ▼');
+    expect(html).toContain('Automatic <span aria-hidden="true">▼</span>');
     expect(html).toContain('data-cycle-current="automatic"');
     expect(html).toContain('&quot;performance&quot;');
   });
@@ -481,5 +481,25 @@ describe('renderRoomSelectorZone() — v3.0 Prime', () => {
     const one = primeCombo();
     expect(render(one)).not.toContain('rpc-floor-label');
     expect(render(one)).toContain('data-room="Bath"');
+  });
+});
+
+describe('v3.1 (U32, U36) — named switches, pressed chips', () => {
+  it('a setting is a switch named by its label, with On/Off in words', () => {
+    const html = renderSettingsPanel(makeHass({ [`switch.${n}_edge_clean`]: st('on') }), baseConfig, n, true);
+    expect(html).toContain('role="switch"');
+    expect(html).toContain('id="rpc-setting-edge_clean"');
+    expect(html).toContain('aria-labelledby="rpc-setting-edge_clean"');
+    expect(html).toMatch(/<\/span> On\s*<\/button>/);
+  });
+  it('the passes chips say which one is pressed', () => {
+    const p = props({ ...defaultCaps, hasSmartZones: true }, {
+      'vacuum.roomba': st('docked'),
+      [`select.${n}_smart_zone_select`]: st('Kitchen', { options: ['Kitchen'] }),
+      [`select.${n}_cleaning_passes`]: st('auto'),
+    });
+    const html = renderRoomSelectorZone({ ...p, passes: '×2' });
+    expect(html).toMatch(/data-pass="×2" aria-pressed="true"/);
+    expect(html).toMatch(/data-pass="Auto" aria-pressed="false"/);
   });
 });

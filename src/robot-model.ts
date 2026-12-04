@@ -402,6 +402,41 @@ export function batteryRole(hass: HomeAssistant, n: string, r: RobotEntities = r
   return { level: Math.max(0, Math.min(100, Math.round(raw))), charging: phase === 'charging' || phase === 'charging_mid_mission' };
 }
 
+// ── clean options (v3.1, B5) ──────────────────────────────────────────────
+
+export type CleanSwitchKey = 'edge_clean' | 'always_finish' | 'gentle_mode';
+
+export interface CleanOptionsRole {
+  /** `select.*_cleaning_passes` (Classic). */
+  passes: { id: string; state: string } | null;
+  /** On/off settings that shape how the robot cleans. */
+  switches: { key: CleanSwitchKey; id: string; on: boolean }[];
+  /** Carpet boost; since integration 4.2.15 only where the robot reports
+   *  the capability. A row left `unavailable` counts as absent (v2.5.0 F9). */
+  carpetBoost: { id: string; state: string; options: string[] } | null;
+}
+
+export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {
+  const sw = (key: CleanSwitchKey, s: HAState | undefined, id: string | null) =>
+    s && id ? [{ key, id, on: s.state === 'on' }] : [];
+  // Literal keys in the r.st()/r.id() calls for scripts/contract_check.py.
+  const passes = r.st('select', 'cleaning_passes');
+  const passesId = r.id('select', 'cleaning_passes');
+  const carpet = r.st('select', 'carpet_boost_select');
+  const carpetId = r.id('select', 'carpet_boost_select');
+  return {
+    passes: passes && passesId ? { id: passesId, state: passes.state } : null,
+    switches: [
+      ...sw('edge_clean', r.st('switch', 'edge_clean'), r.id('switch', 'edge_clean')),
+      ...sw('always_finish', r.st('switch', 'always_finish'), r.id('switch', 'always_finish')),
+      ...sw('gentle_mode', r.st('switch', 'gentle_mode'), r.id('switch', 'gentle_mode')),
+    ],
+    carpetBoost: carpet && carpetId && carpet.state !== 'unavailable'
+      ? { id: carpetId, state: carpet.state, options: Array.isArray(carpet.attributes?.options) ? carpet.attributes.options.map(String) : [] }
+      : null,
+  };
+}
+
 // ── whole model ───────────────────────────────────────────────────────────
 
 export interface RobotModel {
@@ -417,6 +452,7 @@ export interface RobotModel {
   connectivity: ConnectivityRole;
   readiness: ReadinessRole;
   battery: BatteryRole | null;
+  cleanOptions: CleanOptionsRole;
 }
 
 export function robotModel(hass: HomeAssistant, n: string): RobotModel {
@@ -434,5 +470,6 @@ export function robotModel(hass: HomeAssistant, n: string): RobotModel {
     connectivity: connectivityRole(hass, n, r),
     readiness: readinessRole(hass, n, r),
     battery: batteryRole(hass, n, r),
+    cleanOptions: cleanOptionsRole(hass, n, r),
   };
 }

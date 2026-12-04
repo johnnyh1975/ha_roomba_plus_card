@@ -68,6 +68,8 @@ export const en = {
   'settings.alwaysFinish': 'Always finish',
   'settings.gentleMode': 'Gentle mode',
   'settings.carpetBoost': 'Carpet boost',
+  'settings.on': 'On',
+  'settings.off': 'Off',
   'settings.settingsLabel': 'Settings',
   'diag.title': 'Card diagnostics',
   'diag.versions': 'Card {card} · Home Assistant {ha} · integration {integration}',

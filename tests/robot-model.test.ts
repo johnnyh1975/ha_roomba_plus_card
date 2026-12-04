@@ -238,3 +238,73 @@ describe('roomsRole — I13 segment_type', () => {
     expect(roomsRole(hass, 'combo').rooms).toEqual(['Kitchen', 'Bedroom']);
   });
 });
+
+// ── v3.1 (B5) — connectivity, readiness, battery, clean options ──────────
+import { connectivityRole, readinessRole, batteryRole, cleanOptionsRole } from '../src/robot-model';
+import { makeHass, st } from './helpers';
+
+describe('connectivityRole', () => {
+  const n = 'roomba';
+  it('ok without signals', () => expect(connectivityRole(makeHass({ 'vacuum.roomba': st('docked') }), n).state).toBe('ok'));
+  it('no contact from the phase', () =>
+    expect(connectivityRole(makeHass({ 'vacuum.roomba': st('docked'), 'sensor.roomba_phase': st('no_contact') }), n).state).toBe('no_contact'));
+  it('Classic: MQTT stale → robot offline, before a lost cloud', () =>
+    expect(connectivityRole(makeHass({ 'vacuum.roomba': st('docked'), 'binary_sensor.roomba_mqtt_stale': st('on'), 'binary_sensor.roomba_cloud_connected': st('off') }), n).state).toBe('robot_offline'));
+  it('Classic: only the cloud gone', () =>
+    expect(connectivityRole(makeHass({ 'vacuum.roomba': st('docked'), 'binary_sensor.roomba_cloud_connected': st('off') }), n).state).toBe('cloud_offline'));
+  it('Prime: connected off → no contact; health error → cloud offline', () => {
+    expect(connectivityRole(primeCombo([['binary_sensor.combo_connected', 'connected', 'off']]), 'combo').state).toBe('no_contact');
+    expect(connectivityRole(primeCombo([['sensor.combo_prime_connection_health', 'prime_connection_health', 'error']]), 'combo').state).toBe('cloud_offline');
+  });
+});
+
+describe('readinessRole', () => {
+  const n = 'roomba';
+  const r = (states: Record<string, ReturnType<typeof st>>) => readinessRole(makeHass({ 'vacuum.roomba': st('docked'), ...states }), n);
+  it('bin sensors decide; readiness only without them', () => {
+    expect(r({ 'binary_sensor.roomba_bin_full': st('on') }).bin).toBe('full');
+    expect(r({ 'binary_sensor.roomba_bin_present': st('off'), 'binary_sensor.roomba_bin_full': st('on') }).bin).toBe('missing');
+    expect(r({ 'sensor.roomba_readiness': st('bin_full') }).bin).toBe('full');
+    // A map refresh interleaves `saving_map`; the bin sensor says off → no flap.
+    expect(r({ 'binary_sensor.roomba_bin_full': st('off'), 'sensor.roomba_readiness': st('bin_full') }).bin).toBeNull();
+    expect(r({ 'binary_sensor.roomba_bin_full': st('unavailable') }).bin).toBeNull();
+  });
+  it('a Classic start waiting for blocking sensors; maintenance due', () => {
+    const x = r({ 'binary_sensor.roomba_start_blocked': st('on'), 'binary_sensor.roomba_maintenance_due': st('on') });
+    expect(x.startQueued).toBe(true);
+    expect(x.maintenanceDue).toBe(true);
+  });
+  it('another not-ready state is reported with its entity; ready and bin states are not', () => {
+    expect(r({ 'sensor.roomba_readiness': st('lid_open') }).notReady).toEqual({ slug: 'lid_open', entityId: 'sensor.roomba_readiness' });
+    for (const s of ['ready', 'none', 'bin_full', 'no_bin', 'unknown']) expect(r({ 'sensor.roomba_readiness': st(s) }).notReady).toBeNull();
+  });
+  it('Prime: the start block only while on', () => {
+    expect(readinessRole(primeCombo([['binary_sensor.combo_prime_start_blocked', 'prime_start_blocked', 'on', { blocked_reason: 'Lifted' }]]), 'combo').startBlock?.reason).toBe('Lifted');
+    expect(readinessRole(primeCombo([['binary_sensor.combo_prime_start_blocked', 'prime_start_blocked', 'off']]), 'combo').startBlock).toBeNull();
+  });
+});
+
+describe('batteryRole', () => {
+  it('from the battery sensor, else the vacuum attribute; clamped and rounded', () => {
+    expect(batteryRole(makeHass({ 'vacuum.roomba': st('docked'), 'sensor.roomba_battery': st('61.4') }), 'roomba')?.level).toBe(61);
+    expect(batteryRole(makeHass({ 'vacuum.roomba': st('docked', { battery_level: 77 }) }), 'roomba')?.level).toBe(77);
+    expect(batteryRole(makeHass({ 'vacuum.roomba': st('docked') }), 'roomba')).toBeNull();
+  });
+  it('charging from the phase', () =>
+    expect(batteryRole(makeHass({ 'vacuum.roomba': st('docked'), 'sensor.roomba_battery': st('40'), 'sensor.roomba_phase': st('charging') }), 'roomba')?.charging).toBe(true));
+});
+
+describe('cleanOptionsRole', () => {
+  it('passes, switches and carpet boost where they exist; an unavailable carpet boost is absent', () => {
+    const o = cleanOptionsRole(makeHass({
+      'vacuum.roomba': st('docked'),
+      'select.roomba_cleaning_passes': st('auto'),
+      'switch.roomba_edge_clean': st('on'),
+      'switch.roomba_gentle_mode': st('off'),
+      'select.roomba_carpet_boost_select': st('unavailable'),
+    }), 'roomba');
+    expect(o.passes?.state).toBe('auto');
+    expect(o.switches.map(s => [s.key, s.on])).toEqual([['edge_clean', true], ['gentle_mode', false]]);
+    expect(o.carpetBoost).toBeNull();
+  });
+});

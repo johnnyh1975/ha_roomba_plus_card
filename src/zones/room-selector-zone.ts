@@ -1,7 +1,7 @@
 import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
 import { esc, formatState } from '../utils.js';
-import { roomsRole } from '../robot-model.js';
+import { roomsRole, cleanOptionsRole, CleanSwitchKey } from '../robot-model.js';
 import { mdiToEmoji, MDI_FALLBACK } from '../const.js';
 import { t, resolveLang } from '../i18n/index.js';
 
@@ -56,68 +56,40 @@ export function renderSettingsPanel(
   if (config.show_settings === false) return '';
 
   const lang = resolveLang(hass.language);
-  const n = robotName;
-  const R = robot(hass, n);
-  const edgeCleanEntity   = robot(hass, n).st('switch', 'edge_clean');
-  const alwaysFinishEntity = robot(hass, n).st('switch', 'always_finish');
-  // v2.5.0 F9: since integration 4.2.15 the carpet-boost select exists only
-  // when the robot reports cap.carpetBoost == 1, and stale rows are removed.
-  // A row left behind on an install whose robot had no capability block yet
-  // stays `unavailable` forever — treated as absent, not as a dead control.
-  const carpetBoostRaw     = robot(hass, n).st('select', 'carpet_boost_select');
-  const carpetBoostEntity  = carpetBoostRaw && carpetBoostRaw.state !== 'unavailable' ? carpetBoostRaw : undefined;
-  // v2.5.0 GENTLE-MODE (integration v3.4.3) — same simple on/off shape as
-  // edge_clean/always_finish above, confirmed present across multiple i7
-  // firmware generations; only appears for robots that actually report it.
-  const gentleModeEntity   = robot(hass, n).st('switch', 'gentle_mode');
-  if (!edgeCleanEntity && !alwaysFinishEntity && !carpetBoostEntity && !gentleModeEntity) return '';
+  // v3.1 (B5): the clean-options role, one place for both zones.
+  const opts = cleanOptionsRole(hass, robotName);
+  if (opts.switches.length === 0 && !opts.carpetBoost) return '';
 
+  const SWITCH_LABEL: Record<CleanSwitchKey, Parameters<typeof t>[1]> = {
+    edge_clean: 'settings.edgeClean', always_finish: 'settings.alwaysFinish', gentle_mode: 'settings.gentleMode',
+  };
   let panelHtml = '';
   if (settingsPanelOpen) {
-    const edgeOn   = edgeCleanEntity?.state === 'on';
-    const finishOn = alwaysFinishEntity?.state === 'on';
-    const gentleOn = gentleModeEntity?.state === 'on';
-    const carpetOptions: string[] = carpetBoostEntity
-      ? (carpetBoostEntity.attributes.options as string[] ?? [])
-      : [];
-
+    // v3.1 (U32, U36): real switches — role="switch" named by their label,
+    // and "On"/"Off" in words, not a green or grey dot alone.
     panelHtml = `
       <div class="rpc-settings-panel">
-        ${edgeCleanEntity ? `
+        ${opts.switches.map(s => {
+          const labelId = `rpc-setting-${s.key}`;
+          return `
           <div class="rpc-setting-item">
-            <span class="rpc-setting-label">${t(lang, 'settings.edgeClean')}</span>
-            <button class="rpc-setting-toggle${edgeOn ? ' rpc-setting-on' : ''}"
-                    data-switch-entity="${esc(R.id('switch', 'edge_clean') ?? '')}"
-                    aria-pressed="${edgeOn}">
-              ${edgeOn ? '●' : '○'}
+            <span class="rpc-setting-label" id="${labelId}">${t(lang, SWITCH_LABEL[s.key])}</span>
+            <button class="rpc-setting-toggle${s.on ? ' rpc-setting-on' : ''}"
+                    role="switch" aria-checked="${s.on}" aria-labelledby="${labelId}"
+                    data-switch-entity="${esc(s.id)}">
+              <span aria-hidden="true">${s.on ? '●' : '○'}</span> ${t(lang, s.on ? 'settings.on' : 'settings.off')}
             </button>
-          </div>` : ''}
-        ${alwaysFinishEntity ? `
+          </div>`;
+        }).join('')}
+        ${opts.carpetBoost ? `
           <div class="rpc-setting-item">
-            <span class="rpc-setting-label">${t(lang, 'settings.alwaysFinish')}</span>
-            <button class="rpc-setting-toggle${finishOn ? ' rpc-setting-on' : ''}"
-                    data-switch-entity="${esc(R.id('switch', 'always_finish') ?? '')}"
-                    aria-pressed="${finishOn}">
-              ${finishOn ? '●' : '○'}
-            </button>
-          </div>` : ''}
-        ${gentleModeEntity ? `
-          <div class="rpc-setting-item">
-            <span class="rpc-setting-label">${t(lang, 'settings.gentleMode')}</span>
-            <button class="rpc-setting-toggle${gentleOn ? ' rpc-setting-on' : ''}"
-                    data-switch-entity="${esc(R.id('switch', 'gentle_mode') ?? '')}"
-                    aria-pressed="${gentleOn}">
-              ${gentleOn ? '●' : '○'}
-            </button>
-          </div>` : ''}
-        ${carpetBoostEntity ? `
-          <div class="rpc-setting-item">
-            <span class="rpc-setting-label">${t(lang, 'settings.carpetBoost')}</span>
+            <span class="rpc-setting-label" id="rpc-setting-carpet">${t(lang, 'settings.carpetBoost')}</span>
             <button class="rpc-setting-cycle"
-                    data-cycle-entity="${esc(R.id('select', 'carpet_boost_select') ?? '')}"
-                    data-cycle-options="${esc(JSON.stringify(carpetOptions))}"
-                    data-cycle-current="${esc(carpetBoostEntity.state)}">
-              ${esc(formatState(hass, (robot(hass, n).id('select', 'carpet_boost_select') ?? '')))} ▼
+                    aria-describedby="rpc-setting-carpet"
+                    data-cycle-entity="${esc(opts.carpetBoost.id)}"
+                    data-cycle-options="${esc(JSON.stringify(opts.carpetBoost.options))}"
+                    data-cycle-current="${esc(opts.carpetBoost.state)}">
+              ${esc(formatState(hass, opts.carpetBoost.id))} <span aria-hidden="true">▼</span>
             </button>
           </div>` : ''}
       </div>
@@ -135,7 +107,7 @@ export function renderSettingsPanel(
     ${divider}
     ${contextLabel}
     <button class="rpc-settings-row" data-settings-toggle aria-expanded="${settingsPanelOpen}">
-      <span class="rpc-settings-icon">⚙</span>
+      <span class="rpc-settings-icon" aria-hidden="true">⚙</span>
       <span class="rpc-settings-label">${t(lang, 'settings.settingsLabel')}</span>
       <span class="rpc-settings-arrow">${settingsPanelOpen ? '▲' : '▼'}</span>
     </button>
@@ -225,7 +197,7 @@ export function renderRoomSelectorZone(props: RoomSelectorProps): string {
         <span class="rpc-passes-label">${t(lang, 'roomSelector.passesLabel')}</span>
         ${['Auto', '×1', '×2'].map(p =>
           `<button class="rpc-pass-chip${activeChip === p ? ' rpc-pass-chip--selected' : ''}"
-            data-pass="${p}"
+            data-pass="${p}" aria-pressed="${activeChip === p}"
             data-pass-option="${esc(CHIP_TO_OPTION[p] ?? p)}">${p}</button>`
         ).join('')}
       </div>

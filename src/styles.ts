@@ -120,7 +120,7 @@ export const STYLES = `
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     padding: 8px 14px; border-radius: 8px; border: none;
     font-size: var(--rpc-fs-m); font-weight: 500; cursor: pointer;
-    transition: opacity 0.15s; background: var(--primary-color, #2563eb); color: var(--text-primary-color, #fff);
+    transition: opacity 0.15s; background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
     min-height: 36px; font-family: inherit;
   }
   .rpc-btn:hover:not(:disabled) { opacity: 0.85; }
@@ -163,7 +163,7 @@ export const STYLES = `
     font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
     transition: background 0.12s, color 0.12s;
   }
-  .rpc-room-chip--selected { background: var(--primary-color, #2563eb); color: var(--text-primary-color, #fff); }
+  .rpc-room-chip--selected { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); }
   .rpc-selected-count { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-left: auto; }
   .rpc-passes-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
   .rpc-passes-label { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-right: 4px; }
@@ -573,7 +573,7 @@ export const STYLES = `
     font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
     transition: background 0.12s, color 0.12s;
   }
-  .rpc-tab.active { background: var(--rpc-blue); color: var(--text-primary-color, #fff); border-color: transparent; }
+  .rpc-tab.active { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); border-color: transparent; }
 
   /* ── v1.5 — Coverage heatmap panel ──────────────────────────────────────── */
   .rpc-coverage-panel { margin-top: 8px; }
@@ -652,7 +652,7 @@ export const STYLES = `
   .rpc-map-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .rpc-map-floor { margin-bottom: 8px; }
   .rpc-room-label--selected {
-    background: var(--primary-color, #2563eb); color: var(--text-primary-color, #fff);
+    background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
   }
   /* v2.3.0 ZONE-OVERLAY / F24 */
   .rpc-legend-swatch { display: inline-block; width: 10px; height: 10px; vertical-align: middle; }

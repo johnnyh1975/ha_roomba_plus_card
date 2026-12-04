@@ -63,6 +63,8 @@ export const it: TranslationDict = {
   'settings.alwaysFinish': 'Termina sempre',
   'settings.gentleMode': 'Modalità delicata',
   'settings.carpetBoost': 'Boost tappeti',
+  'settings.on': 'Attivo',
+  'settings.off': 'Disattivo',
   'settings.settingsLabel': 'Impostazioni',
   'diag.title': 'Diagnostica della scheda',
   'diag.versions': 'Scheda {card} · Home Assistant {ha} · integrazione {integration}',
