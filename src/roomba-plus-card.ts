@@ -42,6 +42,27 @@ import { STYLES } from './styles.js';
 // Card
 // ──────────────────────────────────────────────
 
+/** Attributes that name a control across re-renders (U30). */
+const FOCUS_KEYS = [
+  'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-reset',
+  'data-pass', 'data-action', 'data-switch-entity', 'data-cycle-entity', 'data-history-tab',
+  'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
+  'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
+  'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-attention', 'data-household-back',
+  'data-robot-select', 'data-close', 'data-close-day', 'data-close-maint', 'data-hold-action',
+];
+
+/** A selector that finds the focused control again after a re-render. */
+export function focusKey(el: Element | null): string | null {
+  if (!el) return null;
+  for (const a of FOCUS_KEYS) {
+    if (!el.hasAttribute(a)) continue;
+    const v = el.getAttribute(a) ?? '';
+    return v === '' ? `[${a}]` : `[${a}="${v.replace(/["\\]/g, '\\$&')}"]`;
+  }
+  return null;
+}
+
 class RoombaPlusCard extends HTMLElement {
   private config!: CardConfig;
   private _hass!: HomeAssistant;
@@ -600,6 +621,7 @@ class RoombaPlusCard extends HTMLElement {
     }
 
     applyPrimarySurface(this);
+    const refocus = focusKey(this.root.activeElement);
     litRender(html`
       <ha-card class="rpc-card">
         ${this.renderRobotSelectorBar(lang)}
@@ -607,6 +629,12 @@ class RoombaPlusCard extends HTMLElement {
         ${body}
       </ha-card>
     `, this.mount);
+    // v3.1 (U30): the header and the tab bar keep their elements across
+    // renders. The zones still built as strings are replaced when their
+    // markup changes; the control that had focus there gets it back.
+    if (refocus && !this.root.activeElement) {
+      this.root.querySelector<HTMLElement>(refocus)?.focus();
+    }
   }
 
   /**
@@ -743,6 +771,23 @@ class RoombaPlusCard extends HTMLElement {
         this.tabCollapsed = false;
         this.render();
         this.root.getElementById(tabButtonId(next))?.focus();
+      }
+      return;
+    }
+    // v3.1 (U31): calendar days — arrows move a day or a week, Home/End
+    // to the first/last day; one day stays in the Tab order.
+    const day = (e.target as Element | null)?.closest?.('[role="gridcell"][data-date]') as HTMLElement | null;
+    if (day && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ke.key)) {
+      const all = [...this.root.querySelectorAll<HTMLElement>('[role="gridcell"][data-date]')];
+      const i = all.indexOf(day);
+      const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+      const j = ke.key === 'Home' ? 0 : ke.key === 'End' ? all.length - 1 : i + step[ke.key];
+      const next = all[j];
+      if (next) {
+        e.preventDefault();
+        day.setAttribute('tabindex', '-1');
+        next.setAttribute('tabindex', '0');
+        next.focus();
       }
       return;
     }

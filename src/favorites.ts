@@ -99,7 +99,8 @@ export function renderFavorites(hass: HomeAssistant, _config: CardConfig, robotN
       const target = f.favoriteId !== undefined
         ? `data-fav-id="${esc(f.favoriteId)}"`
         : `data-fav-entity="${esc(f.entityId ?? '')}"`;
-      return `<button class="rpc-fav-btn" ${target} aria-label="${label}">★ ${label}</button>`;
+      // v3.1 (U32): the visible name is the button's name; the star is decoration.
+      return `<button class="rpc-fav-btn" ${target}><span aria-hidden="true">★</span> ${label}</button>`;
     })
     .join('');
 

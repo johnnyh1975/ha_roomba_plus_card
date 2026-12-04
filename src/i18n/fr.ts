@@ -391,6 +391,12 @@ export const fr: TranslationDict = {
   'favorites.label': 'Favoris',
 
   'aria.heatmapLabel': 'Carte de chaleur de l\'historique de nettoyage',
+  'aria.dayNoMissions': '{date} : aucune mission',
+  'aria.dayMissions': { one: '{date} : 1 mission, {result}', other: '{date} : {count} missions, {result}' },
+  'aria.resultCompleted': 'terminée',
+  'aria.resultStuck': 'bloqué',
+  'aria.resultError': 'erreur',
+  'aria.resultCancelled': 'annulée',
   'aria.missionMapLabel': 'Carte de couverture de la mission',
 
   'card.historyUnavailable': 'Historique temporairement indisponible',

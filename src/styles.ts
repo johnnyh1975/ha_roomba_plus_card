@@ -619,7 +619,10 @@ export const STYLES = `
     background: var(--card-background-color, #fff); color: var(--primary-text-color);
     box-shadow: 0 1px 2px rgba(0,0,0,.15);
     cursor: pointer; white-space: nowrap; pointer-events: auto;
+    border: none; font-family: inherit; line-height: 1.4;
   }
+  /* v3.1 (U35): a label button gets a 32 px hit area without growing. */
+  button.rpc-room-label::after { content: ''; position: absolute; inset: -8px -2px; }
   /* v3.0 C — Map tab on the rooms map */
   .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: 8px; background: #1e1e1e; }
   .rpc-map-base { display: block; }
@@ -782,6 +785,7 @@ export const STYLES = `
   ha-icon.rpc-icon, ha-icon.rpc-tab-icon, ha-icon.rpc-state-icon, ha-icon.rpc-battery-icon { --mdc-icon-size: 20px; }
   ha-icon.rpc-robot-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
   .rpc-icon { display: inline-flex; line-height: 1; }
+  ha-icon.rpc-room-icon { --mdc-icon-size: 14px; vertical-align: -2px; }
 
   .rpc-robot-identity { flex-wrap: wrap; row-gap: 4px; }
   .rpc-robot-name { color: var(--primary-text-color); font-size: var(--rpc-fs-l); }

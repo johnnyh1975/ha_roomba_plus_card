@@ -268,7 +268,7 @@ export function renderAlertZone(
 
   return `
     <div class="rpc-zone rpc-zone5">
-      <div class="rpc-alert-box" role="alert">
+      <div class="rpc-alert-box" role="status">
         <span class="rpc-alert-icon" aria-hidden="true">⚠️</span>
         <div class="rpc-alert-content">
           <div class="rpc-alert-text">${top.text}</div>

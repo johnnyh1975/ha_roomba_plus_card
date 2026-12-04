@@ -388,6 +388,12 @@ export const it: TranslationDict = {
   'favorites.label': 'Preferiti',
 
   'aria.heatmapLabel': 'Mappa termica della cronologia di pulizia',
+  'aria.dayNoMissions': '{date}: nessuna missione',
+  'aria.dayMissions': { one: '{date}: 1 missione, {result}', other: '{date}: {count} missioni, {result}' },
+  'aria.resultCompleted': 'completata',
+  'aria.resultStuck': 'bloccato',
+  'aria.resultError': 'errore',
+  'aria.resultCancelled': 'annullata',
   'aria.missionMapLabel': 'Mappa di copertura della missione',
 
   'card.historyUnavailable': 'Cronologia temporaneamente non disponibile',

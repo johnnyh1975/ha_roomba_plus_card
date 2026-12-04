@@ -24,6 +24,20 @@ import { esc } from './utils.js';
 // correctly. `cancelled` deliberately stays neutral grey rather than caution
 // amber: a day whose ONLY missions were user-cancelled (the sole way
 // `cancelled` becomes dominant) is not a warning condition at day granularity.
+/** v3.1 (U36): a mark on the cells whose colour alone carried a warning. */
+const RESULT_MARK: Record<string, string> = { stuck: '✕', error: '!' };
+
+/** The result of a day in words, for its label. */
+function resultName(result: string, lang: string): string {
+  switch (result) {
+    case 'completed': return t(lang, 'aria.resultCompleted');
+    case 'stuck':     return t(lang, 'aria.resultStuck');
+    case 'error':     return t(lang, 'aria.resultError');
+    case 'cancelled': return t(lang, 'aria.resultCancelled');
+    default:          return result;
+  }
+}
+
 const COLOURS: Record<string, string> = {
   completed: '#2d9c4f',   // ✓ success tier
   stuck:     '#dc2626',   // ✗ failure tier (was amber — inverted)
@@ -134,49 +148,59 @@ export function renderHeatmap(
     svg += `<text x="${x}" y="13" text-anchor="middle" font-size="9" fill="var(--secondary-text-color, #9ca3af)" font-family="inherit">${dayLabels[d]}</text>`;
   }
 
-  // Cells
-  for (const cell of cells) {
-    const x = LABEL_COL + cell.col * STEP;
-    const y = HEADER_H + cell.row * STEP;
-    const result = cell.summary?.result ?? 'none';
-    const colour = COLOURS[result] ?? COLOURS.none;
-    const total  = cell.summary?.total ?? 0;
+  // Cells — v3.1 (U31, U36, C19): a grid of rows (WAI-ARIA grid), one day
+  // in the Tab order (the newest; the card's keydown handler moves with the
+  // arrow keys), labels in the user's language, and the result as a symbol
+  // as well as a colour.
+  const focusDate = cells.length ? isoDate(cells[cells.length - 1].date) : '';
+  for (let week = 0; week < numWeeks; week++) {
+    svg += `<g role="row">`;
+    for (const cell of cells.filter(c => c.row === week)) {
+      const x = LABEL_COL + cell.col * STEP;
+      const y = HEADER_H + cell.row * STEP;
+      const result = cell.summary?.result ?? 'none';
+      const colour = COLOURS[result] ?? COLOURS.none;
+      const total  = cell.summary?.total ?? 0;
 
-    let label = formatDate(cell.date, locale);
-    if (total === 0) label += ': no missions';
-    else if (total === 1) label += `: 1 mission, ${result}`;
-    else label += `: ${total} missions, ${result}`;
+      const date = formatDate(cell.date, locale);
+      const label = total === 0
+        ? t(lang, 'aria.dayNoMissions', { date })
+        : t(lang, 'aria.dayMissions', { date, count: total, result: resultName(String(result), lang) });
 
-    // Week-start date label in LABEL_COL (day of month, right-aligned)
-    if (cell.col === 0) {
-      const dayNum = cell.date.getDate();
-      svg += `<text x="${LABEL_COL - 3}" y="${y + CELL / 2 + 3}" text-anchor="end" font-size="9" fill="var(--secondary-text-color, #9ca3af)" font-family="inherit">${dayNum}</text>`;
-    }
-
-    // F16 — dirt density opacity modulation.
-    // relative_to_baseline: 1.0 = normal, 2.0 = double dirt, 0.5 = cleaner than usual.
-    // Opacity range 0.5–1.0: cells never fully invisible regardless of density.
-    // null (no baseline yet) → no opacity attribute → renders at full opacity, same as before.
-    let opacityAttr = '';
-    if (showDirtDensity && cell.summary?.relative_to_baseline != null) {
-      const ratio   = cell.summary.relative_to_baseline;
-      const opacity = Math.min(1.0, Math.max(0.5, 0.5 + ratio / 4));
-      opacityAttr   = ` opacity="${opacity.toFixed(2)}"`;
-    }
-
-    svg += `<g role="gridcell" aria-label="${esc(label)}" data-date="${isoDate(cell.date)}" data-result="${esc(String(result))}" data-total="${total}" style="cursor:pointer">`;
-    // Invisible touch target (2px larger each side than cell — 28×28px touch area)
-    svg += `<rect x="${x - 2}" y="${y - 2}" width="${CELL + 4}" height="${CELL + 4}" fill="transparent" rx="4"/>`;
-    // Visible cell
-    svg += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="${colour}" rx="3"${opacityAttr}/>`;
-    // Multi-mission dot indicators (up to 3 dots, bottom edge; scaled for 24px cell)
-    if (total > 1) {
-      const dots = Math.min(total, 3);
-      for (let i = 0; i < dots; i++) {
-        const dx = x + CELL - 4 - i * 5;
-        const dy = y + CELL - 3;
-        svg += `<circle cx="${dx}" cy="${dy}" r="2" fill="rgba(255,255,255,0.75)"/>`;
+      // Week-start date label in LABEL_COL (day of month, right-aligned)
+      if (cell.col === 0) {
+        svg += `<text x="${LABEL_COL - 3}" y="${y + CELL / 2 + 3}" text-anchor="end" font-size="9" fill="var(--secondary-text-color, #9ca3af)" font-family="inherit" aria-hidden="true">${cell.date.getDate()}</text>`;
       }
+
+      // F16 — dirt density opacity modulation (0.5–1.0, never invisible).
+      let opacityAttr = '';
+      if (showDirtDensity && cell.summary?.relative_to_baseline != null) {
+        const ratio   = cell.summary.relative_to_baseline;
+        const opacity = Math.min(1.0, Math.max(0.5, 0.5 + ratio / 4));
+        opacityAttr   = ` opacity="${opacity.toFixed(2)}"`;
+      }
+
+      const iso = isoDate(cell.date);
+      svg += `<g role="gridcell" aria-label="${esc(label)}" data-date="${iso}" data-result="${esc(String(result))}" data-total="${total}" tabindex="${iso === focusDate ? 0 : -1}" style="cursor:pointer">`;
+      // Invisible touch target (2px larger each side than cell)
+      svg += `<rect x="${x - 2}" y="${y - 2}" width="${CELL + 4}" height="${CELL + 4}" fill="transparent" rx="4"/>`;
+      svg += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="${colour}" rx="3"${opacityAttr}/>`;
+      // U36: stuck and error carry a mark — red and green alone are one
+      // colour for about 8 % of men.
+      const mark = RESULT_MARK[String(result)];
+      if (mark) {
+        svg += `<text x="${x + CELL / 2}" y="${y + CELL / 2 + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" aria-hidden="true">${mark}</text>`;
+      }
+      // Multi-mission dot indicators (up to 3 dots, bottom edge)
+      if (total > 1) {
+        const dots = Math.min(total, 3);
+        for (let i = 0; i < dots; i++) {
+          const dx = x + CELL - 4 - i * 5;
+          const dy = y + CELL - 3;
+          svg += `<circle cx="${dx}" cy="${dy}" r="2" fill="rgba(255,255,255,0.75)"/>`;
+        }
+      }
+      svg += `</g>`;
     }
     svg += `</g>`;
   }

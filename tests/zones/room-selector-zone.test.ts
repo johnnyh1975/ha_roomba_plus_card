@@ -250,8 +250,8 @@ describe('renderRoomSelectorZone() — F5 room chip icons', () => {
       isSending: false, sendError: null,
       settingsPanelOpen: false,
     });
-    expect(html).toContain('🍽️ Kitchen');
-    expect(html).toContain('🛏️ Bedroom');
+    expect(html).toContain('<span aria-hidden="true">🍽️</span> Kitchen');
+    expect(html).toContain('<span aria-hidden="true">🛏️</span> Bedroom');
   });
 
   it('renders fallback 📍 for unknown MDI icon', () => {
@@ -274,7 +274,7 @@ describe('renderRoomSelectorZone() — F5 room chip icons', () => {
       isSending: false, sendError: null,
       settingsPanelOpen: false,
     });
-    expect(html).toContain('📍 Office');
+    expect(html).toContain('<span aria-hidden="true">📍</span> Office');
   });
 
   it('renders room name only (no icon) when region_icons absent', () => {
@@ -420,7 +420,7 @@ describe('renderRoomSelectorZone() — v2.5.0 F3 cloud zone select', () => {
     // Classic clean_room takes zones too (sent as `zid`, room_cleaning.py:2172)
     expect(html).toContain('data-room="Rug zone"');
     // icons use the integration's full "mdi:" names
-    expect(html).toContain('🧊 Kitchen');
+    expect(html).toContain('<span aria-hidden="true">🧊</span> Kitchen');
   });
 
   it('ignores an inactive map\'s select (negative control)', () => {

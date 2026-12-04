@@ -400,3 +400,28 @@ describe('attention chip (U1, U21)', () => {
     expect(el.shadowRoot!.querySelector('[data-tab="health"]')?.getAttribute('aria-selected')).toBe('true');
   });
 });
+
+describe('calendar by keyboard (U31, U30)', () => {
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  it('arrows move between days; Enter opens the day and focus stays on it', async () => {
+    const t0 = new Date();
+    const y = new Date(t0); y.setDate(t0.getDate() - 1);
+    const hass = twoRobots({
+      fetchWithAuth: (async (url: string) => url.includes('format=summary')
+        ? jsonResponse([day(iso(y), 1), day(iso(t0), 1)]) : jsonResponse([])) as HomeAssistant['fetchWithAuth'],
+    });
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'history' }, hass);
+    await flush(30);
+    const todayCell = el.shadowRoot!.querySelector<HTMLElement>(`[data-date="${iso(t0)}"]`)!;
+    expect(todayCell.getAttribute('tabindex')).toBe('0');
+    todayCell.focus();
+    todayCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, composed: true }));
+    const yCell = el.shadowRoot!.activeElement as HTMLElement;
+    expect(yCell.getAttribute('data-date')).toBe(iso(y));
+    yCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
+    await flush();
+    expect(el.openDay).toBe(iso(y));
+    // the tab panel was rebuilt; focus is back on the same day
+    expect((el.shadowRoot!.activeElement as HTMLElement | null)?.getAttribute('data-date')).toBe(iso(y));
+  });
+});

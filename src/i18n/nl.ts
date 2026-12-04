@@ -387,6 +387,12 @@ export const nl: TranslationDict = {
   'favorites.label': 'Favorieten',
 
   'aria.heatmapLabel': 'Heatmap van reinigingsgeschiedenis',
+  'aria.dayNoMissions': '{date}: geen missies',
+  'aria.dayMissions': { one: '{date}: 1 missie, {result}', other: '{date}: {count} missies, {result}' },
+  'aria.resultCompleted': 'voltooid',
+  'aria.resultStuck': 'vastgelopen',
+  'aria.resultError': 'fout',
+  'aria.resultCancelled': 'geannuleerd',
   'aria.missionMapLabel': 'Dekkingskaart van de missie',
 
   'card.historyUnavailable': 'Geschiedenis tijdelijk niet beschikbaar',

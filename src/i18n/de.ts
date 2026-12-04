@@ -390,6 +390,12 @@ export const de: TranslationDict = {
   'favorites.label': 'Favoriten',
 
   'aria.heatmapLabel': 'Wärmekarte des Reinigungsverlaufs',
+  'aria.dayNoMissions': '{date}: keine Mission',
+  'aria.dayMissions': { one: '{date}: 1 Mission, {result}', other: '{date}: {count} Missionen, {result}' },
+  'aria.resultCompleted': 'abgeschlossen',
+  'aria.resultStuck': 'steckte fest',
+  'aria.resultError': 'Fehler',
+  'aria.resultCancelled': 'abgebrochen',
   'aria.missionMapLabel': 'Abdeckungskarte der Reinigung',
 
   'card.historyUnavailable': 'Verlauf vorübergehend nicht verfügbar',

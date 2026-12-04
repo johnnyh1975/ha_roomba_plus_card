@@ -2,7 +2,8 @@ import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
 import { esc, formatState } from '../utils.js';
 import { roomsRole, cleanOptionsRole, CleanSwitchKey } from '../robot-model.js';
-import { mdiToEmoji, MDI_FALLBACK } from '../const.js';
+import { MDI_FALLBACK } from '../const.js';
+import { roomIconHtml } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
 
 export interface RoomSelectorProps {
@@ -161,8 +162,7 @@ export function renderRoomSelectorZone(props: RoomSelectorProps): string {
   const chip = (room: string): string => {
     const sel  = selectedRooms.has(room);
     const mdi  = regionIcons[room];
-    const icon = mdi ? mdiToEmoji(mdi, MDI_FALLBACK) : '';
-    const label = icon ? `${icon} ${esc(room)}` : esc(room);
+    const label = `${mdi ? roomIconHtml(mdi, MDI_FALLBACK) : ''}${esc(room)}`;
     return `<button class="rpc-room-chip${sel ? ' rpc-room-chip--selected' : ''}"
       data-room="${esc(room)}" aria-pressed="${sel}">${label}</button>`;
   };

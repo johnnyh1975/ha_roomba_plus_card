@@ -4,7 +4,7 @@ import { renderHeatmap, renderSkeletonHeatmap, firstWeekdayIndex, renderSparklin
 import { renderMissionMapSvg } from '../mission-map.js';
 import { esc, timeSince, areaSqftFromEntity, roomLabelText } from '../utils.js';
 import { mapImageId, zoneSelectMapAttr } from '../entity-ids.js';
-import { mdiToEmoji } from '../const.js';
+import { roomIconHtml } from '../icons.js';
 import { t, resolveLang, WEEKDAY_LABELS } from '../i18n/index.js';
 
 // ── v2.2.0 F1 — anomaly explanation display ──────────────────────────────────
@@ -408,13 +408,13 @@ export function renderHistoryZone(
         // v3.0.1: `map_room_labels` (name / none) and `area_unit` apply here too.
         const labels = (config.map_room_labels ?? 'full') === 'none' ? '' : Object.values(rooms).filter(room => inFrame(room.x, room.y)).map(room => {
           const pos    = toPct(room.x, room.y);
-          const emoji  = mdiToEmoji(room.icon);
+          const roomIcon = roomIconHtml(room.icon);
           const selected = mapSelectedRooms?.has(room.name) ?? false;
           const accessTip = accessTips[room.name] ?? '';
           const tipAttr = accessTip ? ` title="${esc(accessTip)}" aria-label="${esc(accessTip)}"` : '';
           return `<div class="rpc-room-label${selected ? ' rpc-room-label--selected' : ''}"
             style="left:${pos.left};top:${pos.top}" data-room-label="${esc(room.name)}"${tipAttr}>
-            ${emoji ? `${emoji} ` : ''}${esc(roomLabelText(room.name, regionAreasM2[room.name], config, isMetric))}
+            ${roomIcon}${esc(roomLabelText(room.name, regionAreasM2[room.name], config, isMetric))}
           </div>`;
         }).join('');
 
@@ -628,8 +628,7 @@ export function renderHistoryZone(
         if (isLastMissionToday && lastRooms.length > 0) {
           const chips = lastRooms.map(name => {
             const mdi  = regionIcons[name];
-            const icon = mdiToEmoji(mdi);
-            return `<span class="rpc-trav-room">${icon ? icon + '\u00a0' : ''}${esc(name)}</span>`;
+            return `<span class="rpc-trav-room">${roomIconHtml(mdi)}${esc(name)}</span>`;
           }).join('<span class="rpc-trav-sep">→</span>');
           const destLine = missionDest
             ? `<div class="rpc-mission-dest-popover">${t(lang, 'history.finalDest', { dest: esc(missionDest) })}</div>`

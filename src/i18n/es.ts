@@ -387,6 +387,12 @@ export const es: TranslationDict = {
   'favorites.label': 'Favoritos',
 
   'aria.heatmapLabel': 'Mapa de calor del historial de limpieza',
+  'aria.dayNoMissions': '{date}: sin misiones',
+  'aria.dayMissions': { one: '{date}: 1 misión, {result}', other: '{date}: {count} misiones, {result}' },
+  'aria.resultCompleted': 'completada',
+  'aria.resultStuck': 'atascado',
+  'aria.resultError': 'error',
+  'aria.resultCancelled': 'cancelada',
   'aria.missionMapLabel': 'Mapa de cobertura de la misión',
 
   'card.historyUnavailable': 'Historial temporalmente no disponible',

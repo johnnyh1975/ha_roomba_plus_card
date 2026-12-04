@@ -10,6 +10,7 @@
  */
 import { html, TemplateResult } from 'lit-html';
 import { esc } from './utils.js';
+import { mdiToEmoji } from './const.js';
 
 export function haIconAvailable(): boolean {
   return typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
@@ -36,4 +37,15 @@ export function batteryMdi(level: number, charging: boolean): string {
   if (step >= 100) return 'mdi:battery';
   if (step <= 0) return 'mdi:battery-outline';
   return `mdi:battery-${step}`;
+}
+
+/** A room's icon (an `mdi:` name from the integration) before its name:
+ *  `ha-icon` in Home Assistant, the matching emoji elsewhere, followed by a
+ *  space; '' without an icon. Hidden from screen readers — the name follows. */
+export function roomIconHtml(mdi: unknown, fallbackEmoji = ''): string {
+  if (typeof mdi === 'string' && /^mdi:[a-z0-9-]+$/.test(mdi) && haIconAvailable()) {
+    return `<ha-icon class="rpc-room-icon" icon="${esc(mdi)}" aria-hidden="true"></ha-icon> `;
+  }
+  const emoji = mdiToEmoji(mdi, fallbackEmoji);
+  return emoji ? `<span aria-hidden="true">${emoji}</span> ` : '';
 }

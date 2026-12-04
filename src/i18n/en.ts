@@ -403,6 +403,12 @@ export const en = {
 
   // ── heatmap.ts / mission-map.ts ──────────────────────────────────────────
   'aria.heatmapLabel': 'Cleaning history heatmap',
+  'aria.dayNoMissions': '{date}: no missions',
+  'aria.dayMissions': { one: '{date}: 1 mission, {result}', other: '{date}: {count} missions, {result}' },
+  'aria.resultCompleted': 'completed',
+  'aria.resultStuck': 'stuck',
+  'aria.resultError': 'error',
+  'aria.resultCancelled': 'cancelled',
   'aria.missionMapLabel': 'Mission coverage map',
 
   // ── roomba-plus-card.ts (error/status text) ──────────────────────────────
