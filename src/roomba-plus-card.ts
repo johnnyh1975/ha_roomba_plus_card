@@ -889,7 +889,7 @@ class RoombaPlusCard extends HTMLElement {
         }).then(() => {
           // Only the popover this reset lives in closes (bug-hunt round 1);
           // `ops` keeps it open on failure, with the reason.
-          if (this.openPopover === key && !this.ops.error()) { this.openPopover = null; this.requestUpdate(); }
+          if (this.openPopover === key && this.ops.error()?.key !== `reset:${key}`) { this.openPopover = null; this.requestUpdate(); }
         });
         return;
       }
