@@ -50,7 +50,7 @@ export const nl: TranslationDict = {
   'header.retry': 'Opnieuw proberen',
   'header.locate': 'Lokaliseren',
   'header.cancelMission': 'Missie annuleren',
-  'header.startSelectedRooms': { one: '{count} geselecteerde kamer starten', other: '{count} geselecteerde kamers starten' },
+  'header.startSelectedRooms': { one: '{count} kamer reinigen', other: '{count} kamers reinigen' },
   'header.startSelectedRoomsLabel': 'Geselecteerde kamers starten',
   'header.startFullClean': 'Volledige reiniging starten',
   'header.startAnyway': 'Toch starten',

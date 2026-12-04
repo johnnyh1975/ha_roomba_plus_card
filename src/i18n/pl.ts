@@ -54,7 +54,7 @@ export const pl: TranslationDict = {
   'header.retry': 'Ponów',
   'header.locate': 'Zlokalizuj',
   'header.cancelMission': 'Anuluj misję',
-  'header.startSelectedRooms': { one: 'Posprzątaj {count} wybrane pomieszczenie', few: 'Posprzątaj {count} wybrane pomieszczenia', many: 'Posprzątaj {count} wybranych pomieszczeń', other: 'Posprzątaj {count} wybranego pomieszczenia' },
+  'header.startSelectedRooms': { one: 'Posprzątaj {count} pomieszczenie', few: 'Posprzątaj {count} pomieszczenia', many: 'Posprzątaj {count} pomieszczeń', other: 'Posprzątaj {count} pomieszczenia' },
   'header.startSelectedRoomsLabel': 'Rozpocznij wybrane pokoje',
   'header.startFullClean': 'Rozpocznij pełne sprzątanie',
   'header.startAnyway': 'Rozpocznij mimo to',

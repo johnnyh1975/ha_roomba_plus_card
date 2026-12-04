@@ -1,6 +1,6 @@
 {
   "name": "roomba-plus-card",
-  "version": "3.0.3",
+  "version": "3.1.0",
   "description": "HACS Lovelace card for the roomba_plus Home Assistant integration",
   "keywords": [
     "home-assistant",
@@ -16,9 +16,11 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^20.19.43",
     "@vitest/coverage-v8": "^4.1.7",
     "esbuild": "^0.21.0",

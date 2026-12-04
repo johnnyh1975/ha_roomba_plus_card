@@ -46,7 +46,12 @@ LOOKUP_RE = re.compile(r"\.(?:id|st|ids|lookup)\(\s*'(\w+)'\s*,\s*'(\w+)'\s*\)")
 DIAG_RE = re.compile(r"domain:\s*'(\w+)'\s*,\s*key:\s*'(\w+)'")
 ALIAS_RE = re.compile(r"'((?:%s):\w+)'" % "|".join(DOMAINS))
 SUFFIX_KEY_RE = re.compile(r"\[\s*/[^/]+/\s*,\s*'(\w+)'\s*(?:,\s*'(\w+)')?\s*\]")
-SERVICE_RE = re.compile(r"callService\(\s*'roomba_plus'\s*,\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
+# `hass.callService('roomba_plus', …)`, v3.1 `callService(this._hass,
+# 'roomba_plus', …)` and `this.runService('<op>', 'roomba_plus', …)`: one
+# leading argument before the domain is allowed. (3.1 nearly lost
+# clean_room and run_favorite from the guard when the call shape changed —
+# tests/service-contract.test.ts now checks the payloads at run time too.)
+SERVICE_RE = re.compile(r"(?:callService|runService)\(\s*(?:[^,()'{}]+,\s*|'[\w:-]+'\s*,\s*)?'roomba_plus'\s*,\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
 RESET_RE = re.compile(r"resetService:\s*'(\w+)'|data-service=\"(\w+)\"")
 NAMED_SVC_RE = re.compile(r"'roomba_plus\.(\w+)'")
 FIELD_RE = re.compile(r"(\w+)\s*:")

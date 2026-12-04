@@ -25,8 +25,8 @@ jobs:
       - name: Type check
         run: npm run check
 
-      - name: Tests
-        run: npm test
+      - name: Tests (with coverage thresholds)
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build
@@ -37,6 +37,29 @@ jobs:
             echo "dist/roomba-plus-card.js is out of date — run npm run build and commit the result"
             exit 1
           }
+
+  # v3.1 (B6): the built card in real browsers — Chromium and WebKit (Safari,
+  # the HA iOS app): map labels and robot on turned and mirrored maps (#38),
+  # tapping a room, keyboard focus, contrast of the primary buttons.
+  browser:
+    name: Browser tests (Chromium, WebKit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - run: npm run build
+
+      - run: npm run test:e2e
 
   # Adapted from ha_roomba_plus's identically-named check (session: CI
   # pipeline review). Motivated there by a real drift (README badge stuck

@@ -51,12 +51,12 @@ describe('t()', () => {
   });
 
   it('selects the "one" form for count === 1 on a pluralized entry', () => {
-    expect(t('en', 'header.startSelectedRooms', { count: 1 })).toBe('Start 1 selected room');
+    expect(t('en', 'header.startSelectedRooms', { count: 1 })).toBe('Clean 1 room');
   });
 
   it('selects the "other" form for count !== 1 on a pluralized entry', () => {
-    expect(t('en', 'header.startSelectedRooms', { count: 2 })).toBe('Start 2 selected rooms');
-    expect(t('en', 'header.startSelectedRooms', { count: 0 })).toBe('Start 0 selected rooms');
+    expect(t('en', 'header.startSelectedRooms', { count: 2 })).toBe('Clean 2 rooms');
+    expect(t('en', 'header.startSelectedRooms', { count: 0 })).toBe('Clean 0 rooms');
   });
 
   it('interpolates {count} itself inside a pluralized string', () => {

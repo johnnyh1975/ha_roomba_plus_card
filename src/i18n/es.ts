@@ -50,7 +50,7 @@ export const es: TranslationDict = {
   'header.retry': 'Reintentar',
   'header.locate': 'Localizar',
   'header.cancelMission': 'Cancelar misión',
-  'header.startSelectedRooms': { one: 'Limpiar {count} habitación seleccionada', other: 'Limpiar {count} habitaciones seleccionadas' },
+  'header.startSelectedRooms': { one: 'Limpiar {count} habitación', other: 'Limpiar {count} habitaciones' },
   'header.startSelectedRoomsLabel': 'Iniciar habitaciones seleccionadas',
   'header.startFullClean': 'Iniciar limpieza completa',
   'header.startAnyway': 'Iniciar de todos modos',

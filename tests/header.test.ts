@@ -110,7 +110,7 @@ describe('renderHeader() — v2.0 selected-room button swap', () => {
       { 'vacuum.roomba': st('docked') },
       { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2 },
     );
-    expect(html).toContain('Start 2 selected rooms');
+    expect(html).toContain('Clean 2 rooms');
     expect(html).not.toContain('Rooms…');
     expect(html).not.toContain('Start full clean');
   });
@@ -120,8 +120,8 @@ describe('renderHeader() — v2.0 selected-room button swap', () => {
       { 'vacuum.roomba': st('docked') },
       { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 1 },
     );
-    expect(html).toContain('Start 1 selected room');
-    expect(html).not.toContain('Start 1 selected rooms');
+    expect(html).toContain('Clean 1 room');
+    expect(html).not.toContain('Clean 1 rooms');
   });
 
   it('falls back to Start full clean + Rooms… when selectedRoomCount is 0', () => {
@@ -162,7 +162,7 @@ describe('renderHeader() — v2.0 selected-room button swap', () => {
       { 'vacuum.roomba': st('docked') },
       { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2, isSendingClean: false },
     );
-    expect(html).toContain('Start 2 selected rooms');
+    expect(html).toContain('Clean 2 rooms');
     expect(html).not.toContain('rpc-btn-loading');
     const btn = html.match(/<button[^>]*data-action="clean-selected"[^>]*>/)?.[0] ?? '';
     expect(btn).not.toContain('disabled');

@@ -10,6 +10,8 @@ export default defineConfig({
       include:   ['src/**/*.ts'],
       // v3.0.3 (F1): the card element is tested too (tests/roomba-plus-card.test.ts,
       // happy-dom per file) — no longer excluded.
+      // v3.1 (A4): the CI fails below these (a little under the 3.1 state).
+      thresholds: { lines: 90, statements: 88, functions: 90, branches: 84 },
     },
   },
   resolve: {

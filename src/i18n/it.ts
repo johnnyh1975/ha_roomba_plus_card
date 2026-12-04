@@ -51,7 +51,7 @@ export const it: TranslationDict = {
   'header.retry': 'Riprova',
   'header.locate': 'Localizza',
   'header.cancelMission': 'Annulla missione',
-  'header.startSelectedRooms': { one: 'Avvia {count} stanza selezionata', other: 'Avvia {count} stanze selezionate' },
+  'header.startSelectedRooms': { one: 'Pulisci {count} stanza', other: 'Pulisci {count} stanze' },
   'header.startSelectedRoomsLabel': 'Avvia stanze selezionate',
   'header.startFullClean': 'Avvia pulizia completa',
   'header.startAnyway': 'Avvia comunque',

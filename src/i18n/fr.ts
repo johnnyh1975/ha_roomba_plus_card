@@ -54,7 +54,7 @@ export const fr: TranslationDict = {
   'header.retry': 'Réessayer',
   'header.locate': 'Localiser',
   'header.cancelMission': 'Annuler la mission',
-  'header.startSelectedRooms': { one: 'Nettoyer {count} pièce sélectionnée', other: 'Nettoyer {count} pièces sélectionnées' },
+  'header.startSelectedRooms': { one: 'Nettoyer {count} pièce', other: 'Nettoyer {count} pièces' },
   'header.startSelectedRoomsLabel': 'Démarrer les pièces sélectionnées',
   'header.startFullClean': 'Nettoyage complet',
   'header.startAnyway': 'Démarrer quand même',

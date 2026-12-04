@@ -1,0 +1,128 @@
+{
+ "integration_version": "4.6.13",
+ "services": {
+  "advance_room": [],
+  "auto_clean_dirty_rooms": [
+   "entity_id",
+   "max_rooms"
+  ],
+  "clean_overdue_rooms": [
+   "entity_id",
+   "max_rooms"
+  ],
+  "clean_room": [
+   "cleaning_mode",
+   "ordered",
+   "pad_wetness",
+   "room_name",
+   "room_passes",
+   "smart_scrub",
+   "two_pass"
+  ],
+  "clean_sequence": [
+   "delay_minutes",
+   "entity_id",
+   "require_completed",
+   "target_entity_id"
+  ],
+  "clean_zone": [
+   "cleaning_mode",
+   "pad_wetness",
+   "smart_scrub",
+   "two_pass",
+   "zone_id",
+   "zone_name"
+  ],
+  "create_backup": [
+   "entity_id"
+  ],
+  "create_schedule": [
+   "days",
+   "enabled",
+   "entity_id",
+   "frequency",
+   "name",
+   "pad_wetness",
+   "rooms",
+   "time"
+  ],
+  "debug_capture_get": [],
+  "debug_capture_start": [
+   "minutes"
+  ],
+  "debug_capture_stop": [],
+  "delete_schedule": [
+   "entity_id"
+  ],
+  "explain_mission": [
+   "entity_id",
+   "mission_id"
+  ],
+  "get_mission": [
+   "entity_id",
+   "mission_id"
+  ],
+  "get_missions": [
+   "days",
+   "entity_id",
+   "limit"
+  ],
+  "get_rooms": [
+   "entity_id"
+  ],
+  "maintenance_done": [
+   "action",
+   "item"
+  ],
+  "maintenance_forget_learned": [
+   "item"
+  ],
+  "maintenance_snooze": [
+   "days",
+   "item"
+  ],
+  "plan_clean": [
+   "end_by",
+   "entity_id",
+   "room_name"
+  ],
+  "reset_battery": [],
+  "reset_bin_cleaning": [],
+  "reset_brush": [],
+  "reset_contact_cleaning": [],
+  "reset_filter": [],
+  "reset_pad": [],
+  "reset_robot_profile": [],
+  "reset_wheel_cleaning": [],
+  "restore_backup": [
+   "entity_id",
+   "path"
+  ],
+  "retry_missed_rooms": [
+   "entity_id",
+   "mission_id"
+  ],
+  "run_favorite": [
+   "favorite_id"
+  ],
+  "set_quiet_hours": [
+   "end",
+   "ends_at",
+   "start"
+  ],
+  "smart_start": [
+   "override_blocking",
+   "rooms"
+  ],
+  "update_schedule": [
+   "days",
+   "enabled",
+   "entity_id",
+   "frequency",
+   "name",
+   "pad_wetness",
+   "rooms",
+   "time"
+  ]
+ }
+}
