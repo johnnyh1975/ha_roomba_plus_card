@@ -277,9 +277,14 @@ export function renderMapZone(
   // v3.0.2 (#38): only where the robot reports its own pose — see
   // trackerOwnPose; a Smart Map robot that is asked for its position fills
   // the grid in the cloud map's frame.
-  const ownPose = model.generation === 'classic'
-    && trackerOwnPose(R.st('device_tracker', 'position')?.attributes);
-  const cov = model.poseSpace && ownPose ? R.st('image', 'coverage_map') : undefined;
+  const tracker = R.st('device_tracker', 'position');
+  const ownPose = model.generation === 'classic' && trackerOwnPose(tracker?.attributes);
+  // The heatmap needs no position of its own: without a tracker entity
+  // (disabled) it is drawn as up to 3.0.1; a tracker that shows no pose
+  // of the robot's own — asked for, or none between requests — says the
+  // grid is in the cloud map's frame.
+  const gridInPoseFrame = !tracker || ownPose;
+  const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? R.st('image', 'coverage_map') : undefined;
   const covPic = cov?.attributes?.entity_picture;
   if (cov && typeof covPic === 'string') {
     const m = coverageLayerMatrix(cal, box, cov.attributes);

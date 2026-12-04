@@ -193,6 +193,14 @@ describe('#38 — positions the robot was asked for (trackerOwnPose)', () => {
     expect(html).not.toContain('data-map-layer="coverage"');
     expect(html).toContain('data-room-poly="Kitchen"');
   });
+  it('no tracker entity (disabled): the heatmap stays, as up to 3.0.1', () => {
+    const hass = classicMap(true, {}, [[...cov]]);
+    delete hass.states['device_tracker.i7'];
+    if (hass.entities) delete (hass.entities as Record<string, unknown>)['device_tracker.i7'];
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).toContain('rpc-map-coverage');
+    expect(html).not.toContain('rpc-map-robot');
+  });
   it('a robot with its own pose keeps both', () => {
     const hass = classicMap(true, {}, [[...cov], ['device_tracker.i7', 'position', 'Cleaning',
       { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500 }]]);
