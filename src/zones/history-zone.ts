@@ -1,6 +1,6 @@
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary, MissionRecord, HazardRecord, MissionExplain, MissionPath, MissionMapPayload } from '../types.js';
 import { robot } from '../registry.js';
-import { renderHeatmap, renderSkeletonHeatmap, firstWeekdayIndex, renderSparkline, normalisedWifiPct, wifiQualityFromHistogram, coverageExtentFromAttrs, coverageToImagePct, coverageToImagePctNum, coverageFrameStyles } from '../heatmap.js';
+import { renderHeatmap, renderSkeletonHeatmap, firstWeekdayIndex, renderSparkline, normalisedWifiPct, wifiQualityFromHistogram, coverageExtentFromAttrs, coverageToImagePct, coverageToImagePctNum, coverageFrameStyles, missionResultText } from '../heatmap.js';
 import { renderMissionMapSvg } from '../mission-map.js';
 import { esc, timeSince, areaSqftFromEntity, roomLabelText } from '../utils.js';
 import { mapImageId, zoneSelectMapAttr } from '../entity-ids.js';
@@ -765,7 +765,7 @@ export function renderHistoryZone(
 
         return `
           <div class="rpc-day-mission">
-            <span class="rpc-day-icon ${cls}">${icon}</span>
+            <span class="rpc-day-icon ${cls}" role="img" aria-label="${esc(missionResultText(m.result, lang))}">${icon}</span>
             <span class="rpc-day-time">${start}</span>
             <span class="rpc-day-dur">${typeof m.duration_min === 'number' && Number.isFinite(m.duration_min) ? `${m.duration_min} min` : '—'}</span>
             <span class="rpc-day-area">${area}</span>
@@ -785,7 +785,7 @@ export function renderHistoryZone(
       const areaStr = summary.area_sqft !== null ? formatArea(summary.area_sqft, useMetric) : null;
       missionRows = `
         <div class="rpc-day-aggregate">
-          <div>${t(lang, 'history.aggregateMissionCount', { count: summary.total })} · ${esc(summary.result)}
+          <div>${t(lang, 'history.aggregateMissionCount', { count: summary.total })} · ${esc(missionResultText(String(summary.result), lang))}
             ${areaStr ? t(lang, 'history.aggregateAreaTotal', { area: areaStr }) : ''}</div>
           <div class="rpc-day-no-detail">${t(lang, 'history.noPerMissionDetail')}</div>
         </div>`;

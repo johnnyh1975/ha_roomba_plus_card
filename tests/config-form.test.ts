@@ -8,14 +8,16 @@
 import { describe, it, expect } from 'vitest';
 import { buildConfigFormSchema, ADVANCED_VISIBILITY_FLAGS, HAFormField } from '../src/config-form';
 
-const schema = buildConfigFormSchema();
-const topLevelNames = schema.map((f) => f.name);
+const schema = buildConfigFormSchema('en');
+/** v3.1: fields sit in groups (Display, Map, Advanced); names are flattened. */
+const flat = (fs: HAFormField[]): HAFormField[] => fs.flatMap(f => f.type === 'expandable' ? flat(f.schema ?? []) : [f]);
+const topLevelNames = flat(schema).map((f) => f.name);
 
 function field(name: string): HAFormField | undefined {
-  return schema.find((f) => f.name === name);
+  return flat(schema).find((f) => f.name === name);
 }
 function advancedGroup(): HAFormField | undefined {
-  return schema.find((f) => f.type === 'expandable');
+  return schema.find((f) => f.type === 'expandable' && f.title === 'Advanced');
 }
 
 describe('B4 — top-level leads with real v2.0 switches', () => {
@@ -50,15 +52,15 @@ describe('B4 — legacy show_* flags grouped under Advanced', () => {
     expect(grp?.title).toMatch(/Advanced/);
   });
 
-  it('Advanced contains exactly the legacy visibility flags', () => {
+  it('Advanced contains the legacy visibility flags (after the helper entity)', () => {
     const grp = advancedGroup();
     const names = (grp?.schema ?? []).map((f) => f.name);
-    expect(names).toEqual([...ADVANCED_VISIBILITY_FLAGS]);
+    expect(names).toEqual(['robot_selector_helper', ...ADVANCED_VISIBILITY_FLAGS]);
   });
 
   it('none of the legacy flags appear at top level', () => {
     for (const flag of ADVANCED_VISIBILITY_FLAGS) {
-      expect(topLevelNames).not.toContain(flag);
+      expect(schema.map(f => f.name)).not.toContain(flag);
     }
   });
 });
@@ -75,15 +77,12 @@ describe('B4 — deprecated show_settings is not offered', () => {
 });
 
 describe('B4 — every field carries a selector or is a group', () => {
-  it('all top-level non-group fields have a selector', () => {
-    for (const f of schema) {
-      if (f.type === 'expandable') continue;
-      expect(f.selector, `field ${f.name}`).toBeDefined();
-    }
+  it('every field has a selector', () => {
+    for (const f of flat(schema)) expect(f.selector, `field ${f.name}`).toBeDefined();
   });
 
-  it('all Advanced fields are booleans with labels', () => {
-    for (const f of advancedGroup()?.schema ?? []) {
+  it('the visibility flags are booleans with labels', () => {
+    for (const f of (advancedGroup()?.schema ?? []).filter(x => x.name.startsWith('show_'))) {
       expect(f.selector).toHaveProperty('boolean');
       expect(typeof f.label).toBe('string');
     }
@@ -94,9 +93,8 @@ describe('B4 — every field carries a selector or is a group', () => {
 import { stubConfig, ROOMBA_PLUS_VACUUM } from '../src/config-form';
 describe('v3.0 A6 editor', () => {
   it('entity selectors filter on roomba_plus vacuums', () => {
-    const schema = buildConfigFormSchema();
-    const single = schema.find(f => f.name === 'entity')!;
-    const multi = schema.find(f => f.name === 'entities')!;
+    const single = field('entity')!;
+    const multi = field('entities')!;
     expect(single.selector).toEqual({ entity: { filter: ROOMBA_PLUS_VACUUM } });
     expect(multi.selector).toEqual({ entity: { filter: ROOMBA_PLUS_VACUUM, multiple: true } });
   });
@@ -114,8 +112,31 @@ describe('v3.0 A6 editor', () => {
 
 describe('v3.0.1 editor: room labels', () => {
   it('offers map_room_labels with the three choices', () => {
-    const f = buildConfigFormSchema().find(x => x.name === 'map_room_labels')!;
+    const f = field('map_room_labels')!;
     const opts = (f.selector as { select: { options: { value: string }[] } }).select.options.map(o => o.value);
     expect(opts).toEqual(['full', 'name', 'none']);
+  });
+});
+
+// ── v3.1 (U41) — editor in the user's language, without jargon ────────────
+import { computeLabel, computeHelper } from '../src/config-form';
+describe('v3.1 editor language', () => {
+  it('labels and options follow the language', () => {
+    const de = buildConfigFormSchema('de');
+    const all = flat(de);
+    expect(all.find(f => f.name === 'entity')?.label).toBe('Roboter');
+    expect(de.map(f => f.title).filter(Boolean)).toEqual(['Anzeige', 'Karte', 'Erweitert']);
+    const tabs = (all.find(f => f.name === 'default_tab')!.selector as any).select.options.map((o: any) => o.label);
+    expect(tabs).toContain('Pflege');
+  });
+  it('computeLabel / computeHelper give the text, nothing for unknown fields', () => {
+    expect(computeLabel({ name: 'presence_entities' }, 'fr')).toBe('Personnes à la maison');
+    expect(computeHelper({ name: 'entities' }, 'en')).toContain('robot switcher');
+    expect(computeHelper({ name: 'area_unit' }, 'en')).toBeUndefined();
+    expect(computeLabel({ name: '' }, 'en')).toBeUndefined();
+  });
+  it('no jargon in English labels', () => {
+    const text = JSON.stringify(schema);
+    for (const word of ['SMART', 'xiaomi card sync', 'card owns', 'Health tab']) expect(text).not.toContain(word);
   });
 });

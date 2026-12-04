@@ -3,16 +3,15 @@
  * unit-tested without a DOM (the card class extends HTMLElement and cannot be
  * imported in the node test environment).
  *
- * Leads with the real v2.0 tab-architecture switches (mode, default_tab). The
- * legacy show_* zone booleans predate tabs; they still gate content *within*
- * tabs, so they're retained under an "Advanced — content visibility" group
- * rather than removed (removal is a breaking change reserved for v3.0) and
- * rather than shown top-level (where they read as layout controls, which they
- * no longer are).
+ * v3.1: robot(s) and the first tab on top, then three groups — Display,
+ * Map, Advanced. The legacy show_* booleans gate content within tabs and
+ * stay under Advanced.
  *
  * `show_settings` is intentionally absent: it is the @deprecated alias for
  * mode:'companion' and must not be offered alongside the `mode` selector.
  */
+
+import { t, resolveLang, TranslationKey } from './i18n/index.js';
 
 export interface HAFormField {
   name: string;
@@ -45,129 +44,138 @@ export function stubConfig(hass?: { states?: Record<string, unknown>; entities?:
   return { entity: ours ?? vacuums[0] ?? 'vacuum.roomba' };
 }
 
-export function buildConfigFormSchema(): HAFormField[] {
+/** The language of the page the editor runs in: Home Assistant sets
+ *  `<html lang>` to the user's language. */
+export function editorLang(): string {
+  const tag = (typeof document !== 'undefined' && document.documentElement?.lang)
+    || (typeof navigator !== 'undefined' && navigator.language) || 'en';
+  return resolveLang(tag);
+}
+
+/**
+ * v3.1 (U41): the editor in the user's language, without the card's
+ * internals ("SMART robots", "xiaomi card sync"), in three groups —
+ * Display, Map, Advanced. Field names and config keys are unchanged.
+ */
+export function buildConfigFormSchema(lang = editorLang()): HAFormField[] {
+  const L = (key: string) => t(lang, `editor.${key}` as TranslationKey);
+  const days = (n: number) => ({ value: n, label: t(lang, 'editor.days', { count: n }) });
   return [
     {
       name: 'entity',
-      label: 'Robot vacuum',
+      label: L('entity'),
       required: true,
       // v3.0 A6: only this integration's robots are offered.
       selector: { entity: { filter: ROOMBA_PLUS_VACUUM } },
     },
     {
       name: 'entities',
-      label: 'Multiple robots (overrides single robot above)',
+      label: L('entities'),
       selector: { entity: { filter: ROOMBA_PLUS_VACUUM, multiple: true } },
-    },
-    // ── v2.0 tab-architecture switches (the real layout controls) ──────────
-    {
-      name: 'mode',
-      label: 'Mode',
-      selector: {
-        select: {
-          mode: 'dropdown',
-          options: [
-            { value: 'standalone', label: 'Standalone — card owns the Map tab & room selection' },
-            { value: 'companion',  label: 'Companion — external map card handles spatial view' },
-          ],
-        },
-      },
     },
     {
       name: 'default_tab',
-      label: 'Default tab on load',
+      label: L('default_tab'),
       selector: {
         select: {
           mode: 'dropdown',
           options: [
-            { value: 'map',      label: 'Map' },
-            { value: 'history',  label: 'History' },
-            { value: 'health',   label: 'Care' },
-            { value: 'settings', label: 'Settings' },
-            { value: 'none',     label: 'None — start collapsed (tap a tab to open it)' },
+            { value: 'map',      label: t(lang, 'tabs.map') },
+            { value: 'history',  label: t(lang, 'tabs.history') },
+            { value: 'health',   label: t(lang, 'tabs.health') },
+            { value: 'settings', label: t(lang, 'tabs.settings') },
+            { value: 'none',     label: L('tabNone') },
           ],
         },
       },
     },
-    {
-      name: 'area_unit',
-      label: 'Area unit',
-      selector: { select: { options: ['auto', 'sqft', 'm2'], mode: 'dropdown' } },
-    },
-    {
-      name: 'history_days',
-      label: 'History window',
-      selector: {
-        select: {
-          options: [
-            { value: 7,  label: '7 days'  },
-            { value: 14, label: '14 days' },
-            { value: 28, label: '28 days' },
-          ],
-          mode: 'dropdown',
-        },
-      },
-    },
-    {
-      name: 'mission_map_rotate',
-      label: 'Mission map rotation (History → Map button)',
-      selector: {
-        select: {
-          options: [
-            { value: 0,   label: 'No rotation' },
-            { value: 90,  label: '90°' },
-            { value: 180, label: '180°' },
-            { value: 270, label: '270°' },
-          ],
-          mode: 'dropdown',
-        },
-      },
-    },
-    {
-      // v3.0.1 — for homes with many rooms (community request).
-      name: 'map_room_labels',
-      label: 'Room labels on the map',
-      selector: {
-        select: {
-          options: [
-            { value: 'full', label: 'Name and area' },
-            { value: 'name', label: 'Name only' },
-            { value: 'none', label: 'None (rooms stay tappable)' },
-          ],
-          mode: 'dropdown',
-        },
-      },
-    },
-    {
-      name: 'presence_entities',
-      label: 'Presence sensors (person.* entities)',
-      selector: { entity: { domain: 'person', multiple: true } },
-    },
-    {
-      name: 'robot_selector_helper',
-      label: 'Robot selector helper (input_text or input_select — for xiaomi card sync)',
-      selector: { entity: { domain: ['input_text', 'input_select'] } },
-    },
-    // ── Advanced: content visibility within tabs ───────────────────────────
     {
       name: '',
       type: 'expandable',
-      title: 'Advanced — content visibility',
-      schema: ADVANCED_VISIBILITY_FLAGS.map((flag) => ({
-        name: flag,
-        label: ADVANCED_LABELS[flag],
-        selector: { boolean: {} },
-      })),
+      title: L('sectionDisplay'),
+      schema: [
+        {
+          name: 'area_unit',
+          label: L('area_unit'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 'auto', label: L('areaAuto') }, { value: 'm2', label: 'm²' }, { value: 'sqft', label: 'ft²' },
+          ] } },
+        },
+        {
+          name: 'history_days',
+          label: L('history_days'),
+          selector: { select: { mode: 'dropdown', options: [days(7), days(14), days(28)] } },
+        },
+        {
+          name: 'presence_entities',
+          label: L('presence_entities'),
+          selector: { entity: { domain: 'person', multiple: true } },
+        },
+      ],
+    },
+    {
+      name: '',
+      type: 'expandable',
+      title: L('sectionMap'),
+      schema: [
+        {
+          name: 'mode',
+          label: L('mode'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 'standalone', label: L('modeStandalone') },
+            { value: 'companion',  label: L('modeCompanion') },
+          ] } },
+        },
+        {
+          // v3.0.1 — for homes with many rooms (community request).
+          name: 'map_room_labels',
+          label: L('map_room_labels'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 'full', label: L('labelsFull') },
+            { value: 'name', label: L('labelsName') },
+            { value: 'none', label: L('labelsNone') },
+          ] } },
+        },
+        {
+          name: 'mission_map_rotate',
+          label: L('mission_map_rotate'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 0, label: L('noRotation') }, { value: 90, label: '90°' }, { value: 180, label: '180°' }, { value: 270, label: '270°' },
+          ] } },
+        },
+      ],
+    },
+    {
+      name: '',
+      type: 'expandable',
+      title: L('sectionAdvanced'),
+      schema: [
+        {
+          name: 'robot_selector_helper',
+          label: L('robot_selector_helper'),
+          selector: { entity: { domain: ['input_text', 'input_select'] } },
+        },
+        ...ADVANCED_VISIBILITY_FLAGS.map((flag) => ({
+          name: flag,
+          label: L(flag),
+          selector: { boolean: {} },
+        })),
+      ],
     },
   ];
 }
 
-const ADVANCED_LABELS: Record<(typeof ADVANCED_VISIBILITY_FLAGS)[number], string> = {
-  show_rooms:       'Room selector (SMART robots, Map tab)',
-  show_health:      'Health tab content',
-  show_schedule:    'Schedule & presence content',
-  show_alerts:      'Alert banners',
-  show_history:     'History tab content',
-  show_lifetime:    'Lifetime stats (History tab)',
-  show_dirt_events: 'Dirt events in day detail',
-};
+/** HA calls these with each field; labels and help in the user's language. */
+export function computeLabel(schema: { name: string }, lang = editorLang()): string | undefined {
+  if (!schema.name) return undefined;
+  const key = `editor.${schema.name}` as TranslationKey;
+  const text = t(lang, key);
+  return text === key ? undefined : text;
+}
+
+export function computeHelper(schema: { name: string }, lang = editorLang()): string | undefined {
+  if (!schema.name) return undefined;
+  const key = `editor.${schema.name}_help` as TranslationKey;
+  const text = t(lang, key);
+  return text === key ? undefined : text;
+}

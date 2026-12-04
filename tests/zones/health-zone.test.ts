@@ -690,17 +690,17 @@ describe('renderHealthZone() — v2.0 C1-HEALTH robot health score', () => {
     const html = render({ [`sensor.${n}_robot_health_score`]: st('82') }, capsWithScore);
     expect(html).toContain('rpc-health-score-value');
     expect(html).toContain('82');
-    expect(html).toContain('GOOD');
+    expect(html).toContain('Good');
   });
 
   it('shows FAIR band when score is 60-79', () => {
     const html = render({ [`sensor.${n}_robot_health_score`]: st('65') }, capsWithScore);
-    expect(html).toContain('FAIR');
+    expect(html).toContain('Fair');
   });
 
   it('shows NEEDS ATTENTION band when score < 60', () => {
     const html = render({ [`sensor.${n}_robot_health_score`]: st('45') }, capsWithScore);
-    expect(html).toContain('NEEDS ATTENTION');
+    expect(html).toContain('Needs attention');
   });
 
   it('shows "Calibrating…" placeholder when state is unknown', () => {
@@ -866,7 +866,7 @@ describe('renderHealthZone() — A1 navigation health', () => {
       [`sensor.${n}_nav_panics`]: st('0'),
     });
     expect(html).toContain('rpc-nav-health');
-    expect(html).toContain('NAVIGATION');
+    expect(html).toContain('Navigation');
     expect(html).toContain('85');
     expect(html).toContain('--rpc-green'); // 85 → good
   });
@@ -1061,7 +1061,7 @@ describe('renderHealthZone() — v2.2.0 A3 dock health', () => {
       [`sensor.${n}_dock_charge_aborts`]:     st('12'),
       [`sensor.${n}_dock_contact_chatters`]:  st('154'),
     });
-    expect(html).toContain('DOCK');
+    expect(html).toContain('Dock');
     expect(html).toContain('Tank level 68%');
     expect(html).toContain('3 knockoffs');
     expect(html).toContain('12 charge aborts');
@@ -1574,7 +1574,7 @@ describe('renderHealthZone() — v3.0 Prime parts and station', () => {
     expect(html).toContain('data-switch-entity="switch.combo_prime_pad_dry"');
     expect(html).toContain('aria-pressed="true"');
   });
-  it('header says Care', () => expect(html).toContain('CARE'));
+  it('header says Care', () => expect(html).toContain('Care'));
   it('negative control: Classic shows no Prime sections', () => {
     const c = renderHealthZone(classicI7(), { ...baseConfig, entity: 'vacuum.i7' }, defaultCaps, 'i7', hs);
     expect(c).not.toContain('data-press-entity');

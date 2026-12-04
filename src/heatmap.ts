@@ -1,6 +1,6 @@
 import { DaySummary } from './types.js';
 import { t, WEEKDAY_LABELS_SHORT } from './i18n/index.js';
-import { esc } from './utils.js';
+import { esc, humanizeSlug } from './utils.js';
 
 // ── Heatmap cell colours (semantic — intentionally not theme-variable mapped)
 // These are data-meaning colours, not brand colours. They must be consistent
@@ -27,16 +27,15 @@ import { esc } from './utils.js';
 /** v3.1 (U36): a mark on the cells whose colour alone carried a warning. */
 const RESULT_MARK: Record<string, string> = { stuck: '✕', error: '!' };
 
-/** The result of a day in words, for its label. */
-function resultName(result: string, lang: string): string {
-  switch (result) {
-    case 'completed': return t(lang, 'aria.resultCompleted');
-    case 'stuck':     return t(lang, 'aria.resultStuck');
-    case 'error':     return t(lang, 'aria.resultError');
-    case 'cancelled': return t(lang, 'aria.resultCancelled');
-    default:          return result;
-  }
+/** A mission or day result in words (v3.1, C19: no raw slugs on screen). */
+export function missionResultText(result: string, lang: string): string {
+  if (result === 'completed' || result === 'stuck_and_resumed') return t(lang, 'aria.resultCompleted');
+  if (result === 'stuck' || result === 'stuck_and_abandoned' || result === 'blocked_timeout') return t(lang, 'aria.resultStuck');
+  if (result === 'cancelled' || result === 'cancelled_by_user') return t(lang, 'aria.resultCancelled');
+  if (result === 'error' || result.startsWith('error_')) return t(lang, 'aria.resultError');
+  return humanizeSlug(result);
 }
+const resultName = missionResultText;
 
 const COLOURS: Record<string, string> = {
   completed: '#2d9c4f',   // ✓ success tier

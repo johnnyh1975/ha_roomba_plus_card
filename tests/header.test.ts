@@ -72,20 +72,20 @@ describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused
   it('cleaning: shows Pause and Return home (2 buttons)', () => {
     const html = render({ 'vacuum.roomba': st('cleaning') });
     expect(html).toContain('Pause');
-    expect(html).toContain('Return home');
+    expect(html).toContain('Return to dock');
     expect(html).not.toContain('Start full clean');
   });
 
   it('paused: shows Resume, Return home, Stop (3 buttons)', () => {
     const html = render({ 'vacuum.roomba': st('paused') });
     expect(html).toContain('Resume');
-    expect(html).toContain('Return home');
+    expect(html).toContain('Return to dock');
     expect(html).toContain('Stop');
   });
 
   it('error: shows Return home and Retry (2 buttons)', () => {
     const html = render({ 'vacuum.roomba': st('error') });
-    expect(html).toContain('Return home');
+    expect(html).toContain('Return to dock');
     expect(html).toContain('Retry');
   });
 
@@ -486,8 +486,8 @@ describe('renderHeader() — v2.5.0 I18N end-to-end', () => {
       isSendingClean: false,
       sendError: null,
     });
-    expect(html).toContain('Angedockt'); // stateDocked
-    expect(html).toContain('Vollständige Reinigung starten'); // startFullClean
+    expect(html).toContain('In der Station'); // stateDocked
+    expect(html).toContain('Ganze Wohnung reinigen'); // startFullClean
     expect(html).not.toContain('Docked');
     expect(html).not.toContain('Start full clean');
   });

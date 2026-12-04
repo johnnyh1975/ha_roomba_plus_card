@@ -15,13 +15,11 @@
  * so a missing key is a compile-time error, not a silent blank string at
  * runtime.
  *
- * Pluralization: two forms only (`one` / `other`), matching what this
- * codebase's own hardcoded ternaries already did everywhere (`room` vs
- * `rooms`) before this migration. This is a deliberate simplification, not
- * full CLDR plural-rule support — languages with more than two grammatical
- * plural forms (e.g. Polish's few/many split) do not get a fully correct
- * treatment here. Documented as a known limitation rather than silently
- * assumed correct.
+ * Plurals (v3.1): the form is picked by `Intl.PluralRules`, so Polish
+ * gets `few` (2–4, 22–24 …) and `many` (5–21 …) where its entry has them;
+ * an entry with `one` / `other` only works as before. Numbers in the
+ * variables are written as the language writes them (`Intl.NumberFormat`:
+ * "1.234" in German, "1 234" in French).
  */
 import { en } from './en.js';
 import { de } from './de.js';
@@ -33,7 +31,7 @@ import { pl } from './pl.js';
 import { pt } from './pt.js';
 
 export type TranslationKey = keyof typeof en;
-export type TranslationEntry = string | { one: string; other: string };
+export type TranslationEntry = string | { one: string; other: string; few?: string; many?: string };
 export type TranslationDict = Record<TranslationKey, TranslationEntry>;
 
 const DICTIONARIES: Record<string, TranslationDict> = { en, de, es, fr, it, nl, pl, pt };
@@ -75,15 +73,45 @@ export function t(
     str = entry;
   } else {
     const count = typeof vars?.count === 'number' ? vars.count : 0;
-    str = count === 1 ? entry.one : entry.other;
+    const form = pluralForm(lang, count);
+    str = (form === 'few' || form === 'many' ? entry[form] : undefined)
+      ?? (form === 'one' ? entry.one : entry.other);
   }
 
   if (vars) {
     for (const k of Object.keys(vars)) {
-      str = str.split(`{${k}}`).join(String(vars[k]));
+      const v = vars[k];
+      str = str.split(`{${k}}`).join(typeof v === 'number' ? formatNumber(lang, v) : String(v));
     }
   }
   return str;
+}
+
+const pluralRules = new Map<string, Intl.PluralRules>();
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+/** CLDR plural category: `one`, `few`, `many`, `other` (… `zero`, `two`). */
+export function pluralForm(lang: string, n: number): string {
+  try {
+    let rules = pluralRules.get(lang);
+    if (!rules) { rules = new Intl.PluralRules(lang); pluralRules.set(lang, rules); }
+    return rules.select(n);
+  } catch {
+    return n === 1 ? 'one' : 'other';
+  }
+}
+
+/** A number as the language writes it. Integers only get grouping; a
+ *  number with decimals keeps up to two. */
+export function formatNumber(lang: string, n: number): string {
+  if (!Number.isFinite(n)) return String(n);
+  try {
+    let f = numberFormats.get(lang);
+    if (!f) { f = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }); numberFormats.set(lang, f); }
+    return f.format(n);
+  } catch {
+    return String(n);
+  }
 }
 
 export { en, de, es, fr, it, nl, pl, pt };

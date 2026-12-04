@@ -629,7 +629,7 @@ describe('renderHistoryZone() — F7 tab toggle', () => {
   describe('v2.0.2 isMapContext', () => {
     it('suppresses "LAST N DAYS" header in map context', () => {
       const html = renderWithCoverage({}, { isMapContext: true });
-      expect(html).not.toContain('LAST 28 DAYS');
+      expect(html).not.toContain('Last 28 days');
     });
 
     it('suppresses completion rate summary in map context', () => {
@@ -647,7 +647,7 @@ describe('renderHistoryZone() — F7 tab toggle', () => {
 
     it('shows "LAST N DAYS" header normally when isMapContext is false', () => {
       const html = render({}, { isMapContext: false });
-      expect(html).toContain('LAST 28 DAYS');
+      expect(html).toContain('Last 28 days');
     });
 
     it('shows Stats footer normally when isMapContext is false', () => {

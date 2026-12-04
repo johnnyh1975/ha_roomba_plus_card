@@ -608,3 +608,14 @@ describe('renderHeatmap — v3.1 access (U31, U36, C19)', () => {
     expect(okCell).not.toContain('✕');
   });
 });
+
+import { missionResultText } from '../src/heatmap';
+describe('missionResultText (C19 — no raw slugs)', () => {
+  it('names each result group in the language; an unknown slug is humanised', () => {
+    expect(missionResultText('stuck_and_resumed', 'de')).toBe('abgeschlossen');
+    expect(missionResultText('blocked_timeout', 'en')).toBe('stuck');
+    expect(missionResultText('cancelled_by_user', 'fr')).toBe('annulée');
+    expect(missionResultText('error_battery', 'it')).toBe('errore');
+    expect(missionResultText('teleported', 'en')).not.toContain('_');
+  });
+});

@@ -23,7 +23,7 @@ import { Subscriptions } from './subscriptions.js';
 import { callService, describeServiceError } from './service.js';
 import { availableTabs, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar, tabButtonId, tabKeyTarget, TAB_PANEL_ID, TabId } from './tabs.js';
 import { resolveClick, resolveKeydownTarget, ClickActionKey } from './actions-resolver.js';
-import { buildConfigFormSchema, stubConfig } from './config-form.js';
+import { buildConfigFormSchema, stubConfig, computeLabel, computeHelper } from './config-form.js';
 import { shouldReloadForEvent } from './mission-events.js';
 import { renderTabContent, TabContentContext } from './tab-content.js';
 import { isWideCard } from './layout.js';
@@ -1130,7 +1130,12 @@ class RoombaPlusCard extends HTMLElement {
    */
   static getConfigForm() {
     // B4 (v2.1.0): schema lives in ./config-form.ts (pure, unit-tested).
-    return { schema: buildConfigFormSchema() };
+    // v3.1 (U41): labels and help texts in the user's language.
+    return {
+      schema: buildConfigFormSchema(),
+      computeLabel: (schema: { name: string }) => computeLabel(schema),
+      computeHelper: (schema: { name: string }) => computeHelper(schema),
+    };
   }
 
   static getStubConfig(hass?: HomeAssistant) { return stubConfig(hass); }
