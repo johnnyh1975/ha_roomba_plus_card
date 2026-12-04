@@ -50,6 +50,13 @@ SERVICE_RE = re.compile(r"callService\(\s*'roomba_plus'\s*,\s*'(\w+)'\s*,\s*\{([
 RESET_RE = re.compile(r"resetService:\s*'(\w+)'|data-service=\"(\w+)\"")
 NAMED_SVC_RE = re.compile(r"'roomba_plus\.(\w+)'")
 FIELD_RE = re.compile(r"(\w+)\s*:")
+# v3.0.3 (F10): a local helper that looks a key up with a fixed domain,
+# e.g. `const e = (key: string) => !!R.st('sensor', key)` or
+# `const numOrNull = (key: string): number | null => { … .st('sensor', key)`.
+# Its literal calls (`e('nav_panics')`) are keys the card uses too; up to
+# 3.0.2 the guard missed them (four nav_* sensors among them).
+HELPER_DEF_RE = re.compile(
+    r"const\s+(\w+)\s*=\s*\(\s*key\s*:\s*string\s*\)[^=]*=>[\s\S]{0,200}?\.st\(\s*'(\w+)'\s*,\s*key\s*\)")
 
 
 def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
@@ -61,6 +68,9 @@ def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
             keys.add((d, k))
         for d, k in DIAG_RE.findall(text):
             keys.add((d, k))
+        for name, d in HELPER_DEF_RE.findall(text):
+            for k in re.findall(r"\b%s\(\s*'(\w+)'\s*\)" % re.escape(name), text):
+                keys.add((d, k))
         if path.name == "registry.ts":
             block = text[text.find("KEY_ALIASES"):]
             block = block[:block.find("};") + 2]

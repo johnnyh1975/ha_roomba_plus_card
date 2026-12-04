@@ -819,3 +819,40 @@ describe('"Last cleaned" (#40)', () => {
     expect(html).toMatch(/rpc-docked-since">[^<]*2 hours ago/);
   });
 });
+
+// ── v3.0.3 (C9, C11, C13) ─────────────────────────────────────────────────
+import { ordinal } from '../src/header';
+describe('header — v3.0.3', () => {
+  it('C9: ordinals per language (English suffix, others the bare number)', () => {
+    expect(ordinal(2, 'en')).toBe('2nd');
+    expect(ordinal(11, 'en')).toBe('11th');
+    expect(ordinal(2, 'de')).toBe('2');
+    const states = {
+      'vacuum.roomba': st('cleaning'),
+      'binary_sensor.roomba_mission_active': st('on'),
+      'sensor.roomba_area_cleaned_today': st('20', { unit_of_measurement: 'm²' }),
+    };
+    const caps = { ...defaultCaps, hasArea: true, hasMissionActive: true };
+    expect(render(states, { caps, todayMissionCount: 1 })).toContain('2nd mission');
+    const de = renderHeader({
+      hass: { ...makeHass(states), language: 'de' }, config: baseConfig, caps, robotName: 'roomba', loadingAction: null,
+      todayMissionCount: 1, missionData: null, roomPickerOpen: false, selectedRoomCount: 0, isSendingClean: false, sendError: null,
+    });
+    expect(de).toContain('2. Reinigung');
+    expect(de).not.toContain('2nd');
+  });
+  it('C13: an unknown vacuum state is shown as unavailable, without Start', () => {
+    const html = render({ 'vacuum.roomba': st('unknown') });
+    expect(html).not.toContain('data-action="start"');
+    expect(html).toContain('Unavailable');
+  });
+  it('C11: no "last mission" line from the vacuum\'s last_changed', () => {
+    const html = render({ 'vacuum.roomba': { ...st('docked'), last_changed: new Date().toISOString() } });
+    expect(html).not.toContain('rpc-docked-since');
+  });
+  it('C11: the last-mission sensor gives the line', () => {
+    const when = new Date(Date.now() - 26 * 3600e3).toISOString();
+    const html = render({ 'vacuum.roomba': st('docked'), 'sensor.roomba_last_mission': st(when) });
+    expect(html).toMatch(/rpc-docked-since">Last mission: (yesterday|1 day ago)/);
+  });
+});

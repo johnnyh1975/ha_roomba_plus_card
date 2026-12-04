@@ -45,18 +45,20 @@ describe('planAction — vacuum actions', () => {
 });
 
 describe('passesOption', () => {
-  const chipToOption = { Single: 'one', Double: 'two' };
+  // v3.0.3 (C20): the card's real chips and options (room-selector-zone.ts),
+  // and the card now uses this function instead of an inline copy.
+  const chipToOption = { 'Auto': 'Auto', '×1': 'One pass', '×2': 'Two passes' };
 
   it('returns null for Auto', () => {
     expect(passesOption('Auto', true, chipToOption)).toBeNull();
   });
   it('returns null when no passes entity exists', () => {
-    expect(passesOption('Double', false, chipToOption)).toBeNull();
+    expect(passesOption('×2', false, chipToOption)).toBeNull();
   });
   it('maps a chip label to its option', () => {
-    expect(passesOption('Double', true, chipToOption)).toBe('two');
+    expect(passesOption('×2', true, chipToOption)).toBe('Two passes');
   });
   it('falls back to the raw label when not in the map', () => {
-    expect(passesOption('Triple', true, chipToOption)).toBe('Triple');
+    expect(passesOption('×3', true, chipToOption)).toBe('×3');
   });
 });

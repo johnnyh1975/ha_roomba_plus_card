@@ -25,16 +25,11 @@
  *
  * Every function is pure over hass.states, so the render guard
  * (relevant-entity-ids.ts) can watch exactly what rendering reads.
- * 3.0.0 replaces this table with registry-based resolution (device +
- * translation_key); until then this is the single place ids are guessed.
+ * Since 3.0.0 ids are resolved through the registry (registry.ts, device +
+ * translation_key); what is left here picks among resolved candidates.
  */
 import type { HomeAssistant } from './types.js';
 import { robot } from './registry.js';
-
-/** All of this robot's cloud zone selects (one per Smart Map), sorted. */
-export function cloudZoneSelectIds(hass: HomeAssistant, n: string): string[] {
-  return robot(hass, n).ids('select', 'cloud_smart_zone_select');
-}
 
 /**
  * The Classic room/zone select the card should use for multi-room

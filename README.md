@@ -57,7 +57,7 @@ That's it. The card finds the robot's entities through Home Assistant's entity r
 
 **Map tab — coverage view** *(2.x, the fallback above)* — the GridStore coverage heatmap with hazard pins (stuck spots, robot-learned obstacles, keep-out zones). Stuck-hotspot pins show a time pattern when the integration has found one — "usually Mon ~9am" (integration ≥ 3.3.0) — with an explanatory footnote for pins that haven't hit the pattern-detection threshold yet, so those don't look silently broken. On SMART robots with a calibrated map, room boundaries overlay the heatmap — tap a room to select it for a targeted clean, sharing the same selection as the header's room picker. Room labels show the area too when available (e.g. "Kitchen / 20.0 m²", integration ≥ 2.9.1) — and just the name when it isn't, with no error either way. A room label also carries an accessibility-score tooltip on hover when the integration has computed one (0–100, plus which factor limits it most — obstacle density, narrow passages, or coverage gaps; integration ≥ 3.2.0 ROOM-ACCESS, same aligned-map gate as the room boundaries themselves). Robot-observed obstacle markers, keep-out zone outlines (full polygons, not just centroids), door markers, and furniture-shadow markers layer on top when the integration provides them (integration ≥ 3.3.0, aligned mode). EPHEMERAL robots (e.g. the 980) get the heatmap and hazard pins without named room boundaries, plus an automatically-sharpening floor outline once a few missions have run.
 
-> **v2.3 fix:** room boundaries, calibration, and the new overlays above read from `image.*_map` — the integration's live cleaning-map entity. Prior versions read `image.*_coverage_map` (an unrelated GridStore diagnostic heatmap that has never carried this data), which likely meant the room-overlay feature never rendered for anyone, on any integration version, since it was built in v2.0.0. If you've configured xiaomi-vacuum-map-card's `map_camera` to `image.<robot>_coverage_map` following an older version of this README's companion-mode examples, update it to `image.<robot>_map` — see [Companion mode](#companion-mode-use-alongside-xiaomi-vacuum-map-card) below.
+> **History (v2.3):** the coverage view's room boundaries, calibration and overlays read from `image.*_map`, the integration's live cleaning map. For xiaomi-vacuum-map-card use the room map instead — see [Companion mode](#companion-mode-use-alongside-xiaomi-vacuum-map-card).
 
 **History tab** — 7/14/28-day calendar heatmap. Weeks start on the first day of the week set in your Home Assistant profile (v3.0.1; with *Use language setting*, the convention of your language — Sunday for US English, Monday for most others). Calendar cell colours follow the same three-tier model as the mission icons: green = clean success, amber = ended with a caution (e.g. a battery error or cancellation), red = a genuine failure the robot never recovered from (v2.2 — previously amber and red were swapped relative to the icons). Tap any day for per-mission detail: duration, area, a merged room sequence + coverage row, WiFi signal sparkline, and dirt event count. On missions that didn't end cleanly, a **Why?** button asks the integration for a plain-language explanation — "Obstacle or blockage", "Excessive recharging", "Unusually dirty area", "Incomplete coverage" — judged against *this robot's own* mission history, with a recommended action (integration ≥ 3.2.0; now works on cloud-source rows too as of integration 3.3.0, not just local-history missions). A **Route** button replays the mission room by room with timestamps — "09:05 Kitchen → 09:23 Hallway → 09:31 Bedroom" (integration ≥ 3.2.1). A **Map** button replays the mission's actual coverage — room outlines with the points the robot really cleaned — rendered client-side from the integration's per-mission coverage data (integration ≥ 3.3.0; now works on cloud-source rows too as of integration 3.4.2, not just local-history missions), optionally rotated via `mission_map_rotate` to match your dashboard's orientation. Streak, completion rate, and lifetime stats in a collapsible footer, now including lifetime dirt-detection counters when those diagnostic sensors are enabled. In `mode: companion`, this tab also gets a Calendar/Coverage sub-tab toggle, since the Map tab itself is hidden in that mode.
 
@@ -98,7 +98,11 @@ entity: vacuum.roomba
 mode: companion
 ```
 
-**Requires:** xiaomi-vacuum-map-card ≥ v2.0 · roomba_plus integration ≥ v2.7.0
+**Requires:** xiaomi-vacuum-map-card ≥ v2.4.1 (it knows Roomba+ from that version on) · the iRobot account in Roomba+ · a Smart Map robot or a Prime robot. The integration's guide [Room cleaning from the xiaomi-vacuum-map-card](https://github.com/johnnyh1975/ha_roomba_plus/blob/main/docs/xiaomi-vacuum-map-card.md) explains the setup step by step.
+
+> **Which map:** `image.<robot>_rooms_map` (the *Room map*) — the only picture that tells the map card where the rooms are. Up to card 3.0.2 the examples here used `map_camera:` and `image.<robot>_map`; that is xiaomi-vacuum-map-card's old v1 format, which v2 answers with a migration notice only.
+>
+> **Alternative:** [Better Xiaomi Vacuum Map Card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) (`type: custom:better-xiaomi-vacuum-map-card`, same configuration) is a maintained fork that numbers the rooms in the order you tap them, which Roomba+ cleans them in. It is young and has one maintainer.
 
 > ⚠️ Live path maps require robot firmware < 3.20. On firmware 3.20+ XVMC shows the last-known static map.
 
@@ -109,11 +113,13 @@ type: horizontal-stack
 cards:
   - type: custom:xiaomi-vacuum-map-card
     entity: vacuum.roomba
-    map_camera: image.roomba_map
+    vacuum_platform: johnnyh1975/ha_roomba_plus   # "Roomba+" in the card editor
+    map_source:
+      camera: image.roomba_rooms_map
     calibration_source:
-      camera: true      # reads calibration from entity attributes
-    rooms:
-      attribute: rooms  # reads room polygons from entity attributes
+      camera: true      # reads calibration_points from the room map
+    # then select "Generate Room Configs" in the card editor: it fills in
+    # the rooms from the room map's outlines, names and icons
 
   - type: custom:roomba-plus-card
     entity: vacuum.roomba
@@ -139,7 +145,9 @@ cards:
         card:
           type: custom:xiaomi-vacuum-map-card
           entity: vacuum.roomba_downstairs
-          map_camera: image.roomba_downstairs_map
+          vacuum_platform: johnnyh1975/ha_roomba_plus
+          map_source:
+            camera: image.roomba_downstairs_rooms_map
           calibration_source:
             camera: true
 
@@ -151,7 +159,9 @@ cards:
         card:
           type: custom:xiaomi-vacuum-map-card
           entity: vacuum.roomba_upstairs
-          map_camera: image.roomba_upstairs_map
+          vacuum_platform: johnnyh1975/ha_roomba_plus
+          map_source:
+            camera: image.roomba_upstairs_rooms_map
           calibration_source:
             camera: true
 

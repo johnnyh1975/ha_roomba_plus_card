@@ -119,3 +119,22 @@ export function roomLabelText(
   const metric = unit === 'm2' || (unit === 'auto' && isMetric);
   return metric ? `${name} / ${areaM2.toFixed(1)} m²` : `${name} / ${Math.round(areaM2 * 10.7639)} ft²`;
 }
+
+/**
+ * v3.0.3 (C2): the calendar day (YYYY-MM-DD) of an instant in a time zone —
+ * Home Assistant's (`hass.config.time_zone`), the zone the integration counts
+ * its summary days in. Without a valid zone, the browser's. Unparseable input
+ * falls back to the string's own date part.
+ */
+export function localDateKey(iso: string, timeZone?: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const fmt = (tz?: string) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+  try {
+    return fmt(timeZone || undefined);
+  } catch {
+    return fmt(undefined);   // unknown zone name
+  }
+}

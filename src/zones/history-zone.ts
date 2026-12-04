@@ -258,7 +258,7 @@ export function renderHistoryZone(
           const pos  = coverageToImagePct(extent!, h.x_mm, h.y_mm);
           const tip  = esc(buildPinTip(h, lang));
           const icon = pinIcon(h.source);
-          return `<div class="rpc-hazard-pin rpc-pin-${h.source}" style="left:${pos.left};top:${pos.top}" title="${tip}" aria-label="${tip}">${icon}</div>`;
+          return `<div class="rpc-hazard-pin rpc-pin-${esc(String(h.source))}" style="left:${pos.left};top:${pos.top}" title="${tip}" aria-label="${tip}">${icon}</div>`;
         }).join('')
       : '';
 
@@ -484,7 +484,7 @@ export function renderHistoryZone(
     coveragePanelHtml = entityPic ? `
       <div class="rpc-coverage-panel">
         <div class="rpc-coverage-image-wrap" style="${frame.wrap}">
-          <img class="rpc-coverage-img" style="${frame.img}" src="${entityPic}" alt="${t(lang, 'history.coverageMapAlt')}" />
+          <img class="rpc-coverage-img" style="${frame.img}" src="${esc(entityPic)}" alt="${t(lang, 'history.coverageMapAlt')}" />
           ${roomOverlayHtml}
           ${zoneOverlayHtml}
           ${doorMarkerHtml}
@@ -707,7 +707,7 @@ export function renderHistoryZone(
         let replayHtml = '';
         if (m.n_mssn != null) {
           const open = state.openReplay?.nMssn === m.n_mssn ? state.openReplay : null;
-          const btn = `<button class="rpc-explain-btn" data-replay="${m.n_mssn}" aria-expanded="${!!open}">${t(lang, 'history.routeButton')}</button>`;
+          const btn = `<button class="rpc-explain-btn" data-replay="${esc(String(m.n_mssn))}" aria-expanded="${!!open}">${t(lang, 'history.routeButton')}</button>`;
           let panel = '';
           if (open) {
             if (open.error) {
@@ -768,7 +768,7 @@ export function renderHistoryZone(
           <div class="rpc-day-mission">
             <span class="rpc-day-icon ${cls}">${icon}</span>
             <span class="rpc-day-time">${start}</span>
-            <span class="rpc-day-dur">${m.duration_min} min</span>
+            <span class="rpc-day-dur">${typeof m.duration_min === 'number' && Number.isFinite(m.duration_min) ? `${m.duration_min} min` : '—'}</span>
             <span class="rpc-day-area">${area}</span>
             ${demandBadge}
             ${meta ? `<div class="rpc-day-zones">${meta}</div>` : ''}

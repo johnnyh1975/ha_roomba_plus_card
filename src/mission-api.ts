@@ -134,6 +134,8 @@ export class MissionApiClient {
     const url = `/api/roomba_plus/household?days=${days}`;
     const resp = await this.hass.fetchWithAuth(url);
     if (!resp.ok) return null;
-    return resp.json();
+    // v3.0.3 (C7): an answer of another shape is no household summary.
+    const data = await resp.json() as HouseholdSummary | null;
+    return data && typeof data === 'object' && Array.isArray((data as { robots?: unknown }).robots) ? data : null;
   }
 }

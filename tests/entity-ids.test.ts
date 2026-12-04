@@ -4,9 +4,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  cloudZoneSelectIds, zoneSelectId, trackerId, batterySensorId, mapImageId, zoneSelectMapAttr, roomsOverdueId,
+  zoneSelectId, trackerId, batterySensorId, mapImageId, zoneSelectMapAttr, roomsOverdueId,
 } from '../src/entity-ids';
 import { makeHass, st } from './helpers';
+import { robot } from '../src/registry';
 
 const n = 'roomba';
 
@@ -58,7 +59,7 @@ describe('zoneSelectId() — F3', () => {
     const hass = makeHass({
       [`select.${n}_2_cloud_zone_p1`]: st('Kitchen', { options: ['Kitchen'], is_active_map: true }),
     });
-    expect(cloudZoneSelectIds(hass, n)).toEqual([]);
+    expect(robot(hass, n).ids('select', 'cloud_smart_zone_select')).toEqual([]);
     expect(zoneSelectId(hass, n)).toBeNull();
   });
 

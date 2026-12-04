@@ -93,3 +93,9 @@ describe('anyEntityChanged() — v3.0', () => {
     expect(anyEntityChanged(a, b, ['sensor.n'])).toBe(true);
   });
 });
+
+// ── v3.0.3 (C12): presence entities are watched too ───────────────────────
+describe('relevantEntityIds — extra entities (C12)', () => {
+  it('includes the extra ids it is given', () =>
+    expect(relevantEntityIds(makeHass({}), 'r', 'vacuum.r', undefined, ['person.alex'])).toContain('person.alex'));
+});

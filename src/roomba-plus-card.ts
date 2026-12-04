@@ -7,7 +7,7 @@ import { robot } from './registry.js';
 import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, HouseholdSummary, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
 import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient } from './mission-api.js';
-import { timeSince, isMetricSystem, esc } from './utils.js';
+import { timeSince, isMetricSystem, esc, localDateKey } from './utils.js';
 import { renderRoomSelectorZone } from './zones/room-selector-zone.js';
 import { renderAlertZone }        from './zones/alert-zone.js';
 import { renderHouseholdZone, renderHouseholdSkeleton } from './zones/household-zone.js';
@@ -23,7 +23,7 @@ import type { MapLayer } from './zones/map-zone.js';
 import { diagnosticsData, diagnosticsMarkdown, renderDiagnostics } from './diagnostics.js';
 import { isPureClickKey, clickReducer, ClickState, ClickPayload } from './click-reducers.js';
 import { t, resolveLang } from './i18n/index.js';
-import { planAction } from './action-plan.js';
+import { planAction, passesOption } from './action-plan.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
 import { checkMinimums, fetchIntegrationVersion, renderVersionNotice, VersionProblem } from './version-check.js';
 
@@ -863,6 +863,9 @@ class RoombaPlusCard extends HTMLElement {
   private openPopover: string | null = null;
   private resetting: string | null = null;
   private resetError: string | null = null;
+  /** v3.0.3 (C18): reset key armed by a first tap; a second tap within 5 s runs it. */
+  private confirmPending: string | null = null;
+  private confirmTimer: ReturnType<typeof setTimeout> | null = null;
   private legendShown = false;   // wear arrow legend shown once per session
   // v2.0 C1-HEALTH / C2-MAINT
   private healthDetailsExpanded = false;
@@ -886,6 +889,12 @@ class RoombaPlusCard extends HTMLElement {
   /** Tier 2 cap detection: first summary from format=summary after loadHistory */
   private firstSummary: import('./types.js').DaySummary | null = null;
   private historyLoading = false;
+  /** v3.0.3 (C1): every history load gets a number; a load whose number is
+   *  no longer the latest (robot switched, card reset) writes nothing. */
+  private historyLoadSeq = 0;
+  /** v3.0.3 (C10): a reload asked for while one runs is done right after it,
+   *  not dropped — the mission that just ended may not be in the first. */
+  private historyReloadPending = false;
   private historyError: string | null = null;
   private openDay: string | null = null;
   private dayMissions: MissionRecord[] | null = null;
@@ -982,9 +991,16 @@ class RoombaPlusCard extends HTMLElement {
    *  individually elsewhere); this only de-duplicates teardown. */
   private clearAllTimers(): void {
     [this.locateTimer, this.actionResetTimer, this.cleanTimeoutTimer,
-     this.holdTooltipTimer, this.alertCollapseTimer].forEach(t => { if (t !== null) clearTimeout(t); });
+     this.holdTooltipTimer, this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
     this.locateTimer = this.actionResetTimer = this.cleanTimeoutTimer = null;
-    this.holdTooltipTimer = this.alertCollapseTimer = null;
+    this.holdTooltipTimer = this.alertCollapseTimer = this.confirmTimer = null;
+    this.confirmPending = null;
+    // v3.0.3 (C3): the timers above end a temporary state; cleared without
+    // running, they must end it here — otherwise "Locate" followed by a
+    // robot or view switch within 2 s left every header button disabled
+    // until the page was reloaded.
+    this.loadingAction      = null;
+    this.holdTooltipVisible = false;
   }
 
   setConfig(config: CardConfig) {
@@ -1011,7 +1027,7 @@ class RoombaPlusCard extends HTMLElement {
     }
 
     this.lastHtml = '';
-    this.root.innerHTML = `<style>${STYLES}</style><div class="rpc-card" style="padding:16px;color:var(--secondary-text-color,#9ca3af);font-size:.85rem">Loading…</div>`;
+    this.root.innerHTML = `<style>${STYLES}</style><div class="rpc-card" style="padding:16px;color:var(--secondary-text-color,#9ca3af);font-size:.85rem">${t(resolveLang(this._hass?.language ?? (typeof navigator !== 'undefined' ? navigator.language : 'en')), 'card.loading')}</div>`;
     // v3.0: a config edit with hass already set renders right away — it
     // used to wait for the next watched entity change, showing "Loading…".
     if (this._hass) this.render();
@@ -1023,8 +1039,8 @@ class RoombaPlusCard extends HTMLElement {
     // watch list is taken from BOTH snapshots — an entity that just appeared
     // (or vanished) counts as a change.
     const relevant = Array.from(new Set([
-      ...relevantEntityIds(this._hass, this.robotName, this.activeRobot, this.config.robot_selector_helper),
-      ...relevantEntityIds(hass, this.robotName, this.activeRobot, this.config.robot_selector_helper),
+      ...relevantEntityIds(this._hass, this.robotName, this.activeRobot, this.config.robot_selector_helper, this.config.presence_entities ?? []),
+      ...relevantEntityIds(hass, this.robotName, this.activeRobot, this.config.robot_selector_helper, this.config.presence_entities ?? []),
     ]));
     // v3.0: last_updated too — it moves on an attribute-only change
     // (last_changed does not), and 3.0 reads attributes that change without
@@ -1125,6 +1141,16 @@ class RoombaPlusCard extends HTMLElement {
     this.prevMissionActive = '';
     this.alertsVisible     = false;
     this.lastAlertHtml     = '';
+    // v3.0.3 (C1): a load still in flight for the previous robot writes
+    // nothing once it returns.
+    this.historyLoadSeq++;
+    this.historyReloadPending = false;
+    // v3.0.3 (C5): an error or a running send belongs to the robot it was
+    // for, not to the one switched to.
+    this.sendError      = null;
+    this.resetError     = null;
+    this.resetting      = null;
+    this.isSendingClean = false;
     this.clearAllTimers();
   }
 
@@ -1158,20 +1184,6 @@ class RoombaPlusCard extends HTMLElement {
     }
   }
 
-  /**
-   * v2.1.0 A5 — subscribe to the integration's roomba_plus_mission_completed
-   * event so history reloads promptly at mission end, instead of relying solely
-   * on the binary_sensor.*_mission_active on→off transition (which only fires
-   * if the card happens to be rendered and processing hass updates at that
-   * instant). The state-transition trigger remains as a fallback and for
-   * environments without a WS connection.
-   *
-   * - Lazy: runs on the first hass that exposes a connection.
-   * - Idempotent: a subscribing flag + unsub handle prevent double-subscribe.
-   * - Multi-robot-safe: filters events by entry_id against this robot's own
-   *   resolved config_entry_id, so one robot's completion never reloads
-   *   another's history.
-   */
   /** v2.5.0: compare HA and integration with the card's minimums once; a
    *  notice appears at the top of the card only when something is below. */
   private maybeCheckVersions(): void {
@@ -1188,6 +1200,20 @@ class RoombaPlusCard extends HTMLElement {
     });
   }
 
+  /**
+   * v2.1.0 A5 — subscribe to the integration's roomba_plus_mission_completed
+   * event so history reloads promptly at mission end, instead of relying solely
+   * on the binary_sensor.*_mission_active on→off transition (which only fires
+   * if the card happens to be rendered and processing hass updates at that
+   * instant). The state-transition trigger remains as a fallback and for
+   * environments without a WS connection.
+   *
+   * - Lazy: runs on the first hass that exposes a connection.
+   * - Idempotent: a subscribing flag + unsub handle prevent double-subscribe.
+   * - Multi-robot-safe: filters events by entry_id against this robot's own
+   *   resolved config_entry_id, so one robot's completion never reloads
+   *   another's history.
+   */
   private maybeSubscribeMissionEvents(): void {
     if (this.missionEventUnsub || this.missionEventSubscribing) return;
     const conn = this._hass?.connection;
@@ -1224,22 +1250,50 @@ class RoombaPlusCard extends HTMLElement {
   }
 
   private async loadHistory() {
-    if (!this.apiClient || this.historyLoading) return;  // guard concurrent calls
-    // Capture the robot this load is for — bail in finally if the user switched away
+    if (!this.apiClient) return;
+    if (this.historyLoading) {   // one load at a time; the next follows (C10)
+      this.historyReloadPending = true;
+      return;
+    }
+    // v3.0.3 (C1): this load's number, client and robot. Up to 3.0.2 the
+    // results were written before the "robot switched?" check and every
+    // await read `this.apiClient` again — after a switch the client of the
+    // new robot — so robot B could show robot A's history.
+    const seq = ++this.historyLoadSeq;
+    const client = this.apiClient;
     const targetRobot = this.activeRobot;
+    const stale = () => seq !== this.historyLoadSeq || this.apiClient !== client || this.activeRobot !== targetRobot;
     this.historyLoading = true;
     this.historyError   = null;
     this.render();
     try {
       const days = this.config.history_days ?? 28;
-      const summary = await this.apiClient.fetchSummary(days);
+      // The day summary is the one required answer. The rest is optional
+      // (v3.0.3, C6): one of them failing — a dropped connection, a body
+      // that is not JSON — no longer discards the summary.
+      const summary = await client.fetchSummary(days);
+      const multi = (this.config.entities?.length ?? 0) >= 2;
+      const [recordsR, hazardsR, householdR] = await Promise.allSettled([
+        client.fetchRecords(days),
+        client.fetchHazards(),
+        multi ? client.fetchHousehold(days) : Promise.resolve(null),
+      ]);
+      if (stale()) return;
+      const records  = recordsR.status === 'fulfilled' && Array.isArray(recordsR.value) ? recordsR.value : [];
+      const hazards  = hazardsR.status === 'fulfilled' && Array.isArray(hazardsR.value) ? hazardsR.value : [];
+      const household = householdR.status === 'fulfilled' ? householdR.value : null;
 
-      // F4: attempt format=records; merge per-mission detail into summary days
-      const records = await this.apiClient.fetchRecords(days);
-      if (records.length > 0) {
+      // F4: per-mission detail into the summary days. v3.0.3 (C2): the day
+      // of a mission is its date in Home Assistant's time zone, as the
+      // integration counts the summary days — not the UTC date of the
+      // timestamp, which put evening missions (Americas) and missions just
+      // after midnight (Europe) on the next day, leaving its detail empty.
+      if (records.length > 0 && Array.isArray(summary)) {
         const byDate = new Map<string, typeof records>();
+        const tz = this._hass.config?.time_zone;
         for (const r of records) {
-          const date = r.started_at.slice(0, 10);
+          if (typeof r?.started_at !== 'string') continue;
+          const date = localDateKey(r.started_at, tz);
           if (!byDate.has(date)) byDate.set(date, []);
           byDate.get(date)!.push(r);
         }
@@ -1252,22 +1306,15 @@ class RoombaPlusCard extends HTMLElement {
         }
       }
 
-      // F7: fetch hazard pins — returns [] gracefully on integration < v2.2 or no data
-      const hazards = await this.apiClient.fetchHazards();
-
-      // F17: fetch household summary — multi-robot configs only; global endpoint
-      const householdData = (this.config.entities?.length ?? 0) >= 2
-        ? await this.apiClient.fetchHousehold(days)
-        : null;
-
       this.missionData  = summary;
       // Tier 2 cap detection: use the MOST RECENT record/summary — oldest may be
       // local-only (no wifi_signal, no room_coverage) even when recent ones are cloud.
       this.firstRecord  = records.length > 0 ? records[records.length - 1] : null;
-      this.firstSummary = summary.length > 0 ? summary[summary.length - 1] : null;
+      this.firstSummary = Array.isArray(summary) && summary.length > 0 ? summary[summary.length - 1] : null;
       this.hazards      = hazards;
-      this.householdData = householdData;
+      this.householdData = household;
     } catch (e: unknown) {
+      if (stale()) return;
       const status = (e as Error).message;
       const lang = resolveLang(this._hass.language);
       // v2.5.0 F10: a 404 no longer means "integration older than v1.8" —
@@ -1278,11 +1325,16 @@ class RoombaPlusCard extends HTMLElement {
         ? t(lang, 'card.historyNotAvailable')
         : t(lang, 'card.historyUnavailable');
     } finally {
-      // If the user switched robots while this fetch was in flight, discard the results
-      // entirely — writing to this.missionData would corrupt the newly active robot's state.
-      if (this.activeRobot !== targetRobot) return;
-      this.historyLoading = false;
-      this.render();
+      // A load of another robot or an earlier card state ends here without
+      // touching anything: the current one owns `historyLoading`.
+      if (!stale()) {
+        this.historyLoading = false;
+        this.render();
+        if (this.historyReloadPending) {
+          this.historyReloadPending = false;
+          void this.loadHistory();
+        }
+      }
     }
   }
 
@@ -1384,7 +1436,7 @@ class RoombaPlusCard extends HTMLElement {
       openExplain: this.openExplain, openReplay: this.openReplay, openMissionMap: this.openMissionMap,
       lifetimeExpanded: this.lifetimeExpanded, historyTab: this.historyTab, hazards: this.hazards,
       selectedRooms: this.selectedRooms, hiddenMapLayers: this.hiddenMapLayers,
-      openPopover: this.openPopover, resetting: this.resetting, resetError: this.resetError,
+      openPopover: this.openPopover, resetting: this.resetting, resetError: this.resetError, confirmPending: this.confirmPending,
       legendShown: this.legendShown, healthDetailsExpanded: this.healthDetailsExpanded,
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
       holdTooltipVisible: this.holdTooltipVisible, holdToggling: this.holdToggling,
@@ -1419,13 +1471,17 @@ class RoombaPlusCard extends HTMLElement {
     // nothing beyond "← Back" — same graceful degradation as before, not
     // a new error message: a 404 from an old integration isn't a failure
     // to alarm about, just a feature this version doesn't have.
-    const householdBodyHtml = this.viewMode === 'household' && this.historyLoading && !this.householdData
-      ? renderHouseholdSkeleton(this._hass)
-      : renderHouseholdZone(this._hass, this.config, caps, this.householdData, isMetric);
+    // v3.0.3 (C7): only built for the household view — up to 3.0.2 it ran
+    // on every render, and a household answer of another shape blanked the
+    // whole card, robot view included.
+    const householdBodyHtml = this.viewMode !== 'household' ? ''
+      : this.historyLoading && !this.householdData
+        ? renderHouseholdSkeleton(this._hass)
+        : renderHouseholdZone(this._hass, this.config, caps, this.householdData, isMetric);
 
     const bodyHtml = this.viewMode === 'household'
       ? `
-        <button class="rpc-household-back" data-household-back>← Back</button>
+        <button class="rpc-household-back" data-household-back>← ${t(resolveLang(this._hass.language), 'card.back')}</button>
         ${householdBodyHtml}
       `
       : twoCol
@@ -1651,9 +1707,15 @@ class RoombaPlusCard extends HTMLElement {
         this.render();
         const selectId = (robot(this._hass, this.robotName).id('select', 'cleaning_passes') ?? '');
         if (this._hass.states[selectId]) {
+          const before = OPTION_TO_CHIP[this._hass.states[selectId].state] ?? 'Auto';
           this.passSettingInFlight = true;
           this._hass.callService('select', 'select_option', { entity_id: selectId, option })
-            .catch(() => { /* non-fatal */ })
+            .catch((e: unknown) => {
+              // v3.0.3 (C16): the chip goes back to what the robot has, and
+              // the reason shows — it no longer claims a value that failed.
+              this.passes = before;
+              this.showServiceError(e);
+            })
             .finally(() => { this.passSettingInFlight = false; });
         }
         return;
@@ -1662,6 +1724,19 @@ class RoombaPlusCard extends HTMLElement {
       case 'reset': {
         const key     = ds.reset!;
         const service = ds.service!;
+        // v3.0.3 (C18): starting a whole-home clean from the Care tab takes
+        // two taps. The first only arms it for 5 s.
+        if (key === 'auto-clean-dirty' && this.confirmPending !== key) {
+          this.confirmPending = key;
+          if (this.confirmTimer !== null) clearTimeout(this.confirmTimer);
+          this.confirmTimer = setTimeout(() => {
+            this.confirmPending = null; this.confirmTimer = null; this.render();
+          }, 5000);
+          this.render();
+          return;
+        }
+        if (this.confirmTimer !== null) { clearTimeout(this.confirmTimer); this.confirmTimer = null; }
+        this.confirmPending = null;
         this.resetting  = key;
         this.resetError = null;
         this.render();
@@ -1678,8 +1753,9 @@ class RoombaPlusCard extends HTMLElement {
             // unconditionally close whatever unrelated popover was open
             // on the same tab.
             if (this.openPopover === key) this.openPopover = null;
-          } catch {
+          } catch (e: unknown) {
             this.resetError = key;
+            this.showServiceError(e);   // v3.0.3 (C16): the integration's reason
           } finally {
             this.resetting = null;
             this.render();
@@ -1704,7 +1780,7 @@ class RoombaPlusCard extends HTMLElement {
           this.holdToggling = true;
           this.render();
           this._hass.callService('switch', isOn ? 'turn_off' : 'turn_on', { entity_id: switchId })
-            .catch(() => { /* non-fatal */ })
+            .catch((e: unknown) => this.showServiceError(e))
             .finally(() => { this.holdToggling = false; this.render(); });
         }
         return;
@@ -1714,7 +1790,7 @@ class RoombaPlusCard extends HTMLElement {
         const entityId = ds.switchEntity!;
         const isOn     = this._hass.states[entityId]?.state === 'on';
         this._hass.callService('switch', isOn ? 'turn_off' : 'turn_on', { entity_id: entityId })
-          .catch(() => { /* non-fatal */ });
+          .catch((e: unknown) => this.showServiceError(e));
         return;
       }
 
@@ -1733,7 +1809,7 @@ class RoombaPlusCard extends HTMLElement {
         const next     = options.length > 0 ? options[(idx + 1) % options.length] : null;
         if (next) {
           this._hass.callService('select', 'select_option', { entity_id: entityId, option: next })
-            .catch(() => { /* non-fatal */ });
+            .catch((e: unknown) => this.showServiceError(e));
         }
         return;
       }
@@ -1787,7 +1863,7 @@ class RoombaPlusCard extends HTMLElement {
         // state to flip; fire-and-forget with non-fatal error handling.
         const entityId = ds.favEntity!;
         this._hass.callService('button', 'press', { entity_id: entityId })
-          .catch(() => { /* non-fatal */ });
+          .catch((e: unknown) => this.showServiceError(e));
         return;
       }
 
@@ -1959,21 +2035,21 @@ class RoombaPlusCard extends HTMLElement {
     try {
       // Set cleaning passes via select entity first (spec: "Tapping calls select.select_option")
       const passesId = (robot(this._hass, n).id('select', 'cleaning_passes') ?? '');
-      if (this.passes !== 'Auto' && this._hass.states[passesId]) {
-        await this._hass.callService('select', 'select_option', {
-          entity_id: passesId,
-          option: CHIP_TO_OPTION[this.passes] ?? this.passes,
-        });
+      const passesOpt = passesOption(this.passes, !!this._hass.states[passesId], CHIP_TO_OPTION);
+      if (passesOpt !== null) {
+        await this._hass.callService('select', 'select_option', { entity_id: passesId, option: passesOpt });
       }
       await this._hass.callService('roomba_plus', 'clean_room', {
         entity_id: entity,
         room_name: rooms,
         ordered:   false,
       });
-      clearTimeout(this.cleanTimeoutTimer!);
-      this.cleanTimeoutTimer = null;
+      if (this.cleanTimeoutTimer !== null) { clearTimeout(this.cleanTimeoutTimer); this.cleanTimeoutTimer = null; }
       this.selectedRooms.clear();
       this.isSendingClean = false;
+      // v3.0.3 (C5): a slow robot (Prime over the cloud) answered after the
+      // 8-s safety timeout — the command did arrive, so its warning goes.
+      this.sendError = null;
     } catch (e: unknown) {
       if (this.cleanTimeoutTimer !== null) { clearTimeout(this.cleanTimeoutTimer); this.cleanTimeoutTimer = null; }
       this.isSendingClean = false;
@@ -1992,7 +2068,9 @@ class RoombaPlusCard extends HTMLElement {
     const n = this.robotName;
     try {
       await this._hass.callService('button', 'press', { entity_id: (robot(this._hass, n).id('button', 'repeat_mission') ?? '') });
-    } catch { /* silent */ }
+    } catch (e: unknown) {
+      this.showServiceError(e);   // v3.0.3 (C16)
+    }
   }
 
   /** Run a vacuum-domain action with the original loading/timer discipline. */
@@ -2011,7 +2089,11 @@ class RoombaPlusCard extends HTMLElement {
       }, 2000);
       try {
         await this._hass.callService(domain, service, { entity_id: entity });
-      } catch { /* beep is the confirmation — no error shown */ }
+      } catch (e: unknown) {
+        // v3.0.3 (C4): the beep is the confirmation — no beep and no word
+        // left the user guessing.
+        this.showServiceError(e);
+      }
       return; // locateTimer will reset state at 2s
     }
 
@@ -2024,6 +2106,10 @@ class RoombaPlusCard extends HTMLElement {
 
     try {
       await this._hass.callService(domain, service, { entity_id: entity });
+    } catch (e: unknown) {
+      // v3.0.3 (C4): a refused start/pause/return showed nothing and left an
+      // unhandled rejection in the console.
+      this.showServiceError(e);
     } finally {
       // Reset immediately after service call resolves; the 5s timer is a safety net
       if (this.actionResetTimer !== null) { clearTimeout(this.actionResetTimer); this.actionResetTimer = null; }

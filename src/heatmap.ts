@@ -1,5 +1,6 @@
 import { DaySummary } from './types.js';
 import { t, WEEKDAY_LABELS_SHORT } from './i18n/index.js';
+import { esc } from './utils.js';
 
 // ── Heatmap cell colours (semantic — intentionally not theme-variable mapped)
 // These are data-meaning colours, not brand colours. They must be consistent
@@ -163,7 +164,7 @@ export function renderHeatmap(
       opacityAttr   = ` opacity="${opacity.toFixed(2)}"`;
     }
 
-    svg += `<g role="gridcell" aria-label="${label}" data-date="${isoDate(cell.date)}" data-result="${result}" data-total="${total}" style="cursor:pointer">`;
+    svg += `<g role="gridcell" aria-label="${esc(label)}" data-date="${isoDate(cell.date)}" data-result="${esc(String(result))}" data-total="${total}" style="cursor:pointer">`;
     // Invisible touch target (2px larger each side than cell — 28×28px touch area)
     svg += `<rect x="${x - 2}" y="${y - 2}" width="${CELL + 4}" height="${CELL + 4}" fill="transparent" rx="4"/>`;
     // Visible cell

@@ -143,3 +143,13 @@ describe('renderMissionMapSvg', () => {
     });
   });
 });
+
+// ── v3.0.3 (C17): very large missions ─────────────────────────────────────
+describe('buildMissionMapGeometry — many points (C17)', () => {
+  it('150 000 coverage points do not overflow the engine\'s argument limit', () => {
+    const pts: [number, number][] = Array.from({ length: 150_000 }, (_, i) => [i % 5000, Math.floor(i / 5000) * 10]);
+    const geo = buildMissionMapGeometry(basePayload({ coverage_mm: pts, rooms: {} }));
+    expect(geo.empty).toBe(false);
+    expect(geo.points).toHaveLength(150_000);
+  });
+});

@@ -117,3 +117,16 @@ describe('roomLabelText', () => {
     expect(roomLabelText('Kitchen', NaN, {}, true)).toBe('Kitchen');
   });
 });
+
+// ── v3.0.3 (C2): calendar day in Home Assistant's time zone ───────────────
+import { localDateKey } from '../src/utils';
+describe('localDateKey (C2)', () => {
+  it('an evening in New York is that day, not the next UTC day', () =>
+    expect(localDateKey('2026-12-04T01:00:00+00:00', 'America/New_York')).toBe('2026-12-03'));
+  it('just after midnight in Berlin is the new day', () =>
+    expect(localDateKey('2026-12-03T23:30:00+00:00', 'Europe/Berlin')).toBe('2026-12-04'));
+  it('an unknown zone falls back to the browser, unparseable input to its date part', () => {
+    expect(localDateKey('2026-12-03T12:00:00Z', 'Not/AZone')).toMatch(/^2026-12-0[34]$/);
+    expect(localDateKey('2026-12-03garbage')).toBe('2026-12-03');
+  });
+});

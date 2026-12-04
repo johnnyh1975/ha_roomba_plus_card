@@ -140,7 +140,7 @@ export function renderHouseholdZone(
 
   return `
     <div class="rpc-zone rpc-zone7">
-      <div class="rpc-zone-header">${t(lang, 'household.zoneHeaderWithDays', { days: data.period_days })}</div>
+      <div class="rpc-zone-header">${t(lang, 'household.zoneHeaderWithDays', { days: esc(String(data.period_days)) })}</div>
       ${fleetHealthHtml}
       ${robotRows}
       ${floorHtml}

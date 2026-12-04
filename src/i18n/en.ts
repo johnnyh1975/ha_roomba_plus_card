@@ -312,6 +312,7 @@ export const en = {
   'health.cleanOverdueBtn': 'Clean overdue',
   'health.couldntStart': 'Couldn\'t start — try again',
   'health.autoCleanDirtyBtn': 'Auto-clean dirty rooms',
+  'health.autoCleanDirtyConfirm': 'Tap again to start — whole home if no room qualifies',
   'health.roomsLabel': 'ROOMS',
 
   'health.strongestLink': 'Strongest link: {name} (r = {r})',
@@ -394,6 +395,8 @@ export const en = {
 
   // ── roomba-plus-card.ts (error/status text) ──────────────────────────────
   'card.historyUnavailable': 'History temporarily unavailable',
+  'card.loading': 'Loading…',
+  'card.back': 'Back',
   'card.historyNotAvailable': 'History isn\'t available for this robot yet',
   'card.versionNoticeIntegration': 'Roomba+ Card needs the Roomba+ integration {need} or newer (installed: {have}) — some status texts will be wrong until you update.',
   'card.versionNoticeHa': 'Roomba+ Card needs Home Assistant {need} or newer (running: {have}).',

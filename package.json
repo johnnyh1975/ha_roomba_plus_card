@@ -1,6 +1,6 @@
 {
   "name": "roomba-plus-card",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "HACS Lovelace card for the roomba_plus Home Assistant integration",
   "keywords": [
     "home-assistant",
@@ -20,7 +20,9 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "@vitest/coverage-v8": "^4.1.7",
     "esbuild": "^0.21.0",
+    "happy-dom": "^20.14.6",
     "typescript": "^5.4.0",
     "vitest": "^4.1.7"
   },

@@ -30,6 +30,8 @@ export interface HealthZoneState {
   openPopover: string | null;
   resetting: string | null;
   resetError: string | null;
+  /** v3.0.3 (C18): a reset key waiting for its confirming second tap. */
+  confirmPending?: string | null;
   /** True once the user has seen the wear-arrow legend — shown only once per session */
   legendShown: boolean;
   /** v2.0 C1-HEALTH: component bars collapsed by default, user can expand.
@@ -566,6 +568,8 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
     bodyHtml = overdueRooms.map(name => {
       const info = rooms[name];
       if (!info) return '';   // defensive: name in overdue_rooms but missing from rooms dict
+      // v3.0.3 (U29): no number, no row — not "NaN d".
+      if (typeof info.days_since_last !== 'number' || !Number.isFinite(info.days_since_last)) return '';
       const days = Math.round(info.days_since_last);
       const expected = info.expected_interval_days != null ? Math.round(info.expected_interval_days) : null;
       const expectedStr = expected != null ? t(lang, 'health.expectedInterval', { days: expected }) : '';
@@ -629,11 +633,14 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
   // Own distinct reset key so the two buttons' loading/error states never
   // collide.
   const isAutoCleaningDirty = state.resetting === 'auto-clean-dirty';
+  // v3.0.3 (C18): two taps — the first only asks, since a tap here starts a
+  // mission, and a whole-home one when no room qualifies.
+  const confirmingDirty = state.confirmPending === 'auto-clean-dirty';
   const autoCleanDirtyBtnHtml = `
     <button class="rpc-btn rpc-btn-secondary rpc-rooms-overdue-btn${isAutoCleaningDirty ? ' rpc-btn-loading' : ''}"
             data-reset="auto-clean-dirty" data-service="auto_clean_dirty_rooms"
             ${isAutoCleaningDirty ? 'disabled' : ''}>
-      ${isAutoCleaningDirty ? '<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>' : t(lang, 'health.autoCleanDirtyBtn')}
+      ${isAutoCleaningDirty ? '<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>' : t(lang, confirmingDirty ? 'health.autoCleanDirtyConfirm' : 'health.autoCleanDirtyBtn')}
     </button>
     ${state.resetError === 'auto-clean-dirty' ? `<div class="rpc-send-error">${t(lang, 'health.couldntStart')}</div>` : ''}
   `;
