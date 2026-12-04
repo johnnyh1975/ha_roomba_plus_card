@@ -300,6 +300,7 @@ export const es: TranslationDict = {
   'health.cleanOverdueBtn': 'Limpiar atrasadas',
   'health.couldntStart': 'No se pudo iniciar — inténtalo de nuevo',
   'health.autoCleanDirtyBtn': 'Auto-limpiar habitaciones sucias',
+  'health.autoCleanDirtyConfirm': 'Toca de nuevo para empezar — toda la casa si ninguna habitación califica',
   'health.roomsLabel': 'HABITACIONES',
 
   'health.strongestLink': 'Vínculo más fuerte: {name} (r = {r})',
@@ -377,6 +378,8 @@ export const es: TranslationDict = {
   'aria.missionMapLabel': 'Mapa de cobertura de la misión',
 
   'card.historyUnavailable': 'Historial temporalmente no disponible',
+  'card.loading': 'Cargando…',
+  'card.back': 'Atrás',
   'card.historyNotAvailable': 'El historial aún no está disponible para este robot',
   'card.versionNoticeIntegration': 'Roomba+ Card necesita la integración Roomba+ {need} o posterior (instalada: {have}); algunos textos de estado serán incorrectos hasta que actualices.',
   'card.versionNoticeHa': 'Roomba+ Card necesita Home Assistant {need} o posterior (en uso: {have}).',

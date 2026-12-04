@@ -304,6 +304,7 @@ export const fr: TranslationDict = {
   'health.cleanOverdueBtn': 'Nettoyer les pièces en retard',
   'health.couldntStart': 'Impossible de démarrer — réessayez',
   'health.autoCleanDirtyBtn': 'Nettoyage auto des pièces sales',
+  'health.autoCleanDirtyConfirm': 'Touchez à nouveau pour lancer — toute la maison si aucune pièce n\'est retenue',
   'health.roomsLabel': 'PIÈCES',
 
   'health.strongestLink': 'Lien le plus fort : {name} (r = {r})',
@@ -381,6 +382,8 @@ export const fr: TranslationDict = {
   'aria.missionMapLabel': 'Carte de couverture de la mission',
 
   'card.historyUnavailable': 'Historique temporairement indisponible',
+  'card.loading': 'Chargement…',
+  'card.back': 'Retour',
   'card.historyNotAvailable': 'L\'historique n\'est pas encore disponible pour ce robot',
   'card.versionNoticeIntegration': 'Roomba+ Card nécessite l\'intégration Roomba+ {need} ou plus récente (installée : {have}) — certains textes d\'état seront faux jusqu\'à la mise à jour.',
   'card.versionNoticeHa': 'Roomba+ Card nécessite Home Assistant {need} ou plus récent (version actuelle : {have}).',

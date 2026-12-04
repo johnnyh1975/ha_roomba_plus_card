@@ -105,7 +105,12 @@ export function lastCleanedAgo(missionData: DaySummary[] | null, locale: string)
   return null;
 }
 
-function ordinal(n: number): string {
+/** v3.0.3 (C9): the ordinal for `header.missionOrdinalSuffix`. English
+ *  writes the suffix ("2nd"); every other language's text carries its own
+ *  marker after the bare number ("{ordinal}. Reinigung", "{ordinal}e
+ *  nettoyage") — up to 3.0.2 all of them got "2nd". */
+export function ordinal(n: number, lang = 'en'): string {
+  if (lang !== 'en') return String(n);
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
@@ -117,7 +122,11 @@ export function renderHeader(props: HeaderProps): string {
   // v2.1.0 B1-class fix: read state from the active robot, not config.entity
   // (which is always the first/default robot in multi-robot mode).
   const entityId = props.activeRobot ?? config.entity;
-  const vacState = (st(hass, entityId)) as VacuumState;
+  // v3.0.3 (C13): `unknown` (HA starting, a Prime robot before its first
+  // answer) is shown and handled as unavailable — it gave an empty label and
+  // an active "Start".
+  const rawState = st(hass, entityId);
+  const vacState = (rawState === 'unknown' ? 'unavailable' : rawState) as VacuumState;
   const attrs = hass.states[entityId]?.attributes ?? {};
   const isMetric = isMetricSystem(hass);
   const unit = config.area_unit ?? 'auto';
@@ -298,7 +307,7 @@ export function renderHeader(props: HeaderProps): string {
       const areaStr = formatArea(todayAreaRaw, unit, isMetric);
       const currentMission = todayMissionCount !== null ? todayMissionCount + 1 : null;
       const missionCtx = currentMission !== null && currentMission > 1
-        ? ` · ${t(lang, 'header.missionOrdinalSuffix', { ordinal: esc(ordinal(currentMission)) })}`
+        ? ` · ${t(lang, 'header.missionOrdinalSuffix', { ordinal: esc(ordinal(currentMission, lang)) })}`
         : '';
       areaTodayHtml = `<div class="rpc-area-today">${t(lang, 'header.areaAlreadyToday', { area: areaStr, missionCtx })}</div>`;
     }
@@ -389,8 +398,14 @@ export function renderHeader(props: HeaderProps): string {
     if (lastCleaned) {
       dockedHtml = `<div class="rpc-docked-since">${t(lang, 'header.lastCleaned', { time: lastCleaned })}</div>`;
     } else {
-      const lastChanged = hass.states[entityId]?.last_changed;
-      if (lastChanged) dockedHtml = `<div class="rpc-docked-since">${t(lang, 'header.lastMission', { time: timeSince(lastChanged, hass.language) })}</div>`;
+      // v3.0.3 (C11): the integration's last-mission time, not the vacuum's
+      // `last_changed` — HA resets that on every restart, and the card then
+      // said "Last mission: 2 minutes ago" about yesterday's (same class as
+      // #32). Without the sensor, no line.
+      const last = robot(hass, robotName).st('sensor', 'last_mission')?.state;
+      if (last && !Number.isNaN(new Date(last).getTime())) {
+        dockedHtml = `<div class="rpc-docked-since">${t(lang, 'header.lastMission', { time: timeSince(last, hass.language) })}</div>`;
+      }
     }
   }
 

@@ -221,3 +221,18 @@ describe('fetchMissionMap (v2.3.0 MISSION-MAP)', () => {
     expect(await client.fetchMissionMap('m1')).toEqual({ status: 'error' });
   });
 });
+
+// ── v3.0.3 (C7): household answer of another shape ────────────────────────
+describe('MissionApiClient.fetchHousehold — shape check (C7)', () => {
+  const answer = (body: unknown) => makeHass({
+    fetchWithAuth: vi.fn().mockResolvedValue({ ok: true, json: async () => body } as unknown as Response),
+  });
+  it('an array or an object without robots is no household summary', async () => {
+    expect(await new MissionApiClient(answer([]), baseConfig).fetchHousehold(7)).toBeNull();
+    expect(await new MissionApiClient(answer({ period_days: 7 }), baseConfig).fetchHousehold(7)).toBeNull();
+  });
+  it('a real summary passes', async () => {
+    const body = { period_days: 7, robots: [], total: {} };
+    expect(await new MissionApiClient(answer(body), baseConfig).fetchHousehold(7)).toEqual(body);
+  });
+});

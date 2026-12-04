@@ -50,6 +50,7 @@ export interface TabContentContext {
   openPopover: string | null;
   resetting: string | null;
   resetError: string | null;
+  confirmPending?: string | null;
   legendShown: boolean;
   healthDetailsExpanded: boolean;
   openMaintPopover: string | null;
@@ -114,7 +115,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       return `
           ${ctx.alertZoneHtml}
           ${renderHealthZone(hass, config, caps, robotName,
-            { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, legendShown: ctx.legendShown,
+            { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, confirmPending: ctx.confirmPending, legendShown: ctx.legendShown,
               healthDetailsExpanded: ctx.healthDetailsExpanded, openMaintPopover: ctx.openMaintPopover,
               navDetailsExpanded: ctx.navDetailsExpanded })}
         `;

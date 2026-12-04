@@ -441,7 +441,7 @@ export interface HomeAssistant {
   locale?: { language?: string; first_weekday?: string };
   /** `version` (HA core version) is part of HA's frontend config; optional
    *  only for test harnesses. Used by version-check.ts (v2.5.0). */
-  config: { unit_system: { length: string }; version?: string };
+  config: { unit_system: { length: string }; version?: string; time_zone?: string };
   /** v2.5.0 P3: HA frontend's own state formatter (HA ≥ 2024.1). Renders a
    *  slug state (`ready`, `emptying_bin`, `reusable_wet`) in the user's
    *  language using the INTEGRATION's translations — the card never maps

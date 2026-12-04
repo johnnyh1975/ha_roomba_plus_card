@@ -28,7 +28,7 @@ export const de: TranslationDict = {
   'header.onlyVacuumPossible': 'Wischen nicht möglich — nur Saugen',
   'header.onlyMopPossible': 'Saugen nicht möglich — nur Wischen',
   'header.noModePossible': 'Weder Saugen noch Wischen gerade möglich',
-  'header.missionOrdinalSuffix': '{ordinal} Reinigung',
+  'header.missionOrdinalSuffix': '{ordinal}. Reinigung',
   'header.areaAlreadyToday': '{area} heute bereits gereinigt{missionCtx}',
   'header.metricRemaining': 'Verbleibend',
   'header.metricCleaned': 'Gereinigt',
@@ -303,6 +303,7 @@ export const de: TranslationDict = {
   'health.cleanOverdueBtn': 'Überfällige reinigen',
   'health.couldntStart': 'Konnte nicht gestartet werden — bitte erneut versuchen',
   'health.autoCleanDirtyBtn': 'Schmutzige Räume automatisch reinigen',
+  'health.autoCleanDirtyConfirm': 'Zum Starten erneut tippen — ganze Wohnung, wenn kein Raum infrage kommt',
   'health.roomsLabel': 'RÄUME',
 
   'health.strongestLink': 'Stärkster Zusammenhang: {name} (r = {r})',
@@ -380,6 +381,8 @@ export const de: TranslationDict = {
   'aria.missionMapLabel': 'Abdeckungskarte der Reinigung',
 
   'card.historyUnavailable': 'Verlauf vorübergehend nicht verfügbar',
+  'card.loading': 'Wird geladen …',
+  'card.back': 'Zurück',
   'card.historyNotAvailable': 'Verlauf für diesen Roboter noch nicht verfügbar',
   'card.versionNoticeIntegration': 'Roomba+ Card benötigt die Roomba+-Integration {need} oder neuer (installiert: {have}) — bis zum Update sind manche Statustexte falsch.',
   'card.versionNoticeHa': 'Roomba+ Card benötigt Home Assistant {need} oder neuer (läuft: {have}).',

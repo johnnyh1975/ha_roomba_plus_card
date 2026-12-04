@@ -8,7 +8,8 @@ export default defineConfig({
       provider:  'v8',
       reporter:  ['text', 'lcov'],
       include:   ['src/**/*.ts'],
-      exclude:   ['src/roomba-plus-card.ts'], // root card requires DOM; covered indirectly
+      // v3.0.3 (F1): the card element is tested too (tests/roomba-plus-card.test.ts,
+      // happy-dom per file) — no longer excluded.
     },
   },
   resolve: {

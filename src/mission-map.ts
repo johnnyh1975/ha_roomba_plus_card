@@ -65,8 +65,13 @@ export function buildMissionMapGeometry(payload: MissionMapPayload): MissionMapG
     return { points: [], rooms: [], empty: true };
   }
 
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
-  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  // v3.0.3 (C17): a loop, not Math.min(...xs) — spreading ~125 000
+  // coverage points (fewer on iOS) exceeds the engine's argument limit.
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < xs.length; i++) {
+    if (xs[i] < minX) minX = xs[i]; if (xs[i] > maxX) maxX = xs[i];
+    if (ys[i] < minY) minY = ys[i]; if (ys[i] > maxY) maxY = ys[i];
+  }
   const contentW = Math.max(maxX - minX, MIN_CONTENT_MM);
   const contentH = Math.max(maxY - minY, MIN_CONTENT_MM);
   const avail = SVG_SIZE - 2 * MARGIN;

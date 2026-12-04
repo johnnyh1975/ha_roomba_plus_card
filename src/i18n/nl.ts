@@ -300,6 +300,7 @@ export const nl: TranslationDict = {
   'health.cleanOverdueBtn': 'Achterstallige reinigen',
   'health.couldntStart': 'Kon niet starten — probeer opnieuw',
   'health.autoCleanDirtyBtn': 'Vieze kamers automatisch reinigen',
+  'health.autoCleanDirtyConfirm': 'Tik nogmaals om te starten — hele huis als geen kamer in aanmerking komt',
   'health.roomsLabel': 'KAMERS',
 
   'health.strongestLink': 'Sterkste link: {name} (r = {r})',
@@ -377,6 +378,8 @@ export const nl: TranslationDict = {
   'aria.missionMapLabel': 'Dekkingskaart van de missie',
 
   'card.historyUnavailable': 'Geschiedenis tijdelijk niet beschikbaar',
+  'card.loading': 'Laden…',
+  'card.back': 'Terug',
   'card.historyNotAvailable': 'Geschiedenis is nog niet beschikbaar voor deze robot',
   'card.versionNoticeIntegration': 'Roomba+ Card vereist de Roomba+-integratie {need} of nieuwer (geïnstalleerd: {have}) — sommige statusteksten kloppen niet tot je bijwerkt.',
   'card.versionNoticeHa': 'Roomba+ Card vereist Home Assistant {need} of nieuwer (actief: {have}).',

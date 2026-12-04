@@ -23,12 +23,15 @@ export function relevantEntityIds(
   _n: string,
   activeRobot: string,
   robotSelectorHelper?: string,
+  extra: string[] = [],
 ): string[] {
   const ids = [
     activeRobot,
     ...(hass ? robotIndex(hass, activeRobot).entityIds : []),
     // F3b — robot selector helper (when configured)
     ...(robotSelectorHelper ? [robotSelectorHelper] : []),
+    // v3.0.3 (C12): other entities the card shows — the presence dots.
+    ...extra,
   ];
   return Array.from(new Set(ids));
 }

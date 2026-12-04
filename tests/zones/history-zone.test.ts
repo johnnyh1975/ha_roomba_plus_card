@@ -1971,3 +1971,25 @@ describe('renderHistoryZone() — calendar follows the HA first weekday (#30)', 
     expect(firstHeader(html)).toBe('Mo');
   });
 });
+
+// ── v3.0.3 (C8, C14) ──────────────────────────────────────────────────────
+describe('renderHistoryZone() — v3.0.3 robustness', () => {
+  const summary: DaySummary = { date: '2025-05-14', total: 1, completed: 1, stuck: 0, area_sqft: null, result: 'completed' };
+  const prime = {
+    id: 'p1', started_at: '2025-05-14T07:14:00Z', ended_at: null, duration_min: null, run_min: null, area_sqft: null,
+    result: 'completed', initiator: 'manual', zones: [], error_code: null, recharges: null, evacuations: null,
+    dirt_events: null, wifi_signal: null, source: 'cloud',
+  } as unknown as MissionRecord;
+  it('C8: a Prime mission without a duration shows "—", not "null min"', () => {
+    const html = render({}, { openDay: '2025-05-14', dayMissions: [prime], openDaySummary: summary });
+    expect(html).not.toContain('null min');
+    expect(html).toContain('rpc-day-dur">—<');
+  });
+  it('C14: the coverage picture address is escaped', () => {
+    const html = renderWithCoverage({
+      [`image.${n}_coverage_map`]: st('x', { entity_picture: '/x.png" onerror="alert(1)' }),
+    }, { historyTab: 'coverage' });
+    expect(html).not.toContain('onerror="alert(1)"');
+    expect(html).toContain('/x.png&quot; onerror=&quot;alert(1)');
+  });
+});

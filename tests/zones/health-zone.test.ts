@@ -1581,3 +1581,19 @@ describe('renderHealthZone() — v3.0 Prime parts and station', () => {
     expect(c).not.toContain('PARTS');
   });
 });
+
+// ── v3.0.3 (U29, C18) ─────────────────────────────────────────────────────
+describe('renderHealthZone() — v3.0.3', () => {
+  const caps = { ...defaultCaps, hasRoomsOverdue: true };
+  it('U29: a room without a number of days is left out, not "NaN"', () => {
+    const html = render({
+      [`sensor.${n}_rooms_overdue`]: st('1', { overdue_rooms: ['Kitchen'], rooms: { Kitchen: { expected_interval_days: 3 } } }),
+    }, caps);
+    expect(html).not.toContain('NaN');
+  });
+  it('C18: the armed button asks for the second tap', () => {
+    const states = { [`sensor.${n}_rooms_overdue`]: st('0', { rooms: {}, overdue_rooms: [] }) };
+    expect(render(states, caps)).toContain('Auto-clean dirty rooms');
+    expect(render(states, caps, { confirmPending: 'auto-clean-dirty' })).toContain('Tap again to start');
+  });
+});

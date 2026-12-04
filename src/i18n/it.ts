@@ -301,6 +301,7 @@ export const it: TranslationDict = {
   'health.cleanOverdueBtn': 'Pulisci le stanze in ritardo',
   'health.couldntStart': 'Impossibile avviare — riprova',
   'health.autoCleanDirtyBtn': 'Pulisci automaticamente le stanze sporche',
+  'health.autoCleanDirtyConfirm': 'Tocca di nuovo per avviare — tutta la casa se nessuna stanza è idonea',
   'health.roomsLabel': 'STANZE',
 
   'health.strongestLink': 'Legame più forte: {name} (r = {r})',
@@ -378,6 +379,8 @@ export const it: TranslationDict = {
   'aria.missionMapLabel': 'Mappa di copertura della missione',
 
   'card.historyUnavailable': 'Cronologia temporaneamente non disponibile',
+  'card.loading': 'Caricamento…',
+  'card.back': 'Indietro',
   'card.historyNotAvailable': 'La cronologia non è ancora disponibile per questo robot',
   'card.versionNoticeIntegration': 'Roomba+ Card richiede l\'integrazione Roomba+ {need} o successiva (installata: {have}) — alcuni testi di stato saranno errati fino all\'aggiornamento.',
   'card.versionNoticeHa': 'Roomba+ Card richiede Home Assistant {need} o successivo (in uso: {have}).',
