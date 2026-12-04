@@ -9,7 +9,12 @@ import type { OpsView } from '../src/header';
 export function toHtml(t: TemplateResult): string {
   const d = document.createElement('div');
   render(t, d);
-  return d.innerHTML.replace(/<!--[\s\S]*?-->/g, '');
+  // Remove lit's marker comments as DOM nodes (not by pattern on the markup).
+  const walker = document.createTreeWalker(d, NodeFilter.SHOW_COMMENT);
+  const comments: Node[] = [];
+  while (walker.nextNode()) comments.push(walker.currentNode);
+  comments.forEach(c => c.parentNode?.removeChild(c));
+  return d.innerHTML;
 }
 
 /** An `ops` with the given operations pending / busy / slow, and an error. */
