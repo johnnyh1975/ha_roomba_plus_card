@@ -72,18 +72,34 @@ function formatArea(sqft: number, unit: 'auto' | 'sqft' | 'm2', isMetric: boolea
   return `${Math.round(sqft)} ft²`;
 }
 
-/** F1: "X ago" for the most recent completed mission. */
-function lastCleanedAgo(missionData: DaySummary[] | null, locale: string): string | null {
+/**
+ * Whether a mission cleaned: every completed one, and one with another
+ * result that ran — at least a minute, and a cleaned area that is not
+ * zero where the record has one (v3.0.2, #40). Up to 3.0.1 only
+ * `completed` counted, so a 42-minute run that ended as `cancelled`
+ * (@Geo26160) left "Last cleaned" on the day before.
+ */
+export function missionCleaned(m: { result: string; duration_min: number | null; run_min?: number | null; area_sqft?: number | null }): boolean {
+  if (m.result === 'completed') return true;
+  const mins = typeof m.run_min === 'number' ? m.run_min : m.duration_min;
+  if (typeof mins !== 'number' || !Number.isFinite(mins) || mins < 1) return false;
+  return !(typeof m.area_sqft === 'number' && m.area_sqft <= 0);
+}
+
+/** F1: "X ago" for the most recent mission that cleaned. */
+export function lastCleanedAgo(missionData: DaySummary[] | null, locale: string): string | null {
   if (!missionData) return null;
   for (let i = missionData.length - 1; i >= 0; i--) {
     const day = missionData[i];
     if (day.missions && day.missions.length > 0) {
       for (let j = day.missions.length - 1; j >= 0; j--) {
         const m = day.missions[j];
-        if (m.result === 'completed') return timeSince(m.started_at, locale);
+        if (missionCleaned(m)) return timeSince(m.started_at, locale);
       }
     } else if (day.completed > 0) {
-      return timeSince(day.date + 'T12:00:00Z', locale);
+      // Older integrations: days without mission detail. Noon of that day
+      // in the browser's time zone (up to 3.0.1 noon UTC).
+      return timeSince(day.date + 'T12:00:00', locale);
     }
   }
   return null;
