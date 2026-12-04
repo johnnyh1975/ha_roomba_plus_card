@@ -1,9 +1,9 @@
 /** v3.0 C — map-zone.ts: the Map tab on image.*_rooms_map. */
 import { describe, it, expect } from 'vitest';
 import {
-  renderMapZone, roomsMapUsable, contentBoxPx, toBoxPct, frameStyles, coverageLayerRect, MapLayer,
+  renderMapZone, roomsMapUsable, contentBoxPx, toBoxPct, frameStyles, coverageLayerMatrix, trackerOwnPose, MapLayer,
 } from '../../src/zones/map-zone';
-import { buildCalibrationTransform } from '../../src/calibration';
+import { buildCalibrationTransform, applyAffine } from '../../src/calibration';
 import { classicI7, primeCombo } from '../fixtures/robots';
 import { baseConfig, defaultCaps } from '../helpers';
 import type { HazardRecord } from '../../src/types';
@@ -85,22 +85,121 @@ describe('geometry', () => {
     expect(b.x0).toBe(0); expect(b.x0 + b.w).toBe(600);
   });
 
-  // The coverage heatmap's own frame (heatmap.ts / GridStore.render_heatmap):
-  // square of side totalMm, top-left at (x_min − ½cell, y_max + ½cell).
+  // The coverage heatmap's own frame (GridStore.render_heatmap): square of
+  // side totalMm, top-left at (x_min − ½cell, y_max + ½cell).
   it('coverage layer: a pose point lands on the same spot in both pictures', () => {
     const cov = { x_min_mm: 100, x_max_mm: 7900, y_min_mm: 100, y_max_mm: 2900, cell_size_mm: 200 };
-    const rect = coverageLayerRect(cal, box, cov)!;
-    expect(rect.flipX || rect.flipY).toBe(false);
+    const m = coverageLayerMatrix(cal, box, cov)!;
     const total = Math.max(7800, 2800) + 200;
     for (const [x, y] of [[3000, 1000], [7900, 2900], [100, 100]]) {
       const inSquare = { x: (x - 100 + 100) / total, y: (2900 - y + 100) / total };
       const onMap = toBoxPct(cal, box, x, y);
-      expect(rect.left + inSquare.x * rect.width).toBeCloseTo(onMap.x, 6);
-      expect(rect.top + inSquare.y * rect.height).toBeCloseTo(onMap.y, 6);
+      const got = applyAffine(m, inSquare.x, inSquare.y);
+      expect(got.x).toBeCloseTo(onMap.x, 6);
+      expect(got.y).toBeCloseTo(onMap.y, 6);
     }
   });
   it('coverage layer: no cell size → none', () =>
-    expect(coverageLayerRect(cal, box, { x_min_mm: 0, x_max_mm: 1, y_min_mm: 0, y_max_mm: 1 })).toBeNull());
+    expect(coverageLayerMatrix(cal, box, { x_min_mm: 0, x_max_mm: 1, y_min_mm: 0, y_max_mm: 1 })).toBeNull());
+});
+
+// ── v3.0.2 #38 (@ojschumann): mirrored and turned pictures ──────────────
+// The integration's own conversions, written out from its code:
+//   map_renderer.mm_to_view: mirror (x, y) → (−x, y), then turn_view
+//   (k=1: (v, −u), k=2: (−u, −v), k=3: (−v, u)); pixel = (cx + u/s, cy − v/s).
+//   umf_aligner.calibration_points: anchors (minX,minY), (maxX,minY), (maxX,maxY).
+//   grid_store.render_extent_mm / render_heatmap: cell centre's position is
+//   the cell box's top-left corner, x from the right edge when mirrored, the
+//   cell box turned on the canvas: (px, py) → (size − py − cell, px).
+function viewOf(x: number, y: number, mirror: boolean, turns: number): [number, number] {
+  let u = mirror ? -x : x, v = y;
+  for (let i = 0; i < turns; i++) [u, v] = [v, -u];
+  return [u, v];
+}
+function roomsCalFor(mirror: boolean, turns: number) {
+  const toPx = (x: number, y: number) => { const [u, v] = viewOf(x, y, mirror, turns); return { x: 300 + u / 15, y: 300 - v / 15 }; };
+  const anchors: [number, number][] = [[0, 0], [8000, 0], [8000, 3000]];
+  return anchors.map(([x, y]) => ({ vacuum: { x, y }, map: toPx(x, y) }));
+}
+const CELL = 200;
+const CENTRES: [number, number][] = [[100, 100], [7900, 100], [100, 2900], [4100, 1500], [7900, 2900]];
+function coverageFor(mirror: boolean, turns: number) {
+  const xs = CENTRES.map(c => c[0]), ys = CENTRES.map(c => c[1]);
+  const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+  const side = Math.max(bx1 - bx0, by1 - by0) + CELL;
+  const xLo = mirror ? bx1 - side : bx0, xHi = mirror ? bx1 : bx0 + side;
+  const size = 400, scale = size / side, cellPx = CELL * scale;
+  // Where the integration draws the cell whose centre is (x, y): the centre
+  // of its box, as a fraction of the picture.
+  const drawnAt = (x: number, y: number) => {
+    let px = mirror ? (xHi - x) * scale : (x - xLo) * scale;
+    let py = (by1 - y) * scale;
+    for (let i = 0; i < turns; i++) [px, py] = [size - py - cellPx, px];
+    return { x: (px + cellPx / 2) / size, y: (py + cellPx / 2) / size };
+  };
+  return {
+    attrs: {
+      entity_picture: '/cov', cell_size_mm: CELL, x_min_mm: bx0, x_max_mm: bx1, y_min_mm: by0, y_max_mm: by1,
+      render_extent_mm: { x_min: xLo, x_max: xHi, y_min: by1 - side, y_max: by1, size_px: size, mirror_x: mirror, quarter_turns: turns },
+    },
+    drawnAt,
+  };
+}
+
+describe('#38 — mirrored and turned maps (integration ≥ 4.3.2)', () => {
+  for (const mirror of [false, true]) for (const turns of [0, 1, 2, 3]) {
+    const label = `mirror=${mirror}, ${turns * 90}°`;
+    const cal = buildCalibrationTransform(roomsCalFor(mirror, turns))!;
+    const box = contentBoxPx(cal, [{ outline: KITCHEN }, { outline: HALL }], 0)!;
+    it(`${label}: room corners land where the integration draws them`, () => {
+      const pts = roomsCalFor(mirror, turns);
+      expect(box).not.toBeNull();
+      // A point that is no anchor: the middle of the hall's top edge.
+      const [u, v] = viewOf(6000, 3000, mirror, turns);
+      const want = { x: 300 + u / 15, y: 300 - v / 15 };
+      const got = cal.toPx(6000, 3000);
+      expect(got.x).toBeCloseTo(want.x, 6); expect(got.y).toBeCloseTo(want.y, 6);
+      expect(pts.length).toBe(3);
+    });
+    it(`${label}: every grid cell of the heatmap lies on its spot of the rooms map`, () => {
+      const cov = coverageFor(mirror, turns);
+      const m = coverageLayerMatrix(cal, box, cov.attrs)!;
+      for (const [x, y] of CENTRES) {
+        const d = cov.drawnAt(x, y);
+        const got = applyAffine(m, d.x, d.y);
+        const want = toBoxPct(cal, box, x, y);
+        expect(got.x).toBeCloseTo(want.x, 6);
+        expect(got.y).toBeCloseTo(want.y, 6);
+      }
+    });
+  }
+});
+
+describe('#38 — positions the robot was asked for (trackerOwnPose)', () => {
+  it('own pose: yes; asked for (position_source request): no; no x_mm: no', () => {
+    expect(trackerOwnPose({ x_mm: 1, y_mm: 2, map_x_mm: 2, map_y_mm: 1 })).toBe(true);
+    expect(trackerOwnPose({ x_mm: 1, y_mm: 2, map_x_mm: 2, map_y_mm: 1, position_source: 'request' })).toBe(false);
+    expect(trackerOwnPose({})).toBe(false);
+    expect(trackerOwnPose(undefined)).toBe(false);
+  });
+  const cov = ['image.i7_coverage_map', 'coverage_map', 'idle', {
+    entity_picture: '/cov', x_min_mm: 100, x_max_mm: 7900, y_min_mm: 100, y_max_mm: 2900, cell_size_mm: 200 }] as const;
+  it('@ojschumann (i8+, asked for its position): neither the robot nor the heatmap on the rooms map', () => {
+    const hass = classicMap(true, {}, [[...cov], ['device_tracker.i7', 'position', 'Cleaning',
+      { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500, position_source: 'request' }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).not.toContain('rpc-map-robot');
+    expect(html).not.toContain('rpc-map-coverage');
+    expect(html).not.toContain('data-map-layer="coverage"');
+    expect(html).toContain('data-room-poly="Kitchen"');
+  });
+  it('a robot with its own pose keeps both', () => {
+    const hass = classicMap(true, {}, [[...cov], ['device_tracker.i7', 'position', 'Cleaning',
+      { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500 }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).toContain('rpc-map-robot');
+    expect(html).toContain('rpc-map-coverage');
+  });
 });
 
 describe('roomsMapUsable', () => {
@@ -261,7 +360,8 @@ describe('renderMapZone — v3.0 bug hunt 2', () => {
   it('"Updated" follows the heatmap\'s last mission, not the rooms picture', () => {
     const when = new Date(Date.now() - 2 * 3600e3).toISOString();
     const hass = classicMap(true, {}, [['image.i7_coverage_map', 'coverage_map', 'idle', {
-      entity_picture: '/cov', x_min_mm: 100, x_max_mm: 7900, y_min_mm: 100, y_max_mm: 2900, cell_size_mm: 200, last_mission_end: when }]]);
+      entity_picture: '/cov', x_min_mm: 100, x_max_mm: 7900, y_min_mm: 100, y_max_mm: 2900, cell_size_mm: 200, last_mission_end: when }],
+      ['device_tracker.i7', 'position', 'Docked', { x_mm: 1500, y_mm: 6000 }]]);
     expect(renderMapZone(hass, baseConfig, caps, 'i7', state())).toContain('Updated 2 hours ago');
     expect(renderMapZone(hass, baseConfig, caps, 'i7', state({ hiddenLayers: new Set<MapLayer>(['coverage']) }))).not.toContain('Updated');
   });

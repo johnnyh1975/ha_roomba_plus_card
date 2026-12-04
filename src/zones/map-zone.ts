@@ -30,8 +30,8 @@
 import type { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord, HAState } from '../types.js';
 import { robot, Generation } from '../registry.js';
 import { roomsRole } from '../robot-model.js';
-import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX } from '../calibration.js';
-import { coverageExtentFromAttrs, coverageContentBox } from '../heatmap.js';
+import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX, Affine, affineFrom3, invertAffine, composeAffine } from '../calibration.js';
+import { coverageExtentFromAttrs, coverageUnit } from '../heatmap.js';
 import { esc, timeSince, roomLabelText, isMetricSystem } from '../utils.js';
 import { mdiToEmoji } from '../const.js';
 import { t, resolveLang } from '../i18n/index.js';
@@ -127,6 +127,31 @@ export function trackerMapPosition(attrs: Record<string, unknown> | undefined): 
   return null;
 }
 
+/**
+ * v3.0.2 (#38): whether the tracker's position comes from the robot's own
+ * pose — the frame the aligned rooms map, the coverage grid and the stuck
+ * spots share.
+ *
+ * A Smart Map robot without a pose of its own (i-series on lewis firmware,
+ * S9+, i3) is asked for its position instead (`position_source:
+ * "request"`, integration ≥ 4.3.0b8). Those positions are in the cloud
+ * map's frame, not the dock's (integration 4.3.3), and its coverage grid
+ * is filled from the cloud's coverage in that frame too (__init__.py,
+ * GridStore). Drawn through the rooms map's pose-space calibration both
+ * land in the wrong place — @ojschumann's i8+: the robot with x and y
+ * swapped, the heatmap turned. The integration keeps calibration for
+ * that frame to itself (image.py `_cloud_map_placement`), so the card
+ * draws neither rather than draw them wrong (Plan v3 I15).
+ *
+ * No `x_mm` at all: no pose (a robot that has to be asked, between
+ * requests) — also not drawn.
+ */
+export function trackerOwnPose(attrs: Record<string, unknown> | undefined): boolean {
+  const a = attrs ?? {};
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  return num(a.x_mm) && num(a.y_mm) && a.position_source !== 'request';
+}
+
 /** A Classic rooms map whose coordinates are still the cloud map's own
  *  (`alignment_pending`): the coverage heatmap and pins are in the robot's
  *  pose frame and cannot be placed on it yet. */
@@ -171,26 +196,28 @@ export function frameStyles(box: PxBox): { wrap: string; img: string } {
 }
 
 /**
- * Where the coverage heatmap (image.*_coverage_map) lies on the rooms map,
- * in % of the content box. Both are pose-space mm: the heatmap square spans
- * `totalMm` from its top-left corner (x_min − ½ cell, y_max + ½ cell) —
- * the renderer's frame, heatmap.ts coverageContentBox. Null without a cell
- * size (very old integrations) or extent.
+ * Where the coverage heatmap (image.*_coverage_map) lies on the rooms map:
+ * the affine map from the picture's unit square (0–1 on both axes) to %
+ * of the content box, as an SVG matrix. Both describe the same pose-space
+ * millimetres — the heatmap through its own frame (heatmap.ts
+ * coverageUnit: `render_extent_mm`, mirror and quarter turns), the rooms
+ * map through its calibration — so the layer is one map after the inverse
+ * of the other (v3.0.2, #38). Up to 3.0.1 the card stretched the picture
+ * over a rectangle and flipped it by the calibration's signs: that
+ * mirrored it a second time on a mirrored map and could not turn it.
+ * Null without a cell size (very old integrations) or extent.
  */
-export function coverageLayerRect(cal: CalibrationTransform, box: PxBox, coverageAttrs: Record<string, unknown> | undefined):
-  { left: number; top: number; width: number; height: number; flipX: boolean; flipY: boolean } | null {
+export function coverageLayerMatrix(cal: CalibrationTransform, box: PxBox, coverageAttrs: Record<string, unknown> | undefined): Affine | null {
   const ext = coverageExtentFromAttrs(coverageAttrs);
-  if (!ext) return null;
-  const cb = coverageContentBox(ext);
-  if (!cb) return null;
-  const half = ext.cellMm! / 2;
-  const a = toBoxPct(cal, box, ext.xMin - half, ext.yMax + half);                       // top-left
-  const b = toBoxPct(cal, box, ext.xMin - half + cb.totalMm, ext.yMax + half - cb.totalMm); // bottom-right
-  return {
-    left: Math.min(a.x, b.x), top: Math.min(a.y, b.y),
-    width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y),
-    flipX: b.x < a.x, flipY: b.y < a.y,
-  };
+  if (!ext || ext.cellMm === null) return null;
+  const mm = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 0, y: 1000 }] as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+  const unitOf = mm.map(p => { const u = coverageUnit(ext, p.x, p.y); return { x: u.p, y: u.q }; }) as typeof mm;
+  const pctOf = mm.map(p => toBoxPct(cal, box, p.x, p.y)) as typeof mm;
+  const mmToUnit = affineFrom3(mm, unitOf);
+  const mmToPct = affineFrom3(mm, pctOf);
+  const unitToMm = mmToUnit ? invertAffine(mmToUnit) : null;
+  if (!unitToMm || !mmToPct) return null;
+  return composeAffine(mmToPct, unitToMm);
 }
 
 const fmt = (v: number) => v.toFixed(2);
@@ -247,16 +274,21 @@ export function renderMapZone(
 
   // ── coverage heatmap (Classic, aligned) ──────────────────────────────
   let coverageHtml = '';
-  const cov = model.poseSpace && model.generation === 'classic' ? R.st('image', 'coverage_map') : undefined;
+  // v3.0.2 (#38): only where the robot reports its own pose — see
+  // trackerOwnPose; a Smart Map robot that is asked for its position fills
+  // the grid in the cloud map's frame.
+  const ownPose = model.generation === 'classic'
+    && trackerOwnPose(R.st('device_tracker', 'position')?.attributes);
+  const cov = model.poseSpace && ownPose ? R.st('image', 'coverage_map') : undefined;
   const covPic = cov?.attributes?.entity_picture;
   if (cov && typeof covPic === 'string') {
-    const rect = coverageLayerRect(cal, box, cov.attributes);
-    if (rect) {
+    const m = coverageLayerMatrix(cal, box, cov.attributes);
+    if (m) {
       available.add('coverage');
       if (on('coverage')) {
-        const flip = rect.flipX || rect.flipY ? `transform:scale(${rect.flipX ? -1 : 1},${rect.flipY ? -1 : 1});` : '';
-        coverageHtml = `<img class="rpc-map-coverage" src="${esc(covPic)}" alt=""
-          style="left:${fmt(rect.left)}%;top:${fmt(rect.top)}%;width:${fmt(rect.width)}%;height:${fmt(rect.height)}%;${flip}" />`;
+        const mx = [m.a, m.b, m.c, m.d, m.e, m.f].map(v => v.toFixed(4)).join(' ');
+        coverageHtml = `<svg class="rpc-map-coverage" style="left:0;top:0;width:100%;height:100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">`
+          + `<image href="${esc(covPic)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none" transform="matrix(${mx})" /></svg>`;
       }
     }
   }
@@ -302,7 +334,9 @@ export function renderMapZone(
 
   // ── robot position (Classic, aligned: tracker pose; Prime: in the picture)
   let robotHtml = '';
-  if (model.generation === 'classic' && model.poseSpace) {
+  // v3.0.2: not for a position the robot was asked for (`position_source:
+  // "request"`) — its frame is not the rooms map's (trackerOwnPose).
+  if (model.generation === 'classic' && model.poseSpace && ownPose) {
     const pos = trackerMapPosition(R.st('device_tracker', 'position')?.attributes);
     if (pos) {
       const p = pct(pos.x, pos.y);

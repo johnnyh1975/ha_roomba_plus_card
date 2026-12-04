@@ -519,3 +519,64 @@ describe('renderHeatmap() — first day of the week (#30)', () => {
     expect(headerLabels(renderSkeletonHeatmap(4, 'en'))[0]).toBe('Mo');
   });
 });
+
+// ── v3.0.2 #38: the coverage picture mirrored and turned (integration ≥ 4.3.2)
+import { coverageUnit, coverageContentUnitBox } from '../src/heatmap';
+
+describe('coverage picture frame — mirror and quarter turns (#38)', () => {
+  const CELL = 200;
+  const centres: [number, number][] = [[100, 100], [5900, 100], [100, 2100], [3100, 1100], [5900, 2100]];
+  const mk = (mirror: boolean, turns: number) => {
+    const xs = centres.map(c => c[0]), ys = centres.map(c => c[1]);
+    const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+    const side = Math.max(bx1 - bx0, by1 - by0) + CELL;
+    const xLo = mirror ? bx1 - side : bx0, xHi = mirror ? bx1 : bx0 + side;
+    const size = 400, scale = size / side, cellPx = CELL * scale;
+    const drawnAt = (x: number, y: number) => {
+      let px = mirror ? (xHi - x) * scale : (x - xLo) * scale;
+      let py = (by1 - y) * scale;
+      for (let i = 0; i < turns; i++) [px, py] = [size - py - cellPx, px];
+      return { p: (px + cellPx / 2) / size, q: (py + cellPx / 2) / size };
+    };
+    const ext = coverageExtentFromAttrs({
+      cell_size_mm: CELL, x_min_mm: bx0, x_max_mm: bx1, y_min_mm: by0, y_max_mm: by1,
+      render_extent_mm: { x_min: xLo, x_max: xHi, y_min: by1 - side, y_max: by1, size_px: size, mirror_x: mirror, quarter_turns: turns },
+    })!;
+    return { ext, drawnAt };
+  };
+  for (const mirror of [false, true]) for (const turns of [0, 1, 2, 3]) {
+    it(`mirror=${mirror}, ${turns * 90}°: each cell centre where the integration draws it`, () => {
+      const { ext, drawnAt } = mk(mirror, turns);
+      for (const [x, y] of centres) {
+        const got = coverageUnit(ext, x, y), want = drawnAt(x, y);
+        expect(got.p).toBeCloseTo(want.p, 9); expect(got.q).toBeCloseTo(want.q, 9);
+      }
+    });
+    it(`mirror=${mirror}, ${turns * 90}°: pins in % of the cropped content stay inside it`, () => {
+      const { ext } = mk(mirror, turns);
+      for (const [x, y] of centres) {
+        const p = coverageToImagePctNum(ext, x, y);
+        expect(p.x).toBeGreaterThan(0); expect(p.x).toBeLessThan(100);
+        expect(p.y).toBeGreaterThan(0); expect(p.y).toBeLessThan(100);
+      }
+      const b = coverageContentUnitBox(ext)!;
+      // 6.0 m × 2.2 m of cells: wide unturned, tall after a quarter turn.
+      const aspect = (b.u1 - b.u0) / (b.v1 - b.v0);
+      if (turns % 2 === 0) expect(aspect).toBeCloseTo(6000 / 2200, 6); else expect(aspect).toBeCloseTo(2200 / 6000, 6);
+    });
+  }
+  it('without render_extent_mm the 2.5–3.0.1 frame is kept, byte for byte', () => {
+    const ext = coverageExtentFromAttrs({ cell_size_mm: 200, x_min_mm: 100, x_max_mm: 5900, y_min_mm: 100, y_max_mm: 2100 })!;
+    expect(ext.frame).toBeUndefined();
+    const f = coverageFrameStyles(ext);
+    expect(f.img).toBe('width:100.000%;height:auto');
+    const p = coverageToImagePctNum(ext, 100, 2100);
+    expect(p.x).toBeCloseTo(100 / 6000 * 100, 9); expect(p.y).toBeCloseTo(100 / 2200 * 100, 9);
+  });
+  it('mirrored 90°: the picture is shifted so the content fills the frame', () => {
+    const { ext } = mk(true, 1);
+    const f = coverageFrameStyles(ext);
+    expect(f.img).toContain('position:absolute');
+    expect(f.wrap).toContain('aspect-ratio:0.3667');
+  });
+});
