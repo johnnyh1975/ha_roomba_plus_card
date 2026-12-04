@@ -1,83 +1,135 @@
 /**
- * header.ts — v2.0 persistent header.
+ * header.ts — the persistent header (v2.0), honest since v3.1 (J1).
  *
- * Replaces the old Status zone's role as a stacked zone with an always-
- * visible header shown above the tab bar regardless of active tab.
+ * The header answers "is everything fine, and what is it doing?" in one
+ * sentence, then gives the one or two actions that make sense now.
  *
- * Design principle (v2.0 plan): never show a static row of all possible
- * buttons. Render only the buttons that are meaningful for the current
- * robot state — maximum two, except Paused which gets three. Verbs are
- * always explicit ("Return home", not "Home").
+ * v3.1 (U1–U7, U21, U33): the sentence follows the P6 ranking
  *
- * F11 (mission_destination) and C3-PROGRESS (mission_progress sensor) are
- * merged into a single spatial line here, rather than rendered as two
- * separate lines as the original incremental plan would have produced.
+ *   problem > blocked > offline > active > station > ready
+ *
+ * Up to 3.0.3 the header read only the vacuum state: a Classic robot with a
+ * full bin showed a green "✓ Docked" while its start would fail, and the
+ * Prime start block stood beneath the green check. Now:
+ *
+ * - **problem** — an error: its title, what to do, where (once), and
+ *   "Locate" beside "Retry"; none of the mission context lines.
+ * - **blocked** — the robot rests and a start would not go: bin full or
+ *   missing, a Prime fault, a Classic start waiting for blocking sensors.
+ * - **offline** — the integration has not heard from the robot.
+ * - **active / station** — cleaning, returning, paused, recharging; the
+ *   dock emptying the bin or washing the pad.
+ * - **ready** — the only state with the green check.
+ *
+ * The battery level is always beside the name. A chip "⚠ n" counts what the
+ * Care tab has to say and opens it. The remaining time is an estimate and
+ * says so ("about"), the progress bar follows the integration's
+ * `mission_progress` where it exists — one number, not two. The area shows
+ * once. The rooms last cleaned are a line of text, not chips that looked
+ * selectable. The firmware note is quiet. The sentence is a live region.
+ *
+ * Split into `headerModel()` (pure, what to say) and `renderHeader()`
+ * (lit-html, how it looks): the model is tested without a DOM.
  */
+import { html, nothing, TemplateResult } from 'lit-html';
 import { robot } from './registry.js';
-import { statusRole, errorRole, startCheckRole } from './robot-model.js';
+import { statusRole, errorRole, readinessRole, connectivityRole, batteryRole } from './robot-model.js';
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './types.js';
-import { esc, timeSince, formatState, areaSqftFromEntity, isMetricSystem } from './utils.js';
+import { timeSince, formatState, areaSqftFromEntity, isMetricSystem } from './utils.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
-import { trackerId, zoneSelectMapAttr } from './entity-ids.js';
-import { mdiToEmoji } from './const.js';
+import { trackerId } from './entity-ids.js';
 import { t, resolveLang } from './i18n/index.js';
 
+type Lang = string;
+import { icon, batteryMdi } from './icons.js';
+
 type VacuumState = 'cleaning' | 'paused' | 'returning' | 'docked' | 'idle' | 'error' | 'unavailable';
+
+/** What the header needs to know about running service calls. */
+export interface OpsView {
+  pending(key: string): boolean;
+  busy(key: string): boolean;
+  slow(key: string): boolean;
+  anyPending(keys?: string[]): boolean;
+  error(): { key: string; message: string } | null;
+}
+
+/** Operation keys the header's buttons run under. */
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-selected'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
   config: CardConfig;
   caps: RobotCapabilities;
   robotName: string;
-  loadingAction: string | null;
   todayMissionCount: number | null;
   missionData: DaySummary[] | null;
-  /** v2.0: whether the inline room picker (header "Rooms…" expansion) is open */
+  /** v2.0: whether the inline room picker (header "Rooms…") is open */
   roomPickerOpen: boolean;
-  /** v2.0 C7-ROOM-BOUNDS: count of rooms currently selected via the header
-   *  chip picker or Map tab tap-to-select. When > 0 while docked, the
-   *  header button swaps from "Start full clean" / "Rooms…" to a single
-   *  "Start selected rooms" action. */
+  /** Rooms selected in the picker or on the map; > 0 swaps Start for
+   *  "Clean selected rooms". */
   selectedRoomCount: number;
-  /** v2.1.0: entity ID of the currently displayed robot. In multi-robot mode
-   *  this differs from config.entity; the header must read state from the
-   *  active robot, not the configured default. Optional for back-compat —
-   *  falls back to config.entity when not supplied. */
+  /** v2.1.0: the robot shown (multi-robot); falls back to config.entity. */
   activeRobot?: string;
-  /** v2.5.0: whether "Start selected rooms" is currently in flight.
-   *  Deliberately a SEPARATE flag from loadingAction — runCleanSelected()
-   *  already tracked this state (isSendingClean) for the ⚙ tab's own
-   *  room-targeting button (room-selector-zone.ts), but the header's
-   *  "Start selected rooms" button (rendered via the generic btn() helper,
-   *  which only checks loadingAction) never received it, so it silently
-   *  showed no sending-in-progress state at all. */
-  isSendingClean: boolean;
-  /** v2.5.0: error message from a failed/timed-out clean_room call (same
-   *  source runCleanSelected() already sets for the ⚙ tab's own button —
-   *  same bug class as isSendingClean above: never reached the header, so
-   *  a failure while the user was on any OTHER tab showed nothing at all
-   *  where they were actually looking. */
-  sendError: string | null;
+  ops: OpsView;
+  /** v3.1: what the Care tab has to say (`collectAlerts`, category health). */
+  attentionCount: number;
+}
+
+export type Rank = 'unavailable' | 'problem' | 'blocked' | 'offline' | 'active' | 'station' | 'ready';
+export type Tone = 'error' | 'warn' | 'active' | 'ok' | 'muted';
+
+export interface HeaderAction {
+  action: string;
+  label: string;
+  mdi: string;
+  emoji: string;
+  primary?: boolean;
+  /** "Rooms…" toggles the picker. */
+  expanded?: boolean;
+}
+
+export interface HeaderModel {
+  name: string;
+  isMop: boolean;
+  vacState: VacuumState;
+  rank: Rank;
+  tone: Tone;
+  sentence: string;
+  /** Lines under the sentence that belong to it (error what-to-do, the
+   *  modes still possible, what a start waits for). */
+  details: string[];
+  /** At most two lines of context (where it cleans, last cleaned, next run). */
+  context: string[];
+  progressPct: number | null;
+  metrics: string[];
+  battery: { level: number; charging: boolean; low: boolean } | null;
+  attention: number;
+  firmware: string | null;
+  cloudOffline: boolean;
+  actions: HeaderAction[];
 }
 
 function st(hass: HomeAssistant, entityId: string): string {
   return hass.states[entityId]?.state ?? 'unavailable';
 }
 
-function formatArea(sqft: number, unit: 'auto' | 'sqft' | 'm2', isMetric: boolean): string {
+const known = (s: string | undefined): s is string => !!s && s !== 'unavailable' && s !== 'unknown';
+
+function formatArea(sqft: number, unit: 'auto' | 'sqft' | 'm2', isMetric: boolean, locale: string): string {
   const useMetric = unit === 'm2' || (unit === 'auto' && isMetric);
-  if (useMetric) return `${Math.round(sqft * 0.0929)} m²`;
-  // v2.5.0: rounded — a sensor reported in m² arrives here converted
-  // (areaSqftFromEntity) and would otherwise print 12 decimals.
-  return `${Math.round(sqft)} ft²`;
+  const n = useMetric ? Math.round(sqft * 0.0929) : Math.round(sqft);
+  return `${formatNumber(n, locale)} ${useMetric ? 'm²' : 'ft²'}`;
+}
+
+function formatNumber(n: number, locale: string): string {
+  try { return new Intl.NumberFormat(locale).format(n); } catch { return String(n); }
 }
 
 /**
  * Whether a mission cleaned: every completed one, and one with another
  * result that ran — at least a minute, and a cleaned area that is not
- * zero where the record has one (v3.0.2, #40). Up to 3.0.1 only
- * `completed` counted, so a 42-minute run that ended as `cancelled`
- * (@Geo26160) left "Last cleaned" on the day before.
+ * zero where the record has one (v3.0.2, #40).
  */
 export function missionCleaned(m: { result: string; duration_min: number | null; run_min?: number | null; area_sqft?: number | null }): boolean {
   if (m.result === 'completed') return true;
@@ -97,18 +149,16 @@ export function lastCleanedAgo(missionData: DaySummary[] | null, locale: string)
         if (missionCleaned(m)) return timeSince(m.started_at, locale);
       }
     } else if (day.completed > 0) {
-      // Older integrations: days without mission detail. Noon of that day
-      // in the browser's time zone (up to 3.0.1 noon UTC).
+      // Older integrations: days without mission detail. Noon of that day.
       return timeSince(day.date + 'T12:00:00', locale);
     }
   }
   return null;
 }
 
-/** v3.0.3 (C9): the ordinal for `header.missionOrdinalSuffix`. English
- *  writes the suffix ("2nd"); every other language's text carries its own
- *  marker after the bare number ("{ordinal}. Reinigung", "{ordinal}e
- *  nettoyage") — up to 3.0.2 all of them got "2nd". */
+/** v3.0.3 (C9): the ordinal for `header.missionToday`. English writes the
+ *  suffix ("2nd"); every other language's text carries its own marker after
+ *  the bare number ("{ordinal}. Mission", "{ordinal}e mission"). */
 export function ordinal(n: number, lang = 'en'): string {
   if (lang !== 'en') return String(n);
   const s = ['th', 'st', 'nd', 'rd'];
@@ -116,500 +166,365 @@ export function ordinal(n: number, lang = 'en'): string {
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
 }
 
-export function renderHeader(props: HeaderProps): string {
-  const { hass, config, caps, robotName, loadingAction, todayMissionCount, roomPickerOpen, selectedRoomCount, isSendingClean, sendError } = props;
+/** The next scheduled run: Classic `next_clean` (timestamp), else the
+ *  schedule calendar's next event (both generations). */
+export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Date.now()): string | null {
+  const R = robot(hass, n);
+  const next = R.st('sensor', 'next_clean')?.state;
+  let when: Date | null = known(next) ? new Date(next) : null;
+  // The sensor is an instant: shown in HA's time zone. The calendar's
+  // `start_time` is HA's local wall time without offset ("YYYY-MM-DD
+  // HH:MM:SS"): read and shown as wall time, no zone either way.
+  let timeZone: string | undefined = hass.config?.time_zone;
+  if (!when || Number.isNaN(when.getTime())) {
+    const cal = R.st('calendar', 'schedule');
+    const start = cal?.state === 'off' ? cal.attributes?.start_time : undefined;
+    when = typeof start === 'string' ? new Date(start.replace(' ', 'T')) : null;
+    timeZone = undefined;
+  }
+  if (!when || Number.isNaN(when.getTime()) || when.getTime() < now) return null;
+  try {
+    return new Intl.DateTimeFormat(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(when);
+  } catch {
+    return when.toLocaleString();
+  }
+}
+
+/** What the header says, without markup. */
+export function headerModel(props: HeaderProps): HeaderModel {
+  const { hass, config, caps, robotName: n, selectedRoomCount, roomPickerOpen, todayMissionCount } = props;
   const lang = resolveLang(hass.language);
-  // v2.1.0 B1-class fix: read state from the active robot, not config.entity
-  // (which is always the first/default robot in multi-robot mode).
+  const locale = hass.language || 'en';
   const entityId = props.activeRobot ?? config.entity;
-  // v3.0.3 (C13): `unknown` (HA starting, a Prime robot before its first
-  // answer) is shown and handled as unavailable — it gave an empty label and
-  // an active "Start".
+  // v3.0.3 (C13): `unknown` is shown and handled as unavailable.
   const rawState = st(hass, entityId);
   const vacState = (rawState === 'unknown' ? 'unavailable' : rawState) as VacuumState;
   const attrs = hass.states[entityId]?.attributes ?? {};
   const isMetric = isMetricSystem(hass);
   const unit = config.area_unit ?? 'auto';
   const unavailable = vacState === 'unavailable';
-  // v2.5.0: includes isSendingClean so "Start selected rooms" (and any
-  // other header button, though only one renders per state) is disabled
-  // for the duration of the clean_room service call, not just visually
-  // spinning — matches the ⚙ tab's own room-targeting button, which
-  // already disables on `isSending`.
-  const anyLoading = loadingAction !== null || isSendingClean;
-  const n = robotName;
 
-  const errorZoneSensor    = (robot(hass, n).id('sensor', 'last_error_zone') ?? '');
-  const rechargeTimeSensor = (robot(hass, n).id('sensor', 'mission_recharge_time') ?? '');
-  const avgDurationSensor  = (robot(hass, n).id('sensor', 'average_mission_time') ?? '');
-  const areaCleanedToday   = (robot(hass, n).id('sensor', 'area_cleaned_today') ?? '');
-
-  const elapsedMin     = (attrs.mission_elapsed_min as number | null) ?? null;
-  const missionArea    = (attrs.mission_area_sqft as number | null) ?? null;
-  const avgDurRaw      = parseFloat(st(hass, avgDurationSensor));
-  const estimatedTotal = isNaN(avgDurRaw) || avgDurRaw <= 0 ? 45 : avgDurRaw;
-
-  const isMop      = caps.isMop;
-  const robotIcon  = isMop ? '🧹' : '🤖';
-  const friendlyName = esc((attrs.friendly_name as string) ?? entityId);
-
-  // v3.0 A2/B1: status, error and start check come from the robot model,
-  // which fills them from Classic or Prime entities alike.
-  const R      = robot(hass, n);
+  const R = robot(hass, n);
   const status = statusRole(hass, n, R);
-  const err    = errorRole(hass, n, R);
-  const start  = startCheckRole(hass, n, R);
-  // v2.5.0 F2: the phase sensor reports slugs (integration ≥ 4.1). The
-  // header still owns its own wording for its core states; station work
-  // (pad wash/dry, tank refill) is shown in the INTEGRATION's text (P3).
-  // v3.0 B1: a Prime dock working while the phase still reads `charging`
-  // reports it on the vacuum (`dock_activity`) — used as the phase then.
+  const err = errorRole(hass, n, R);
+  const ready = readinessRole(hass, n, R);
+  const conn = connectivityRole(hass, n, R);
+  const battery = batteryRole(hass, n, R);
+
+  // A Prime dock working while the phase still reads `charging` reports it
+  // on the vacuum (`dock_activity`) — used as the phase then.
   const rawPhase = status.phase;
-  const missionPhase = (STATION_PHASES.has(rawPhase) || rawPhase === PHASE.EMPTYING_BIN || !status.dockActivityPhase)
+  const phase = (STATION_PHASES.has(rawPhase) || rawPhase === PHASE.EMPTYING_BIN || !status.dockActivityPhase)
     ? rawPhase : status.dockActivityPhase;
-  const isOfflinePhase  = status.offline;
-  const isStationPhase  = STATION_PHASES.has(missionPhase);
-  const isEmptyingBin   = missionPhase === PHASE.EMPTYING_BIN;
-  const missionActiveRaw  = robot(hass, n).st('binary_sensor', 'mission_active')?.state ?? '';
-  const isMissionActive   = missionActiveRaw === 'on';
-  const hasMissionActive  = caps.hasMissionActive;
+  const isStation = STATION_PHASES.has(phase);
+  const isEmptyingBin = phase === PHASE.EMPTYING_BIN;
+  const missionActive = R.st('binary_sensor', 'mission_active')?.state === 'on';
 
-  const expireRaw  = robot(hass, n).st('sensor', 'mission_expire_time')?.state ?? '';
-  const expireDate = expireRaw && expireRaw !== 'unavailable' && expireRaw !== 'unknown'
-    ? new Date(expireRaw) : null;
-  const hasETA     = !!expireDate && !isNaN(expireDate.getTime()) && expireDate > new Date();
-  const resumeMin  = hasETA ? Math.max(1, Math.round((expireDate!.getTime() - Date.now()) / 60000)) : null;
+  const expireRaw = R.st('sensor', 'mission_expire_time')?.state ?? '';
+  const expire = known(expireRaw) ? new Date(expireRaw) : null;
+  const hasETA = !!expire && !Number.isNaN(expire.getTime()) && expire > new Date();
+  const resumeMin = hasETA ? Math.max(1, Math.round((expire!.getTime() - Date.now()) / 60000)) : null;
 
-  // v3.0: a robot charging in the middle of a mission is reported as
-  // `paused` by both generations — the cycle is still running while the
-  // activity reads docked (vacuum.py:569 Classic, :510 Prime). Up to 2.5
-  // only `docked` counted, so a mid-mission recharge read "Paused" and
-  // offered Resume to a robot on a nearly empty battery.
+  // A robot charging in the middle of a mission reports `paused` (both
+  // generations) or `docked` (older Classic).
   const onDock = vacState === 'docked' || vacState === 'paused';
-  let isRecharging = false;
-  if (missionPhase === PHASE.CHARGING_MID_MISSION && onDock) {
-    // v2.5.0 F2: the integration says so directly since 4.x — no inference.
-    isRecharging = true;
-  } else if (hasMissionActive) {
-    isRecharging = isMissionActive && (vacState === 'docked'
-      || (vacState === 'paused' && missionPhase === PHASE.CHARGING));
-  } else {
-    const rechargeState = st(hass, rechargeTimeSensor);
-    const rechargeValid = rechargeState !== 'unavailable' && rechargeState !== 'unknown'
-                       && expireRaw      !== 'unavailable' && expireRaw      !== 'unknown';
-    isRecharging = vacState === 'docked' && rechargeValid && hasETA;
+  let recharging = false;
+  if (phase === PHASE.CHARGING_MID_MISSION && onDock) recharging = true;
+  else if (caps.hasMissionActive) recharging = missionActive && (vacState === 'docked' || (vacState === 'paused' && phase === PHASE.CHARGING));
+  else {
+    const recharge = st(hass, R.id('sensor', 'mission_recharge_time') ?? '');
+    recharging = vacState === 'docked' && known(recharge) && known(expireRaw) && hasETA;
   }
 
-  // ── v2.0 mid-mission recharge line (mission_duration_min / recharge_min) ──
-  // New attributes on mission_progress (v2.8.6). When mid-recharge, show
-  // elapsed recharge time inline rather than letting the percentage stall
-  // silently — the header opportunity flagged in the v2.0 plan.
-  let rechargeLineHtml = '';
-  if (isRecharging && caps.hasMissionProgressSensor) {
-    const mp = robot(hass, n).st('sensor', 'mission_progress');
-    const rechargeMin = mp?.attributes?.recharge_min;
-    if (typeof rechargeMin === 'number') {
-      rechargeLineHtml = `<div class="rpc-recharge-line">⚡ ${t(lang, 'header.rechargeLine', { min: Math.round(rechargeMin) })}</div>`;
+  const resting = (vacState === 'docked' || vacState === 'idle') && !recharging && !isEmptyingBin && !isStation;
+  const isError = vacState === 'error' || err.active;
+
+  // ── rank and sentence ──
+  let rank: Rank;
+  let tone: Tone;
+  let sentence = '';
+  const details: string[] = [];
+
+  if (unavailable) {
+    rank = 'unavailable'; tone = 'muted'; sentence = t(lang, 'header.stateUnavailable');
+  } else if (isError && vacState !== 'error' && err.partiallyOperable && (err.title || err.code)) {
+    // Prime: a fault that leaves one mode working (a mop pad problem, the
+    // robot can still vacuum) — a start is limited, nothing is broken.
+    rank = 'blocked'; tone = 'warn';
+    sentence = err.title ?? t(lang, 'header.errorLabel', { code: err.code ?? '', desc: t(lang, 'header.unknownError') });
+    const modes = modesLine(err.availableModes, lang);
+    if (modes) details.push(modes);
+  } else if (isError) {
+    rank = 'problem'; tone = 'error';
+    if (err.title || err.code) {
+      sentence = err.title
+        ? (err.code ? t(lang, 'header.errorLabel', { code: err.code, desc: err.title }) : err.title)
+        : t(lang, 'header.errorLabel', { code: err.code ?? '', desc: t(lang, 'header.unknownError') });
+      if (err.description) details.push(err.description);
+      if (err.action) details.push(err.action);
+      const modes = modesLine(err.partiallyOperable ? err.availableModes : [], lang);
+      if (modes) details.push(modes);
+    } else {
+      sentence = t(lang, 'header.robotErrorCheckApp');
     }
-  }
-
-  // ── State label ──
-  let stateDot = '';
-  let stateLabel = '';
-  let extraClass = '';
-
-  if (isOfflinePhase && vacState !== 'unavailable' && vacState !== 'error') {
-    // v2.5.0 F2: the integration has heard nothing from the robot (an hour
-    // of silence → `no_contact`). The vacuum entity may still show its last
-    // state; saying "Docked" about a robot nobody has heard from is the
-    // field report this phase exists for.
-    stateDot   = '—';
-    stateLabel = t(lang, 'header.stateNoContact');
-    extraClass = 'rpc-offline-state';
-  } else if (isEmptyingBin) {
-    stateDot   = '⬆';
-    stateLabel = t(lang, 'header.stateEmptyingBin');
-  } else if (isStationPhase && vacState !== 'cleaning' && vacState !== 'error') {
-    stateDot   = '⟳';
-    stateLabel = esc(status.phaseId ? formatState(hass, status.phaseId, missionPhase) : missionPhase);
-  } else if (isRecharging) {
-    stateDot   = '⚡';
-    stateLabel = resumeMin !== null
+    // Where it happened — once (U7: up to 3.0.3 twice, as "Zone:" and 📍).
+    const zone = st(hass, R.id('sensor', 'last_error_zone') ?? '');
+    if (known(zone)) details.push(t(lang, 'header.errorWhere', { zone }));
+  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued)) {
+    rank = 'blocked'; tone = 'warn';
+    if (ready.startBlock) {
+      sentence = ready.startBlock.reason ?? t(lang, 'header.startBlocked');
+      details.push(ready.startBlock.availableModes.length === 0
+        ? t(lang, 'header.noModePossible') : modesLine(ready.startBlock.availableModes, lang));
+    } else if (ready.bin === 'missing') {
+      sentence = t(lang, 'header.binMissing');
+    } else if (ready.bin === 'full') {
+      sentence = t(lang, 'header.binFull');
+    } else {
+      const ids = R.st('binary_sensor', 'start_blocked')?.attributes?.blocking_entities;
+      const names = Array.isArray(ids)
+        ? ids.map(id => String(hass.states[String(id)]?.attributes?.friendly_name ?? id)).join(', ') : '';
+      sentence = names ? t(lang, 'header.startQueued', { names }) : t(lang, 'header.startQueuedNoNames');
+    }
+  } else if (conn.state === 'no_contact' || conn.state === 'robot_offline') {
+    rank = 'offline'; tone = 'muted';
+    sentence = conn.state === 'no_contact' ? t(lang, 'header.stateNoContact') : t(lang, 'header.connectivityRobotOffline');
+  } else if (isEmptyingBin || (isStation && vacState !== 'cleaning')) {
+    rank = 'station'; tone = 'active';
+    sentence = isEmptyingBin ? t(lang, 'header.stateEmptyingBin')
+      : (status.phaseId ? formatState(hass, status.phaseId, phase) : phase);
+  } else if (recharging) {
+    rank = 'active'; tone = 'active';
+    sentence = resumeMin !== null
       ? t(lang, 'header.stateRechargingResuming', { min: resumeMin })
       : t(lang, 'header.stateRechargingContinues');
-  } else {
-    switch (vacState) {
-      case 'cleaning':
-        stateDot = '●';
-        // v3.0 B1: a Prime robot names its cleaning mode (vacuuming /
-        // mopping / both) — in the integration's words when the mode sensor
-        // is there to translate it.
-        stateLabel = status.cleaningMode && status.cleaningModeId
-          ? esc(formatState(hass, status.cleaningModeId, status.cleaningMode))
-          : (status.cleaningMode === 'mopping' || (!status.cleaningMode && isMop))
-            ? t(lang, 'header.stateMopping') : t(lang, 'header.stateCleaning');
-        break;
-      case 'paused':      stateDot = '⏸'; stateLabel = t(lang, 'header.statePaused');                                        break;
-      case 'returning':   stateDot = '↩'; stateLabel = t(lang, 'header.stateReturning');                                     break;
-      case 'docked':      stateDot = '✓'; stateLabel = t(lang, 'header.stateDocked');                                        break;
-      case 'idle':        stateDot = '○'; stateLabel = t(lang, 'header.stateIdle');                                          break;
-      case 'error':       stateDot = '⚠'; stateLabel = t(lang, 'header.stateError'); extraClass = 'rpc-error-state';        break;
-      case 'unavailable': stateDot = '—'; stateLabel = t(lang, 'header.stateUnavailable');                                   break;
-    }
-  }
-
-  // ── Error details ──
-  // v3.0 B2: one error role for both generations. Classic: code, the
-  // integration's description and what to do; Prime: the iRobot help
-  // catalogue's title and description, and which mode still works.
-  let errorHtml = '';
-  const modesLine = (modes: string[]): string => {
-    if (modes.length === 0 || (modes.includes('vacuum') && modes.includes('mop'))) return '';
-    const key = modes.includes('vacuum') ? 'header.onlyVacuumPossible' : 'header.onlyMopPossible';
-    return `<div class="rpc-error-modes">${t(lang, key)}</div>`;
-  };
-  if (vacState === 'error' || err.active) {
-    if (err.active && (err.title || err.code)) {
-      const zone   = st(hass, errorZoneSensor);
-      const hasZone = !!errorZoneSensor && zone && zone !== 'unknown' && zone !== 'unavailable';
-      const label = err.title
-        ? (err.code ? t(lang, 'header.errorLabel', { code: esc(err.code), desc: esc(err.title) }) : esc(err.title))
-        : t(lang, 'header.errorLabel', { code: esc(err.code), desc: esc(t(lang, 'header.unknownError')) });
-      if (vacState === 'error') stateLabel = label;
-      errorHtml = `
-        ${vacState !== 'error' ? `<div class="rpc-error-title">⚠ ${label}</div>` : ''}
-        ${err.description ? `<div class="rpc-error-desc">${esc(err.description)}</div>` : ''}
-        ${err.action ? `<div class="rpc-error-action">${esc(err.action)}</div>` : ''}
-        ${hasZone ? `<div class="rpc-error-zone">${t(lang, 'header.errorZone', { zone: esc(zone) })}</div>` : ''}
-        ${err.partiallyOperable ? modesLine(err.availableModes) : ''}
-      `;
-    } else if (vacState === 'error') {
-      stateLabel = t(lang, 'header.robotErrorCheckApp');
-    }
-  } else if (start?.blocked) {
-    // v3.0 B3: Prime start check — the robot would refuse a start (pad
-    // plate fitted, lifted, …). The integration reports and does not gate,
-    // so the card says why and what still works, and leaves Start enabled.
-    const none = start.availableModes.length === 0;
-    errorHtml = `<div class="rpc-start-blocked">⛔ ${start.reason ? esc(start.reason) : t(lang, 'header.startBlocked')}</div>
-      ${none ? `<div class="rpc-error-modes">${t(lang, 'header.noModePossible')}</div>` : modesLine(start.availableModes)}`;
-  }
-
-  // ── Area-today context line ──
-  let areaTodayHtml = '';
-  const missionInProgress = hasMissionActive
-    ? isMissionActive
-    : (vacState === 'cleaning' || isRecharging);
-  if (missionInProgress && caps.hasArea) {
-    // v2.5.0: honour the sensor's unit (m² since integration 4.x).
-    const todayAreaRaw = areaSqftFromEntity(hass.states[areaCleanedToday]);
-    if (!isNaN(todayAreaRaw) && todayAreaRaw > 0) {
-      const areaStr = formatArea(todayAreaRaw, unit, isMetric);
-      const currentMission = todayMissionCount !== null ? todayMissionCount + 1 : null;
-      const missionCtx = currentMission !== null && currentMission > 1
-        ? ` · ${t(lang, 'header.missionOrdinalSuffix', { ordinal: esc(ordinal(currentMission, lang)) })}`
-        : '';
-      areaTodayHtml = `<div class="rpc-area-today">${t(lang, 'header.areaAlreadyToday', { area: areaStr, missionCtx })}</div>`;
-    }
-  }
-
-  // ── Progress bar ──
-  let progressHtml = '';
-  if (vacState === 'cleaning' && elapsedMin !== null) {
-    const pct = Math.min((elapsedMin / estimatedTotal) * 100, 95);
-    progressHtml = `<div class="rpc-progress-track"><div class="rpc-progress-fill" style="width:${pct}%"></div></div>`;
-  }
-
-  // ── v2.0: unified spatial line — merges F11 mission_destination and
-  // C3-PROGRESS mission_progress into one line instead of two. When the
-  // mission_progress sensor is present, it drives the line (current room +
-  // percentage); mission_destination (final room) is NOT duplicated here —
-  // it belongs in the ⚙ tab's mission panel per the v2.0 plan. When the
-  // sensor is absent (EPHEMERAL, no cloud, pre-2.6.0 integration), fall back
-  // to the old destination-only line.
-  let spatialLineHtml = '';
-  if (vacState === 'cleaning') {
-    if (caps.hasMissionProgressSensor) {
-      const mp = robot(hass, n).st('sensor', 'mission_progress');
-      const currentRoom = mp?.attributes?.current_room as string | undefined;
-      const progressPct = mp && mp.state !== 'unavailable' && mp.state !== 'unknown'
-        ? parseFloat(mp.state) : NaN;
-      if (currentRoom || !isNaN(progressPct)) {
-        const parts: string[] = [];
-        if (currentRoom) parts.push(esc(currentRoom));
-        if (!isNaN(progressPct)) parts.push(`${Math.round(progressPct)}%`);
-        // v2.2.0 — recharge-aware duration (mission_duration_min/recharge_min,
-        // integration ≥ 2.8.6; flagged as a header opportunity in the v2.0
-        // plan, deliberately deferred then). Only shown when recharge_min > 0:
-        // a 156-minute mission reads very differently once it's visible that
-        // 42 of those minutes were charging, not struggling. Total duration is
-        // shown WITH its charging share, never as bare wall-clock alone —
-        // the pair is the honest number; either alone misleads.
-        const durationMin = mp?.attributes?.mission_duration_min;
-        const rechargeMin = mp?.attributes?.recharge_min;
-        if (typeof durationMin === 'number' && typeof rechargeMin === 'number' && rechargeMin > 0) {
-          parts.push(t(lang, 'header.durationWithRecharge', { duration: Math.round(durationMin), recharge: Math.round(rechargeMin) }));
-        }
-        spatialLineHtml = `<div class="rpc-spatial-line">${parts.join(' · ')}</div>`;
-      }
-    } else {
-      const missionDest = attrs.mission_destination as string | undefined;
-      if (missionDest) {
-        spatialLineHtml = `<div class="rpc-spatial-line">→ ${t(lang, 'header.targeting', { room: esc(missionDest) })}</div>`;
-      }
-    }
-  }
-
-  // ── In-mission metrics ──
-  let metricsHtml = '';
-  if (vacState === 'cleaning') {
-    const parts: string[] = [];
-
-    if (elapsedMin !== null) {
-      const remaining = Math.max(0, Math.round(estimatedTotal - elapsedMin));
-      parts.push(`<div class="rpc-metric"><span class="rpc-metric-val">~${remaining} min</span><span class="rpc-metric-lbl">${t(lang, 'header.metricRemaining')}</span></div>`);
-    }
-
-    if (caps.hasArea && missionArea !== null) {
-      parts.push(`<div class="rpc-metric"><span class="rpc-metric-val">${formatArea(missionArea, unit, isMetric)}</span><span class="rpc-metric-lbl">${t(lang, 'header.metricCleaned')}</span></div>`);
-
-      // v2.5.0: analytics area is m² (cloud) — compare like with like.
-      const recentAreaRaw    = areaSqftFromEntity(robot(hass, n).st('sensor', 'cleaning_analytics_30d'));
-      const missionCount30   = parseFloat(st(hass, (robot(hass, n).id('sensor', 'missions_last_30d') ?? '')));
-      const avgArea = (!isNaN(recentAreaRaw) && !isNaN(missionCount30) && missionCount30 >= 5)
-        ? recentAreaRaw / missionCount30
-        : NaN;
-
-      if (!isNaN(avgArea) && avgArea > 0) {
-        const delta  = Math.round(((missionArea - avgArea) / avgArea) * 100);
-        const sign   = delta >= 0 ? '▲' : '▼';
-        const cls    = delta >= 0 ? 'rpc-delta-up' : 'rpc-delta-down';
-        parts.push(`<div class="rpc-metric"><span class="rpc-metric-val ${cls}">${sign} ${Math.abs(delta)}%</span><span class="rpc-metric-lbl">${t(lang, 'header.metricVsUsual')}</span></div>`);
-      }
-    }
-
-    if (parts.length) metricsHtml = `<div class="rpc-metrics-row">${parts.join('')}</div>`;
-  }
-
-  // ── Docked: last cleaned hint ──
-  let dockedHtml = '';
-  if (vacState === 'docked' && !isRecharging) {
-    const lastCleaned = lastCleanedAgo(props.missionData, hass.language);
-    if (lastCleaned) {
-      dockedHtml = `<div class="rpc-docked-since">${t(lang, 'header.lastCleaned', { time: lastCleaned })}</div>`;
-    } else {
-      // v3.0.3 (C11): the integration's last-mission time, not the vacuum's
-      // `last_changed` — HA resets that on every restart, and the card then
-      // said "Last mission: 2 minutes ago" about yesterday's (same class as
-      // #32). Without the sensor, no line.
-      const last = robot(hass, robotName).st('sensor', 'last_mission')?.state;
-      if (last && !Number.isNaN(new Date(last).getTime())) {
-        dockedHtml = `<div class="rpc-docked-since">${t(lang, 'header.lastMission', { time: timeSince(last, hass.language) })}</div>`;
-      }
-    }
-  }
-
-  // ── Demand cleaning blocked ──
-  let demandHtml = '';
-  if (caps.hasDemandBlocked) {
-    if (robot(hass, n).st('binary_sensor', 'demand_clean_blocked')?.state === 'on') {
-      demandHtml = `<div class="rpc-demand-blocked">🧹 ${t(lang, 'header.demandBlocked')}</div>`;
-    }
-  }
-
-  // ── Last cleaned rooms chip row ──
-  let cleanedRoomsHtml = '';
-  if (caps.hasCleanedRooms && (vacState === 'docked' || vacState === 'idle') && !isRecharging) {
-    const rooms      = attrs.last_cleaned_rooms as string[] | undefined;
-    // v2.5.0: region_icons lives on the zone select, never on the vacuum
-    // (the vacuum attribute read here never existed — icons never showed).
-    const regionIcons = zoneSelectMapAttr<string>(hass, n, 'region_icons');
-    if (rooms && rooms.length > 0) {
-      const chips = rooms.map(name => {
-        const mdi  = regionIcons[name];
-        const icon = mdiToEmoji(mdi);
-        return `<span class="rpc-cleaned-chip">${icon ? icon + '\u00a0' : ''}${esc(name)}</span>`;
-      }).join('');
-      cleanedRoomsHtml = `<div class="rpc-cleaned-rooms">${chips}</div>`;
-    }
-  }
-
-  // ── v2.1.0 A1 — connectivity indicator ──────────────────────────────────
-  // Visible only when degraded: cloud disconnected OR MQTT stale. Invisible in
-  // the normal connected state (no chrome for the happy path).
-  // Verified against integration v3.0.0: both are binary_sensors.
-  //   binary_sensor.*_cloud_connected — ON = connected (CONNECTIVITY class)
-  //   binary_sensor.*_mqtt_stale       — ON = stale/problem (PROBLEM class)
-  let connectivityHtml = '';
-  if (R.generation === 'prime') {
-    // v3.0 B8: Prime — `connected` off: the cloud has lost the robot;
-    // `prime_connection_health` error: the integration cannot reach the
-    // cloud. Same two labels as Classic.
-    const robotOff = R.st('binary_sensor', 'connected')?.state === 'off';
-    const cloudErr = R.st('sensor', 'prime_connection_health')?.state === 'error';
-    if (robotOff || cloudErr) {
-      const label = robotOff ? t(lang, 'header.connectivityRobotOffline') : t(lang, 'header.connectivityCloudOffline');
-      connectivityHtml = `<span class="rpc-connectivity rpc-connectivity-degraded" title="${esc(label)}">☁ ${esc(label)}</span>`;
-    }
-  } else if (caps.hasConnectivity) {
-    const cloudConnected = robot(hass, n).st('binary_sensor', 'cloud_connected')?.state;
-    const mqttStale      = robot(hass, n).st('binary_sensor', 'mqtt_stale')?.state;
-    const cloudDown = cloudConnected === 'off';
-    const mqttDown  = mqttStale === 'on';
-    if (cloudDown || mqttDown) {
-      const label = mqttDown ? t(lang, 'header.connectivityRobotOffline') : t(lang, 'header.connectivityCloudOffline');
-      connectivityHtml = `<span class="rpc-connectivity rpc-connectivity-degraded" title="${esc(label)}">☁ ${esc(label)}</span>`;
-    }
-  }
-
-  // ── v2.1.0 A2 — firmware badge ──────────────────────────────────────────
-  // Shown for 24 h after a firmware change.
-  //
-  // v3.0.1 (#32, @djdelorie): decided by the integration's
-  // `binary_sensor.*_firmware_updated` — on for 24 h after the robot reported
-  // a new softwareVer (binary_sensor.py RoombaFirmwareUpdated, since 2.8.3).
-  // Up to 3.0.0 the card used the version sensor's last_changed, which Home
-  // Assistant resets on every restart, so the badge showed after each
-  // restart and much of the time. No such sensor (Prime) → no badge rather
-  // than a wrong one. The full version is in the tooltip; the badge itself
-  // is width-limited in CSS so a long version string stays inside the card.
-  let firmwareHtml = '';
-  if (caps.hasFirmware && robot(hass, n).st('binary_sensor', 'firmware_updated')?.state === 'on') {
-    const ver = robot(hass, n).st('sensor', 'firmware_version')?.state;
-    if (ver && ver !== 'unavailable' && ver !== 'unknown') {
-      const title = `${t(lang, 'header.firmwareUpdatedTitle')}: ${ver}`;
-      firmwareHtml = `<span class="rpc-firmware-badge" title="${esc(title)}">⬆ FW ${esc(ver)}</span>`;
-    }
-  }
-
-  // ── v2.1.0 A4 — current-room line (active mission) ───────────────────────
-  // Verified against integration v3.0.0: the room is the device_tracker's
-  // STATE (location_name), not an attribute. The state is always non-null —
-  // it returns a localized "Docked" label (en: "Docked", de: "Angedockt")
-  // when not cleaning and a localized active-fallback label (en: "Cleaning",
-  // de: "Unterwegs") when cleaning but the room is unknown. We render only a
-  // real room name, filtering those four sentinel labels.
-  //
-  // On SMART robots this delegates to the SAME resolver as mission_progress's
-  // current_room, which spatialLineHtml already shows — so we suppress A4 when
-  // the spatial line already rendered a room, to avoid a duplicate line.
-  //
-  // v2.5.0 F4: the tracker is device_tracker.{n} (entity-ids.ts), and the
-  // room is read from its structured `room` attribute — present only while
-  // a mission runs and a room is resolved — instead of filtering display
-  // labels out of the state. The state is a localized display string with
-  // labels in 8 languages ("Docked", "Angedockt", "Stuck", "Dock busy", …);
-  // a sentinel list could never keep up, and a missed label was shown as a
-  // room name. The state is used only as a last resort for a user-renamed
-  // `_position` tracker on integrations that predate the attribute.
-  let currentRoomHtml = '';
-  const A4_SENTINELS = new Set(['Docked', 'Angedockt', 'Cleaning', 'Unterwegs', 'unknown', 'unavailable']);
-  const spatialAlreadyShowsRoom = spatialLineHtml !== '';
-  const tracker = trackerId(hass, n);
-  if (caps.hasPositionTracker && tracker && !spatialAlreadyShowsRoom &&
-      (vacState === 'cleaning' || (hasMissionActive && isMissionActive))) {
-    const tState = hass.states[tracker];
-    const attrRoom = tState?.attributes?.room;
-    let room: string | null = null;
-    if (typeof attrRoom === 'string' && attrRoom.trim() !== '') {
-      room = attrRoom;
-    } else if (attrRoom === undefined && tracker.endsWith('_position')) {
-      const legacy = tState?.state;
-      room = legacy && !A4_SENTINELS.has(legacy) ? legacy : null;
-    }
-    if (room) {
-      currentRoomHtml = `<div class="rpc-current-room">📍 ${esc(room)}</div>`;
-    }
-  }
-
-  const spinnerSvg = `<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>`;
-
-  const btn = (action: string, label: string, display: string): string => {
-    // v2.5.0: "clean-selected" tracks its own sending state (isSendingClean)
-    // separately from the generic loadingAction system every other button
-    // here uses — runCleanSelected() never set loadingAction, so this
-    // button silently never showed a spinner until this was wired in.
-    const isLoading  = loadingAction === action || (action === 'clean-selected' && isSendingClean);
-    const isDisabled = unavailable || anyLoading;
-    return `<button class="rpc-btn${isLoading ? ' rpc-btn-loading' : ''}"
-      data-action="${action}"
-      ${isDisabled ? 'disabled' : ''}
-      aria-label="${label}">
-      ${isLoading ? spinnerSvg : display}
-    </button>`;
-  };
-
-  let buttons = '';
-  // Demand-blocked + docked: "Start anyway" is the only meaningful action —
-  // a plain "Start" alongside the blocked banner reads as contradictory.
-  const demandBlocked = caps.hasDemandBlocked
-    && robot(hass, n).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
-
-  if (vacState === 'cleaning') {
-    buttons = btn('pause', t(lang, 'header.pause'), `⏸ ${t(lang, 'header.pause')}`) + btn('return_home', t(lang, 'header.returnHome'), `🏠 ${t(lang, 'header.returnHome')}`);
-  } else if (isRecharging) {
-    // v3.0: before `paused` — a recharging robot reports paused.
-    buttons = btn('return_home', t(lang, 'header.cancelMission'), `✕ ${t(lang, 'header.cancelMission')}`);
+  } else if (vacState === 'cleaning') {
+    rank = 'active'; tone = 'active';
+    sentence = status.cleaningMode && status.cleaningModeId
+      ? formatState(hass, status.cleaningModeId, status.cleaningMode)
+      : (status.cleaningMode === 'mopping' || (!status.cleaningMode && caps.isMop))
+        ? t(lang, 'header.stateMopping') : t(lang, 'header.stateCleaning');
   } else if (vacState === 'paused') {
-    buttons = btn('resume', t(lang, 'header.resume'), `▶ ${t(lang, 'header.resume')}`)
-            + btn('return_home', t(lang, 'header.returnHome'), `🏠 ${t(lang, 'header.returnHome')}`)
-            + btn('stop', t(lang, 'header.stop'), `⏹ ${t(lang, 'header.stop')}`);
-  } else if (vacState === 'error') {
-    buttons = btn('return_home', t(lang, 'header.returnHome'), `🏠 ${t(lang, 'header.returnHome')}`) + btn('retry', t(lang, 'header.retry'), `🔄 ${t(lang, 'header.retry')}`);
-  } else if (isEmptyingBin) {
-    // v2.5.0 F2: the dock is emptying the bin (10–20 s, robot on the dock;
-    // the vacuum entity reports `returning`). No action is meaningful in
-    // that window — "Return home" to a docked robot, or "Start" mid-evac,
-    // would both mislead. The pre-2.5.0 branch here (pause/return) never
-    // ran: it compared against the raw `evac`.
-  } else if (vacState !== 'returning' && !unavailable) {
-    if (selectedRoomCount > 0) {
-      // v2.0 C7-ROOM-BOUNDS: selection active (via header chip picker or
-      // Map tab tap-to-select) — single action replaces Start + Rooms….
-      const label = t(lang, 'header.startSelectedRooms', { count: selectedRoomCount });
-      buttons = btn('clean-selected', t(lang, 'header.startSelectedRoomsLabel'), `▶ ${label}`);
-    } else {
-      const startLabel = demandBlocked ? `▶ ${t(lang, 'header.startAnyway')}` : `▶ ${t(lang, 'header.startFullClean')}`;
-      buttons = btn('start', t(lang, 'header.startFullClean'), startLabel);
-      // "Rooms…" is hidden in companion mode — XVMC owns room selection there.
-      // v2.0.2 bug fix: this button opens the multi-select chip picker that
-      // calls roomba_plus.clean_room — hard-blocked for non-SMART robots
-      // (see room-selector-zone.ts for the full explanation). Was gated on
-      // caps.hasZones, which is also true for EPHEMERAL's zone_select
-      // entity even though that tier's zone-cleaning model is select +
-      // a separate button, not multi-select + clean_room.
-      if (config.mode !== 'companion' && caps.hasSmartZones) {
-        buttons += `<button class="rpc-btn" data-action="toggle-room-picker" aria-expanded="${roomPickerOpen}">
-          🗺 ${t(lang, 'header.roomsEllipsis')}
-        </button>`;
+    rank = 'active'; tone = 'active'; sentence = t(lang, 'header.statePaused');
+  } else if (vacState === 'returning') {
+    rank = 'active'; tone = 'active'; sentence = t(lang, 'header.stateReturning');
+  } else {
+    rank = 'ready'; tone = 'ok';
+    sentence = vacState === 'docked' ? t(lang, 'header.stateDocked') : t(lang, 'header.stateIdle');
+  }
+
+  // ── context (never in a problem: the error says what matters) ──
+  const context: string[] = [];
+  const metrics: string[] = [];
+  let progressPct: number | null = null;
+  if (rank === 'active' && (vacState === 'cleaning' || recharging)) {
+    const mp = caps.hasMissionProgressSensor ? R.st('sensor', 'mission_progress') : undefined;
+    const pct = mp && known(mp.state) ? parseFloat(mp.state) : NaN;
+    const parts: string[] = [];
+    const room = (mp?.attributes?.current_room as string | undefined) ?? trackerRoom(hass, n, caps);
+    if (room) parts.push(room);
+    else if (!mp && typeof attrs.mission_destination === 'string' && attrs.mission_destination) {
+      parts.push(t(lang, 'header.targeting', { room: attrs.mission_destination }));
+    }
+    if (!Number.isNaN(pct)) parts.push(`${Math.round(pct)} %`);
+    const total = todayMissionCount !== null ? todayMissionCount + 1 : null;
+    if (total !== null && total > 1) parts.push(t(lang, 'header.missionToday', { ordinal: ordinal(total, lang) }));
+    if (parts.length) context.push(parts.join(' · '));
+    const durationMin = mp?.attributes?.mission_duration_min;
+    const rechargeMin = mp?.attributes?.recharge_min;
+    if (typeof durationMin === 'number' && typeof rechargeMin === 'number' && rechargeMin > 0) {
+      context.push(t(lang, 'header.durationWithRecharge', { duration: Math.round(durationMin), recharge: Math.round(rechargeMin) }));
+    }
+
+    if (vacState === 'cleaning') {
+      const elapsed = typeof attrs.mission_elapsed_min === 'number' ? attrs.mission_elapsed_min : null;
+      const avgRaw = parseFloat(st(hass, R.id('sensor', 'average_mission_time') ?? ''));
+      const estimate = Number.isNaN(avgRaw) || avgRaw <= 0 ? null : avgRaw;
+      if (!Number.isNaN(pct)) progressPct = Math.max(0, Math.min(100, pct));
+      else if (elapsed !== null && estimate !== null) progressPct = Math.min((elapsed / estimate) * 100, 95);
+      if (elapsed !== null && estimate !== null && estimate > elapsed) {
+        metrics.push(t(lang, 'header.remainingApprox', { min: Math.round(estimate - elapsed) }));
       }
+      const area = typeof attrs.mission_area_sqft === 'number' ? attrs.mission_area_sqft : null;
+      if (caps.hasArea && area !== null && area > 0) {
+        metrics.push(t(lang, 'header.areaCleaned', { area: formatArea(area, unit, isMetric, locale) }));
+      } else if (caps.hasArea) {
+        const today = areaSqftFromEntity(hass.states[R.id('sensor', 'area_cleaned_today') ?? '']);
+        if (!Number.isNaN(today) && today > 0) metrics.push(t(lang, 'header.areaToday', { area: formatArea(today, unit, isMetric, locale) }));
+      }
+    }
+  } else if (rank === 'ready' || rank === 'blocked') {
+    const ago = lastCleanedAgo(props.missionData, locale);
+    const rooms = caps.hasCleanedRooms && Array.isArray(attrs.last_cleaned_rooms)
+      ? (attrs.last_cleaned_rooms as unknown[]).map(String).filter(Boolean) : [];
+    if (ago && rooms.length) context.push(t(lang, 'header.lastCleanedRooms', { time: ago, rooms: rooms.join(', ') }));
+    else if (ago) context.push(t(lang, 'header.lastCleaned', { time: ago }));
+    else if (rooms.length) context.push(t(lang, 'header.lastCleaned', { time: rooms.join(', ') }));
+    else {
+      // v3.0.3 (C11): the integration's last-mission time, not the
+      // vacuum's `last_changed` (reset on every restart).
+      const last = R.st('sensor', 'last_mission')?.state;
+      if (last && !Number.isNaN(new Date(last).getTime())) context.push(t(lang, 'header.lastMission', { time: timeSince(last, locale) }));
+    }
+    const next = nextRun(hass, n, locale);
+    if (next) context.push(t(lang, 'header.nextRun', { time: next }));
+    if (caps.hasDemandBlocked && R.st('binary_sensor', 'demand_clean_blocked')?.state === 'on') {
+      details.push(t(lang, 'header.demandBlocked'));
     }
   }
 
-  return `
-    <div class="rpc-header${extraClass ? ' ' + extraClass : ''}">
+  // ── firmware: 24 h after an update (v3.0.1, #32), quiet (U6) ──
+  let firmware: string | null = null;
+  if (caps.hasFirmware && R.st('binary_sensor', 'firmware_updated')?.state === 'on') {
+    const ver = R.st('sensor', 'firmware_version')?.state;
+    if (known(ver)) firmware = ver;
+  }
+
+  return {
+    name: String(attrs.friendly_name ?? entityId),
+    isMop: caps.isMop,
+    vacState,
+    rank,
+    tone,
+    sentence,
+    details: details.filter(Boolean),
+    context: context.slice(0, 2),
+    progressPct,
+    metrics,
+    battery: battery ? { ...battery, low: battery.level < 20 } : null,
+    attention: props.attentionCount,
+    firmware,
+    cloudOffline: conn.state === 'cloud_offline',
+    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable, selectedRoomCount, roomPickerOpen }),
+  };
+}
+
+function modesLine(modes: string[], lang: Lang): string {
+  if (modes.length === 0 || (modes.includes('vacuum') && modes.includes('mop'))) return '';
+  return t(lang, modes.includes('vacuum') ? 'header.onlyVacuumPossible' : 'header.onlyMopPossible');
+}
+
+/** The room the tracker reports while a mission runs (structured `room`
+ *  attribute, integration ≥ 4.1); the state is a display text and is read
+ *  only on old installs with a user-renamed `_position` tracker. */
+function trackerRoom(hass: HomeAssistant, n: string, caps: RobotCapabilities): string | null {
+  const tracker = caps.hasPositionTracker ? trackerId(hass, n) : null;
+  if (!tracker) return null;
+  const s = hass.states[tracker];
+  const room = s?.attributes?.room;
+  if (typeof room === 'string' && room.trim() !== '') return room;
+  if (room === undefined && tracker.endsWith('_position')) {
+    const legacy = s?.state;
+    const sentinels = new Set(['Docked', 'Angedockt', 'Cleaning', 'Unterwegs', 'unknown', 'unavailable']);
+    return legacy && !sentinels.has(legacy) ? legacy : null;
+  }
+  return null;
+}
+
+function supportsLocate(hass: HomeAssistant, entityId: string): boolean {
+  const f = hass.states[entityId]?.attributes?.supported_features;
+  return typeof f !== 'number' || (f & 512) !== 0;   // VacuumEntityFeature.LOCATE
+}
+
+function headerActions(a: {
+  props: HeaderProps; lang: Lang; vacState: VacuumState; rank: Rank; recharging: boolean;
+  isEmptyingBin: boolean; unavailable: boolean; selectedRoomCount: number; roomPickerOpen: boolean;
+}): HeaderAction[] {
+  const { props, lang, vacState, rank } = a;
+  const { hass, config, caps } = props;
+  const entityId = props.activeRobot ?? config.entity;
+  const act = (action: string, key: Parameters<typeof t>[1], mdi: string, emoji: string, primary = false): HeaderAction =>
+    ({ action, label: t(lang, key), mdi, emoji, primary });
+  if (a.unavailable) return [];
+  // A Classic dock can empty the bin in the middle of a mission while the
+  // vacuum still reports cleaning: Pause stays. Otherwise no action means
+  // anything while the dock works (10–20 s).
+  if (a.isEmptyingBin && vacState !== 'cleaning') return [];
+  if (rank === 'problem') {
+    const out = [act('retry', 'header.retry', 'mdi:play', '▶', true)];
+    if (supportsLocate(hass, entityId)) out.push(act('locate', 'header.locate', 'mdi:map-marker-radius', '📍'));
+    out.push(act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'));
+    return out;
+  }
+  if (vacState === 'cleaning') {
+    return [act('pause', 'header.pause', 'mdi:pause', '⏸', true), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠')];
+  }
+  if (a.recharging) return [act('return_home', 'header.cancelMission', 'mdi:close', '✕')];
+  if (vacState === 'paused') {
+    return [act('resume', 'header.resume', 'mdi:play', '▶', true),
+      act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'),
+      act('stop', 'header.stop', 'mdi:stop', '⏹')];
+  }
+  if (vacState === 'returning' || rank === 'offline') return [];
+  if (a.selectedRoomCount > 0) {
+    return [{ action: 'clean-selected', label: t(lang, 'header.startSelectedRooms', { count: a.selectedRoomCount }), mdi: 'mdi:play', emoji: '▶', primary: true }];
+  }
+  const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
+  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', true)];
+  // "Rooms…" opens the multi-select picker that calls clean_room — SMART
+  // maps only (v2.0.2), and not in companion mode, where XVMC owns rooms.
+  if (config.mode !== 'companion' && caps.hasSmartZones) {
+    out.push({ ...act('toggle-room-picker', 'header.roomsEllipsis', 'mdi:floor-plan', '🗺'), expanded: a.roomPickerOpen });
+  }
+  return out;
+}
+
+const TONE_MDI: Record<Tone, [string, string]> = {
+  error: ['mdi:alert-circle', '⚠'],
+  warn: ['mdi:alert', '⚠'],
+  active: ['mdi:progress-clock', '●'],
+  ok: ['mdi:check-circle', '✓'],
+  muted: ['mdi:cloud-off-outline', '—'],
+};
+
+/** The header as a lit-html template. */
+export function renderHeader(props: HeaderProps): TemplateResult {
+  const m = headerModel(props);
+  const lang = resolveLang(props.hass.language);
+  const { ops } = props;
+  const anyPending = ops.anyPending(HEADER_OPS);
+  const waiting = HEADER_OPS.some(k => ops.slow(k));
+  const err = ops.error();
+  const [toneMdi, toneEmoji] = TONE_MDI[m.tone];
+  return html`
+    <div class="rpc-header rpc-tone-${m.tone}">
       <div class="rpc-robot-identity">
-        <span class="rpc-robot-icon">${robotIcon}</span>
-        <span class="rpc-robot-name">${friendlyName}</span>
-        ${firmwareHtml}
-        ${connectivityHtml}
+        ${icon(m.isMop ? 'mdi:robot-mop' : 'mdi:robot-vacuum', m.isMop ? '🧹' : '🤖', 'rpc-robot-icon')}
+        <span class="rpc-robot-name">${m.name}</span>
+        ${m.battery ? html`<span class="rpc-battery${m.battery.low ? ' rpc-battery-low' : ''}"
+            aria-label=${t(lang, 'header.battery', { level: m.battery.level })}>
+            ${icon(batteryMdi(m.battery.level, m.battery.charging), '🔋', 'rpc-battery-icon')}<span aria-hidden="true">${m.battery.level} %</span></span>` : nothing}
+        ${m.cloudOffline ? html`<span class="rpc-connectivity" title=${t(lang, 'header.connectivityCloudOffline')}>${icon('mdi:cloud-off-outline', '☁')}${t(lang, 'header.connectivityCloudOffline')}</span>` : nothing}
+        ${m.attention > 0 ? html`<button class="rpc-attention" data-attention
+            aria-label=${t(lang, 'header.attention', { count: m.attention })}>
+            ${icon('mdi:alert-circle-outline', '⚠')}<span aria-hidden="true">${m.attention}</span></button>` : nothing}
       </div>
-      <div class="rpc-state-row">
-        <span class="rpc-state-dot rpc-state-${vacState}">${stateDot}</span>
-        <span class="rpc-state-label">${stateLabel}</span>
+      <div class="rpc-state-row" role="status">
+        <span class="rpc-state-dot">${icon(toneMdi, toneEmoji, 'rpc-state-icon')}</span>
+        <span class="rpc-state-label">${m.sentence}</span>
       </div>
-      ${areaTodayHtml}
-      ${errorHtml}
-      ${progressHtml}
-      ${spatialLineHtml}
-      ${currentRoomHtml}
-      ${rechargeLineHtml}
-      ${metricsHtml}
-      ${dockedHtml}
-      ${demandHtml}
-      ${cleanedRoomsHtml}
-      ${buttons ? `<div class="rpc-actions">${buttons}</div>` : ''}
-      ${sendError ? `<div class="rpc-send-error">${esc(sendError)}</div>` : ''}
+      ${m.details.map(d => html`<div class="rpc-state-detail">${d}</div>`)}
+      ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow=${Math.round(m.progressPct)}><div class="rpc-progress-fill" style="width:${m.progressPct}%"></div></div>` : nothing}
+      ${m.context.map(c => html`<div class="rpc-context-line">${c}</div>`)}
+      ${m.metrics.length ? html`<div class="rpc-context-line rpc-metrics">${m.metrics.join(' · ')}</div>` : nothing}
+      ${m.firmware ? html`<div class="rpc-firmware-note" title=${m.firmware}>${t(lang, 'header.firmwareUpdatedTitle')}</div>` : nothing}
+      ${m.actions.length ? html`<div class="rpc-actions">${m.actions.map(a => {
+        const busy = ops.busy(a.action);
+        return html`<button class="rpc-btn${a.primary ? ' rpc-btn-primary' : ''}${busy ? ' rpc-btn-loading' : ''}"
+          data-action=${a.action}
+          ?disabled=${anyPending && a.action !== 'toggle-room-picker'}
+          aria-busy=${busy ? 'true' : 'false'}
+          aria-expanded=${a.expanded === undefined ? nothing : String(a.expanded)}>
+          ${busy ? spinner() : icon(a.mdi, a.emoji)}<span>${a.label}</span>
+        </button>`;
+      })}</div>` : nothing}
+      ${err ? html`<div class="rpc-send-error" role="alert">${err.message}</div>`
+        : waiting ? html`<div class="rpc-send-waiting">${t(lang, 'card.stillWaiting')}</div>` : nothing}
     </div>
   `;
+}
+
+function spinner(): TemplateResult {
+  return html`<svg class="rpc-spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>`;
 }

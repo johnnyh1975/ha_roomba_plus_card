@@ -39,7 +39,7 @@ describe('t()', () => {
   });
 
   it('interpolates a single variable', () => {
-    expect(t('en', 'header.errorZone', { zone: 'Kitchen' })).toBe('Zone: Kitchen');
+    expect(t('en', 'header.errorWhere', { zone: 'Kitchen' })).toBe('Where: Kitchen');
   });
 
   it('interpolates multiple variables', () => {

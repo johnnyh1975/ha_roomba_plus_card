@@ -1,10 +1,23 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderHeader } from '../src/header';
+import { renderHeader as renderTemplate, HeaderProps } from '../src/header';
+import { toHtml, fakeOps } from './lit-string';
 import { makeHass, defaultCaps, baseConfig, st } from './helpers';
 
 const n = 'roomba';
 
-function render(states: Record<string, ReturnType<typeof st>> = {}, overrides: Partial<Parameters<typeof renderHeader>[0]> = {}) {
+/** Old-style props (3.0.x) mapped onto `ops`; markup as a string. */
+type OldProps = Omit<HeaderProps, 'ops' | 'attentionCount'> & {
+  loadingAction?: string | null; isSendingClean?: boolean; sendError?: string | null;
+  ops?: HeaderProps['ops']; attentionCount?: number;
+};
+function renderHeader(p: OldProps): string {
+  const { loadingAction, isSendingClean, sendError, ...rest } = p;
+  const busy = [...(loadingAction ? [loadingAction] : []), ...(isSendingClean ? ['clean-selected'] : [])];
+  return toHtml(renderTemplate({ attentionCount: 0, ops: fakeOps({ busy, error: sendError ?? null }), ...rest } as HeaderProps));
+}
+
+function render(states: Record<string, ReturnType<typeof st>> = {}, overrides: Partial<OldProps> = {}) {
   return renderHeader({
     hass: makeHass(states),
     config: baseConfig,
@@ -81,7 +94,8 @@ describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused
       { 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_demand_clean_blocked`]: st('on') },
       { caps: { ...defaultCaps, hasDemandBlocked: true } },
     );
-    expect(html).toContain('▶ Start anyway');
+    expect(html).toContain('<span>Start anyway</span>');
+    expect(html).not.toContain('Start full clean');
     // aria-label intentionally stays the generic "Start full clean" for
     // consistent accessibility naming across variants — only the visible
     // button text changes when demand-blocked.
@@ -123,14 +137,15 @@ describe('renderHeader() — v2.0 selected-room button swap', () => {
   // state at all: runCleanSelected() tracks isSendingClean, a separate flag
   // from the generic loadingAction system every other header button uses,
   // and isSendingClean was never wired into header.ts.
-  it('shows the spinner and hides the label when isSendingClean is true', () => {
+  it('shows the spinner (label kept) when isSendingClean is true', () => {
     const html = render(
       { 'vacuum.roomba': st('docked') },
       { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2, isSendingClean: true },
     );
     expect(html).toContain('rpc-btn-loading');
     expect(html).toContain('rpc-spinner');
-    expect(html).not.toContain('Start 2 selected rooms');
+    expect(html).toContain('aria-busy="true"');
+    // v3.1: the label stays beside the spinner — it says what is running.
   });
 
   it('disables the button while isSendingClean is true', () => {
@@ -195,8 +210,8 @@ describe('renderHeader() — v2.0 unified spatial line (F11 + C3-PROGRESS merge)
     const html = render({
       'vacuum.roomba': st('cleaning', { mission_destination: 'Kitchen' }),
     });
-    expect(html).toContain('rpc-spatial-line');
-    expect(html).toContain('→ Targeting: Kitchen');
+    expect(html).toContain('rpc-context-line');
+    expect(html).toContain('Targeting: Kitchen');
   });
 
   it('uses mission_progress sensor (room + %) when hasMissionProgressSensor is true', () => {
@@ -208,11 +223,8 @@ describe('renderHeader() — v2.0 unified spatial line (F11 + C3-PROGRESS merge)
       { caps: { ...defaultCaps, hasMissionProgressSensor: true } },
     );
     expect(html).toContain('Hallway');
-    expect(html).toContain('67%');
-    // The merged line should NOT also show the old destination-only line —
-    // there should be exactly one rpc-spatial-line, not two competing lines.
-    const matches = html.match(/rpc-spatial-line/g) ?? [];
-    expect(matches.length).toBe(1);
+    expect(html).toContain('Hallway · 67 %');
+    // One line, not the destination line as well.
     expect(html).not.toContain('Targeting: Walk-in Closet');
   });
 
@@ -221,12 +233,12 @@ describe('renderHeader() — v2.0 unified spatial line (F11 + C3-PROGRESS merge)
       { 'vacuum.roomba': st('cleaning') },
       { caps: { ...defaultCaps, hasMissionProgressSensor: true } },
     );
-    expect(html).not.toContain('rpc-spatial-line');
+    expect(html).not.toContain('rpc-context-line');
   });
 });
 
 describe('renderHeader() — v2.0 recharge-aware line', () => {
-  it('shows recharge line with minutes when mid-mission recharging', () => {
+  it('mid-mission recharging: the sentence gives the minutes to resume', () => {
     const future = new Date(Date.now() + 10 * 60000).toISOString();
     const html = render(
       {
@@ -237,8 +249,9 @@ describe('renderHeader() — v2.0 recharge-aware line', () => {
       },
       { caps: { ...defaultCaps, hasMissionActive: true, hasMissionProgressSensor: true } },
     );
-    expect(html).toContain('rpc-recharge-line');
-    expect(html).toContain('3 min');
+    // v3.1 (U4): the sentence says it; no second recharge line.
+    expect(html).toContain('Recharging — resuming in ~10 min');
+    expect(html).not.toContain('Recharging ·');
   });
 
   it('no recharge line when not recharging', () => {
@@ -246,7 +259,7 @@ describe('renderHeader() — v2.0 recharge-aware line', () => {
       { 'vacuum.roomba': st('cleaning') },
       { caps: { ...defaultCaps, hasMissionProgressSensor: true } },
     );
-    expect(html).not.toContain('rpc-recharge-line');
+    expect(html).not.toContain('Recharging');
   });
 });
 
@@ -260,7 +273,7 @@ describe('renderHeader() — A1 connectivity indicator', () => {
       'binary_sensor.roomba_cloud_connected': st('on'),
       'binary_sensor.roomba_mqtt_stale': st('off'),
     }, { caps });
-    expect(html).not.toContain('rpc-connectivity-degraded');
+    expect(html).not.toContain('rpc-connectivity');
   });
 
   it('shows Cloud offline when cloud disconnected', () => {
@@ -269,7 +282,7 @@ describe('renderHeader() — A1 connectivity indicator', () => {
       'binary_sensor.roomba_cloud_connected': st('off'),
       'binary_sensor.roomba_mqtt_stale': st('off'),
     }, { caps });
-    expect(html).toContain('rpc-connectivity-degraded');
+    expect(html).toContain('rpc-connectivity');
     expect(html).toContain('Cloud offline');
   });
 
@@ -282,12 +295,10 @@ describe('renderHeader() — A1 connectivity indicator', () => {
     expect(html).toContain('Robot offline');
   });
 
-  it('absent entirely when hasConnectivity is false', () => {
-    const html = render({
-      'vacuum.roomba': st('docked'),
-      'binary_sensor.roomba_cloud_connected': st('off'),
-    }, { caps: defaultCaps });
+  it('absent without the connectivity entities', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { caps: defaultCaps });
     expect(html).not.toContain('rpc-connectivity');
+    expect(html).toContain('Docked');
   });
 });
 
@@ -302,8 +313,10 @@ describe('renderHeader() — A2 firmware badge (v3.0.1 #32)', () => {
       'sensor.roomba_firmware_version': st(VER),
       'binary_sensor.roomba_firmware_updated': st('on'),
     }, { caps });
-    expect(html).toContain('rpc-firmware-badge');
-    expect(html).toContain(`title="Firmware updated: ${VER}"`);
+    // v3.1 (U6): a quiet line, the version only in the tooltip.
+    expect(html).toContain('rpc-firmware-note');
+    expect(html).toContain(`title="${VER}"`);
+    expect(html).toContain('>Firmware updated<');
   });
 
   it('#32: a Home Assistant restart (fresh last_changed) does NOT show it', () => {
@@ -313,13 +326,13 @@ describe('renderHeader() — A2 firmware badge (v3.0.1 #32)', () => {
       'sensor.roomba_firmware_version': fw,
       'binary_sensor.roomba_firmware_updated': st('off'),
     }, { caps });
-    expect(html).not.toContain('rpc-firmware-badge');
+    expect(html).not.toContain('rpc-firmware-note');
   });
 
   it('no firmware_updated sensor (Prime) → no badge rather than a guess', () => {
     const fw = { ...st('1.2.3'), last_changed: new Date().toISOString() };
     expect(render({ 'vacuum.roomba': st('docked'), 'sensor.roomba_firmware_version': fw }, { caps }))
-      .not.toContain('rpc-firmware-badge');
+      .not.toContain('rpc-firmware-note');
   });
 
   it('hides badge when version unavailable', () => {
@@ -328,7 +341,7 @@ describe('renderHeader() — A2 firmware badge (v3.0.1 #32)', () => {
       'sensor.roomba_firmware_version': st('unavailable'),
       'binary_sensor.roomba_firmware_updated': st('on'),
     }, { caps });
-    expect(html).not.toContain('rpc-firmware-badge');
+    expect(html).not.toContain('rpc-firmware-note');
   });
 });
 
@@ -344,8 +357,7 @@ describe('renderHeader() — A4 current-room line', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba_position': st('Kitchen'),
     }, { caps });
-    expect(html).toContain('rpc-current-room');
-    expect(html).toContain('Kitchen');
+    expect(html).toContain('<div class="rpc-context-line">Kitchen</div>');
   });
 
   it('hidden when docked (no active mission)', () => {
@@ -353,7 +365,7 @@ describe('renderHeader() — A4 current-room line', () => {
       'vacuum.roomba': st('docked'),
       'device_tracker.roomba_position': st('Docked'),
     }, { caps });
-    expect(html).not.toContain('rpc-current-room');
+    expect(html).not.toContain('rpc-context-line');
   });
 
   it('hidden when state is the localized Docked sentinel', () => {
@@ -361,7 +373,7 @@ describe('renderHeader() — A4 current-room line', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba_position': st('Docked'),
     }, { caps });
-    expect(html).not.toContain('rpc-current-room');
+    expect(html).not.toContain('rpc-context-line');
   });
 
   it('hidden when state is the active-fallback sentinel (Cleaning/Unterwegs)', () => {
@@ -369,12 +381,12 @@ describe('renderHeader() — A4 current-room line', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba_position': st('Cleaning'),
     }, { caps });
-    expect(htmlEn).not.toContain('rpc-current-room');
+    expect(htmlEn).not.toContain('rpc-context-line');
     const htmlDe = render({
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba_position': st('Unterwegs'),
     }, { caps });
-    expect(htmlDe).not.toContain('rpc-current-room');
+    expect(htmlDe).not.toContain('rpc-context-line');
   });
 
   it('suppressed when spatial line already shows the room (SMART)', () => {
@@ -385,8 +397,8 @@ describe('renderHeader() — A4 current-room line', () => {
       'sensor.roomba_mission_progress': mp,
       'device_tracker.roomba_position': st('Kitchen'),
     }, { caps: smartCaps });
-    // Spatial line shows Kitchen; A4 must not add a duplicate current-room line.
-    expect(html).not.toContain('rpc-current-room');
+    // One line with Kitchen, not a second current-room line.
+    expect(html.match(/Kitchen/g)?.length).toBe(1);
   });
 
   it('absent when hasPositionTracker false', () => {
@@ -394,7 +406,7 @@ describe('renderHeader() — A4 current-room line', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba_position': st('Kitchen'),
     }, { caps: defaultCaps });
-    expect(html).not.toContain('rpc-current-room');
+    expect(html).not.toContain('rpc-context-line');
   });
 });
 
@@ -555,7 +567,7 @@ describe('renderHeader() — v2.5.0 F2 phase slugs', () => {
       [`sensor.${n}_phase`]: st('no_contact'),
     }, { caps });
     expect(html).toContain('No contact with robot');
-    expect(html).toContain('rpc-offline-state');
+    expect(html).toContain('rpc-tone-muted');
     expect(html).not.toContain('>Docked<');
   });
 
@@ -601,8 +613,7 @@ describe('renderHeader() — v2.5.0 F4 current room', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba': st('Kitchen', { room: 'Kitchen' }),
     }, { caps });
-    expect(html).toContain('rpc-current-room');
-    expect(html).toContain('Kitchen');
+    expect(html).toContain('<div class="rpc-context-line">Kitchen</div>');
   });
 
   it('a localized status label in the STATE is never shown as a room', () => {
@@ -612,7 +623,7 @@ describe('renderHeader() — v2.5.0 F4 current room', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba': st('Bloqué'),
     }, { caps });
-    expect(html).not.toContain('rpc-current-room');
+    expect(html).not.toContain('rpc-context-line');
   });
 
   it('a null room attribute (room not resolved yet) shows nothing', () => {
@@ -620,7 +631,7 @@ describe('renderHeader() — v2.5.0 F4 current room', () => {
       'vacuum.roomba': st('cleaning'),
       'device_tracker.roomba': st('Cleaning', { room: null }),
     }, { caps });
-    expect(html).not.toContain('rpc-current-room');
+    expect(html).not.toContain('rpc-context-line');
   });
 });
 
@@ -640,7 +651,7 @@ describe('renderHeader() — v2.5.0 area units', () => {
       todayMissionCount: null, missionData: null, roomPickerOpen: false,
       selectedRoomCount: 0, isSendingClean: false, sendError: null,
     });
-    expect(html).toContain('20 m² already today');
+    expect(html).toContain('20 m² today');
   });
 
   it('…and converted, rounded, on an imperial install', () => {
@@ -649,21 +660,22 @@ describe('renderHeader() — v2.5.0 area units', () => {
       [`binary_sensor.${n}_mission_active`]: st('on'),
       [`sensor.${n}_area_cleaned_today`]: st('20', { unit_of_measurement: 'm²' }),
     }, { caps });
-    expect(html).toContain('215 ft² already today');
+    expect(html).toContain('215 ft² today');
   });
 });
 
 // ── v2.5.0 — last-cleaned room chips take icons from the zone select ─────────
 describe('renderHeader() — v2.5.0 cleaned-room chip icons', () => {
-  it('uses region_icons from the active cloud zone select', () => {
+  it('the rooms last cleaned are a line of text', () => {
     const html = render({
       'vacuum.roomba': st('docked', { last_cleaned_rooms: ['Kitchen'] }),
       [`select.${n}_cloud_zone_p1`]: st('Kitchen', {
         options: ['Kitchen'], is_active_map: true, region_icons: { Kitchen: 'mdi:fridge' },
       }),
     }, { caps: { ...defaultCaps, hasCleanedRooms: true } });
-    expect(html).toContain('rpc-cleaned-chip');
-    expect(html).toMatch(/rpc-cleaned-chip">[^<]* Kitchen/);
+    // v3.1 (U5): a line of text, not chips that looked selectable.
+    expect(html).not.toContain('rpc-cleaned-chip');
+    expect(html).toContain('Last cleaned: Kitchen');
   });
 });
 
@@ -717,32 +729,38 @@ describe('renderHeader() — v3.0 Prime (robot model)', () => {
     expect(html).toContain('Vacuuming not possible — mopping only');
     expect(html).not.toContain('check the iRobot app');
   });
-  it('B2: partially operable error while docked shows as a line, state stays', () => {
+  it('B2: partially operable error while docked: limited (warn), Start stays', () => {
     const html = renderPrime([['sensor.combo_prime_error', 'error', 'Error 290', {
       error_code: 290, error_title: 'Pad plate missing', partially_operable: true, available_modes: ['vacuum'],
     }]]);
-    expect(html).toContain('rpc-error-title');
+    // v3.1: one mode still works — a limited start (warn), not a problem.
+    expect(html).toContain('rpc-tone-warn');
     expect(html).toContain('Pad plate missing');
     expect(html).toContain('Mopping not possible — vacuuming only');
-    expect(html).toContain('Docked');
+    expect(html).toContain('data-action="start"');
   });
   it('B3: start check blocked → reason line, Start stays enabled', () => {
     const html = renderPrime([['binary_sensor.combo_prime_start_blocked', 'prime_start_blocked', 'on',
       { blocked_reason: 'Robot lifted', available_modes: [] }]]);
     expect(html).toContain('Robot lifted');
     expect(html).toContain('Neither vacuuming nor mopping possible');
-    expect(html).toMatch(/data-action="start"\s*\n\s*aria-label/);
+    expect(html).toMatch(/<button[^>]*data-action="start"[^>]*>/);
+    expect(html.match(/<button[^>]*data-action="start"[^>]*>/)?.[0]).not.toContain('disabled');
+    // v3.1 (U1): the block is the sentence — no green check above it.
+    expect(html).toContain('rpc-tone-warn');
+    expect(html).not.toContain('>Docked<');
   });
   it('negative control: start check off → no line', () =>
-    expect(renderPrime()).not.toContain('rpc-start-blocked'));
-  it('B8: Prime connected off → robot offline (chip and no-contact state)', () => {
+    expect(renderPrime()).not.toContain('rpc-tone-warn'));
+  it('B8: Prime connected off → no contact', () => {
     const html = renderPrime([['binary_sensor.combo_connected', 'connected', 'off']]);
-    expect(html).toContain('Robot offline');
-    expect(html).toContain('rpc-offline-state');
+    expect(html).toContain('No contact with robot');
+    expect(html).toContain('rpc-tone-muted');
   });
   it('B8: Prime connection health error → cloud offline chip', () => {
     const html = renderPrime([['sensor.combo_prime_connection_health', 'prime_connection_health', 'error']]);
-    expect(html).toContain('rpc-connectivity-degraded');
+    expect(html).toContain('rpc-connectivity');
+    expect(html).toContain('Cloud offline');
   });
 });
 
@@ -816,7 +834,7 @@ describe('"Last cleaned" (#40)', () => {
   it('the header shows it when docked', () => {
     const data = days(rec({ started_at: hoursAgo(26) }), rec({ result: 'cancelled', started_at: hoursAgo(2) }));
     const html = render({ 'vacuum.roomba': st('docked') }, { missionData: data });
-    expect(html).toMatch(/rpc-docked-since">[^<]*2 hours ago/);
+    expect(html).toMatch(/rpc-context-line">Last cleaned: 2 hours ago/);
   });
 });
 
@@ -838,7 +856,7 @@ describe('header — v3.0.3', () => {
       hass: { ...makeHass(states), language: 'de' }, config: baseConfig, caps, robotName: 'roomba', loadingAction: null,
       todayMissionCount: 1, missionData: null, roomPickerOpen: false, selectedRoomCount: 0, isSendingClean: false, sendError: null,
     });
-    expect(de).toContain('2. Reinigung');
+    expect(de).toContain('2. Mission heute');
     expect(de).not.toContain('2nd');
   });
   it('C13: an unknown vacuum state is shown as unavailable, without Start', () => {
@@ -848,11 +866,119 @@ describe('header — v3.0.3', () => {
   });
   it('C11: no "last mission" line from the vacuum\'s last_changed', () => {
     const html = render({ 'vacuum.roomba': { ...st('docked'), last_changed: new Date().toISOString() } });
-    expect(html).not.toContain('rpc-docked-since');
+    expect(html).not.toContain('Last mission');
   });
   it('C11: the last-mission sensor gives the line', () => {
     const when = new Date(Date.now() - 26 * 3600e3).toISOString();
     const html = render({ 'vacuum.roomba': st('docked'), 'sensor.roomba_last_mission': st(when) });
-    expect(html).toMatch(/rpc-docked-since">Last mission: (yesterday|1 day ago)/);
+    expect(html).toMatch(/rpc-context-line">Last mission: (yesterday|1 day ago)/);
+  });
+});
+
+// ── v3.1 — honest header (J1: U1–U7, U21, U23, U33) ──────────────────────
+import { headerModel, nextRun } from '../src/header';
+describe('header — v3.1 honest header', () => {
+  const model = (states: Record<string, ReturnType<typeof st>>, over: Partial<OldProps> = {}) =>
+    headerModel({
+      hass: makeHass(states), config: baseConfig, caps: defaultCaps, robotName: n,
+      todayMissionCount: null, missionData: null, roomPickerOpen: false, selectedRoomCount: 0,
+      ops: fakeOps(), attentionCount: 0, ...over,
+    } as HeaderProps);
+
+  it('U1: a full bin outranks "Docked" — no green check while a start would fail', () => {
+    const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_bin_full`]: st('on') });
+    expect(m.rank).toBe('blocked');
+    expect(m.tone).toBe('warn');
+    expect(m.sentence).toBe('Bin full — empty it before the next clean');
+  });
+  it('U1 negative control: an empty bin leaves the robot ready', () => {
+    const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_bin_full`]: st('off') });
+    expect(m.rank).toBe('ready');
+    expect(m.tone).toBe('ok');
+  });
+  it('a full bin does not interrupt a running mission\'s sentence', () =>
+    expect(model({ 'vacuum.roomba': st('cleaning'), [`binary_sensor.${n}_bin_full`]: st('on') }).rank).toBe('active'));
+  it('bin missing, from readiness when there is no bin sensor', () =>
+    expect(model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_readiness`]: st('no_bin') }).sentence).toBe('Bin missing — put it back'));
+  it('a Classic start waiting for blocking sensors names them', () => {
+    const m = model({
+      'vacuum.roomba': st('docked'),
+      [`binary_sensor.${n}_start_blocked`]: st('on', { blocking_entities: ['binary_sensor.kitchen_window'] }),
+      'binary_sensor.kitchen_window': st('on', { friendly_name: 'Kitchen window' }),
+    });
+    expect(m.sentence).toBe('Start waiting for: Kitchen window');
+  });
+  it('an error outranks a full bin and hides the mission context', () => {
+    const m = model({
+      'vacuum.roomba': st('error'), [`binary_sensor.${n}_bin_full`]: st('on'),
+      [`binary_sensor.${n}_mission_active`]: st('on'),
+      [`sensor.${n}_last_error_zone`]: st('Bath'),
+    }, { todayMissionCount: 1, caps: { ...defaultCaps, hasMissionActive: true } });
+    expect(m.rank).toBe('problem');
+    expect(m.context).toEqual([]);
+    expect(m.details).toContain('Where: Bath');
+  });
+  it('U7: an error offers Retry and Locate, Return home last', () =>
+    expect(model({ 'vacuum.roomba': st('error') }).actions.map(a => a.action)).toEqual(['retry', 'locate', 'return_home']));
+  it('U7: no Locate where the vacuum does not support it', () =>
+    expect(model({ 'vacuum.roomba': st('error', { supported_features: 12 }) }).actions.map(a => a.action)).not.toContain('locate'));
+  it('U2: the battery is beside the name in every state, low under 20 %', () => {
+    for (const s of ['docked', 'cleaning', 'error']) {
+      expect(model({ 'vacuum.roomba': st(s), [`sensor.${n}_battery`]: st('61') }).battery?.level).toBe(61);
+    }
+    expect(model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_battery`]: st('15') }).battery?.low).toBe(true);
+  });
+  it('U3: the remaining time says "about"; the bar follows mission_progress', () => {
+    const m = model({
+      'vacuum.roomba': st('cleaning', { mission_elapsed_min: 10 }),
+      [`sensor.${n}_average_mission_time`]: st('45'),
+      [`sensor.${n}_mission_progress`]: st('42'),
+    }, { caps: { ...defaultCaps, hasMissionProgressSensor: true } });
+    expect(m.metrics).toContain('about 35 min left');
+    expect(m.progressPct).toBe(42);
+  });
+  it('U3 negative control: without an average no remaining time is invented', () =>
+    expect(model({ 'vacuum.roomba': st('cleaning', { mission_elapsed_min: 10 }) }).metrics).toEqual([]));
+  it('U23: "Next run" while resting', () => {
+    const when = new Date(Date.now() + 26 * 3600e3).toISOString();
+    const m = model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_next_clean`]: st(when) });
+    expect(m.context.some(c => c.startsWith('Next run: '))).toBe(true);
+  });
+  it('U23: a past or missing next clean gives no line', () => {
+    const hass = makeHass({ [`sensor.${n}_next_clean`]: st(new Date(Date.now() - 3600e3).toISOString()) });
+    expect(nextRun(hass, n, 'en')).toBeNull();
+    expect(nextRun(makeHass({}), n, 'en')).toBeNull();
+  });
+  it('U23: the schedule calendar gives the next run where there is no sensor (Prime)', () => {
+    const d = new Date(Date.now() + 48 * 3600e3);
+    const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 06:00:00`;
+    const hass = makeHass({ [`calendar.${n}_schedule`]: st('off', { start_time: local }) });
+    expect(nextRun(hass, n, 'en')).toMatch(/06:00/);
+  });
+  it('U21/U1: the attention chip counts and names what Care has to say', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { attentionCount: 2 });
+    expect(html).toContain('data-attention');
+    expect(html).toContain('aria-label="2 things need attention — open Care"');
+    expect(render({ 'vacuum.roomba': st('docked') }, { attentionCount: 0 })).not.toContain('data-attention');
+  });
+  it('U33: the sentence is a live region (role=status)', () =>
+    expect(render({ 'vacuum.roomba': st('docked') })).toMatch(/class="rpc-state-row" role="status"/));
+  it('U32: button names are the visible text — no aria-label that says something else', () => {
+    const html = render({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_demand_clean_blocked`]: st('on') },
+      { caps: { ...defaultCaps, hasDemandBlocked: true } });
+    const btn = html.match(/<button[^>]*data-action="start"[\s\S]*?<\/button>/)?.[0] ?? '';
+    expect(btn).not.toContain('aria-label');
+    expect(btn).toContain('Start anyway');
+  });
+  it('B2: a slow command says "still waiting", a refused one its reason', () => {
+    expect(render({ 'vacuum.roomba': st('docked') }, { ops: fakeOps({ slow: ['start'] }) })).toContain('Still waiting for the robot');
+    const refused = render({ 'vacuum.roomba': st('docked') }, { ops: fakeOps({ error: 'Robot is offline' }) });
+    expect(refused).toContain('role="alert"');
+    expect(refused).toContain('Robot is offline');
+  });
+  it('B2: a pending command disables the header buttons at once, the spinner waits', () => {
+    const html = render({ 'vacuum.roomba': st('cleaning') }, { ops: fakeOps({ pending: ['pause'] }) });
+    expect(html.match(/<button[^>]*data-action="return_home"[^>]*>/)?.[0]).toContain('disabled');
+    expect(html).not.toContain('rpc-spinner');
   });
 });

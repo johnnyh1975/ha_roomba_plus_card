@@ -15,7 +15,8 @@ import type { HomeAssistant, HAState } from './types.js';
 import { robot, RobotEntities, Generation } from './registry.js';
 import { zoneSelectId } from './entity-ids.js';
 import { favoriteList, FavoriteItem } from './favorites.js';
-import { OFFLINE_PHASES } from './slugs.js';
+import { OFFLINE_PHASES, READINESS } from './slugs.js';
+import { batterySensorId } from './entity-ids.js';
 
 const live = (s: HAState | undefined): s is HAState =>
   !!s && s.state !== 'unavailable' && s.state !== 'unknown';
@@ -318,6 +319,89 @@ export function primeDockRole(hass: HomeAssistant, n: string, r: RobotEntities =
   return Object.values(role).some(v => v) ? role : null;
 }
 
+// ── connectivity (v3.1, B5) ───────────────────────────────────────────────
+
+export interface ConnectivityRole {
+  /** `ok`; `no_contact` — the integration has heard nothing for an hour
+   *  (phase), or the Prime cloud has lost the robot; `robot_offline` —
+   *  Classic local link stale; `cloud_offline` — only the cloud is gone
+   *  (Classic still works locally; Prime: the integration cannot reach the
+   *  cloud). */
+  state: 'ok' | 'no_contact' | 'robot_offline' | 'cloud_offline';
+}
+
+export function connectivityRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ConnectivityRole {
+  if (statusRole(hass, n, r).offline) return { state: 'no_contact' };
+  if (r.generation === 'prime') {
+    if (r.st('sensor', 'prime_connection_health')?.state === 'error') return { state: 'cloud_offline' };
+    return { state: 'ok' };
+  }
+  if (r.st('binary_sensor', 'mqtt_stale')?.state === 'on') return { state: 'robot_offline' };
+  if (r.st('binary_sensor', 'cloud_connected')?.state === 'off') return { state: 'cloud_offline' };
+  return { state: 'ok' };
+}
+
+// ── readiness (v3.1, B5) ──────────────────────────────────────────────────
+
+export interface ReadinessRole {
+  /** Bin full or missing (v3.0.1, #33). From the bin binary sensors where
+   *  they exist — they change only on a real bin event, while readiness
+   *  interleaves `saving_map` during a map refresh — else from readiness. */
+  bin: 'full' | 'missing' | null;
+  /** Prime: a fault blocks a start (`prime_start_blocked`). */
+  startBlock: StartCheckRole | null;
+  /** Classic: a start waits for the user's blocking sensors
+   *  (`start_blocked`, a window open …). */
+  startQueued: boolean;
+  /** `binary_sensor.*_maintenance_due`. */
+  maintenanceDue: boolean;
+  /** Readiness slug when the robot reports another not-ready state, with
+   *  its entity so HA can say it in the integration's words. */
+  notReady: { slug: string; entityId: string } | null;
+}
+
+export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ReadinessRole {
+  const readinessId = r.id('sensor', 'readiness');
+  const readiness = readinessId ? (hass.states[readinessId]?.state ?? '') : '';
+  const binState = (s: HAState | undefined): 'on' | 'off' | 'unknown' | 'absent' => {
+    if (!s) return 'absent';
+    return s.state === 'on' || s.state === 'off' ? s.state : 'unknown';
+  };
+  // Literal keys in the r.st() calls: scripts/contract_check.py finds the
+  // entity keys the card uses by that pattern.
+  const present = binState(r.st('binary_sensor', 'bin_present'));
+  const full = binState(r.st('binary_sensor', 'bin_full'));
+  const missing = present === 'off' || (present === 'absent' && readiness === READINESS.NO_BIN);
+  const isFull = !missing && (full === 'on' || (full === 'absent' && readiness === READINESS.BIN_FULL));
+  const start = startCheckRole(hass, n, r);
+  const ignorable = new Set<string>([READINESS.READY, READINESS.NONE, READINESS.BIN_FULL, READINESS.NO_BIN, 'unknown', 'unavailable', '']);
+  return {
+    bin: missing ? 'missing' : isFull ? 'full' : null,
+    startBlock: start?.blocked ? start : null,
+    startQueued: r.st('binary_sensor', 'start_blocked')?.state === 'on',
+    maintenanceDue: r.st('binary_sensor', 'maintenance_due')?.state === 'on',
+    notReady: readinessId && !ignorable.has(readiness) ? { slug: readiness, entityId: readinessId } : null,
+  };
+}
+
+// ── battery (v3.1) ────────────────────────────────────────────────────────
+
+export interface BatteryRole {
+  level: number;
+  charging: boolean;
+}
+
+/** Battery level: the battery sensor (no translation_key on either
+ *  generation, see entity-ids.ts), else the vacuum's `battery_level`. */
+export function batteryRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): BatteryRole | null {
+  const id = batterySensorId(hass, n);
+  const s = id ? hass.states[id] : undefined;
+  const raw = live(s) ? parseFloat(s.state) : Number(hass.states[r.vacuumId]?.attributes?.battery_level);
+  if (!Number.isFinite(raw)) return null;
+  const phase = statusRole(hass, n, r).phase;
+  return { level: Math.max(0, Math.min(100, Math.round(raw))), charging: phase === 'charging' || phase === 'charging_mid_mission' };
+}
+
 // ── whole model ───────────────────────────────────────────────────────────
 
 export interface RobotModel {
@@ -330,6 +414,9 @@ export interface RobotModel {
   favorites: FavoriteItem[];
   parts: PartRole[];
   dock: DockRole | null;
+  connectivity: ConnectivityRole;
+  readiness: ReadinessRole;
+  battery: BatteryRole | null;
 }
 
 export function robotModel(hass: HomeAssistant, n: string): RobotModel {
@@ -344,5 +431,8 @@ export function robotModel(hass: HomeAssistant, n: string): RobotModel {
     favorites: favoriteList(hass, n),
     parts: primePartsRole(hass, n, r),
     dock: primeDockRole(hass, n, r),
+    connectivity: connectivityRole(hass, n, r),
+    readiness: readinessRole(hass, n, r),
+    battery: batteryRole(hass, n, r),
   };
 }

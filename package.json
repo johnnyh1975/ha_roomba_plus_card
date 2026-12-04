@@ -29,5 +29,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/johnnyh1975/ha_roomba_plus_card.git"
+  },
+  "dependencies": {
+    "lit-html": "3.3.3"
   }
 }

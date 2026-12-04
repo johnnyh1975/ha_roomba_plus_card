@@ -13,16 +13,21 @@ export class MissionApiClient {
     this.entityId = entityId ?? config.entity;
   }
 
+  /** v3.1 (B3): a history load can be cancelled (robot switch, time-out). */
+  private get(url: string, signal?: AbortSignal): Promise<Response> {
+    return signal ? this.hass.fetchWithAuth(url, { signal }) : this.hass.fetchWithAuth(url);
+  }
+
   /** Update the hass reference without discarding cached entryId */
   updateHass(hass: HomeAssistant): void {
     this.hass = hass;
   }
 
   /** Fetch format=summary — used for heatmap calendar and history zone */
-  async fetchSummary(days: number): Promise<DaySummary[]> {
+  async fetchSummary(days: number, signal?: AbortSignal): Promise<DaySummary[]> {
     const entryId = await this.resolveEntryId();
     const url = `/api/roomba_plus/${entryId}/mission_history?format=summary&days=${days}`;
-    const resp = await this.hass.fetchWithAuth(url);
+    const resp = await this.get(url, signal);
     if (!resp.ok) throw new Error(`${resp.status}`);
     return resp.json();
   }
@@ -31,10 +36,10 @@ export class MissionApiClient {
    * F4: Fetch format=records — per-mission detail with cloud fields.
    * Returns empty array (not throws) when endpoint unavailable.
    */
-  async fetchRecords(days: number): Promise<MissionRecord[]> {
+  async fetchRecords(days: number, signal?: AbortSignal): Promise<MissionRecord[]> {
     const entryId = await this.resolveEntryId();
     const url = `/api/roomba_plus/${entryId}/mission_history?format=records&days=${days}`;
-    const resp = await this.hass.fetchWithAuth(url);
+    const resp = await this.get(url, signal);
     if (!resp.ok) return [];
     return resp.json();
   }
@@ -117,10 +122,10 @@ export class MissionApiClient {
    * integrations (pre-v2.2 returns 400 for unknown format), network errors,
    * or robots with no GridStore data yet accumulated.
    */
-  async fetchHazards(): Promise<HazardRecord[]> {
+  async fetchHazards(signal?: AbortSignal): Promise<HazardRecord[]> {
     const entryId = await this.resolveEntryId();
     const url = `/api/roomba_plus/${entryId}/mission_history?format=hazards`;
-    const resp = await this.hass.fetchWithAuth(url);
+    const resp = await this.get(url, signal);
     if (!resp.ok) return [];
     return resp.json();
   }
@@ -130,9 +135,9 @@ export class MissionApiClient {
    * Returns null on non-200: graceful degradation for single-robot installs,
    * integration < v2.3, or network errors.
    */
-  async fetchHousehold(days: number): Promise<HouseholdSummary | null> {
+  async fetchHousehold(days: number, signal?: AbortSignal): Promise<HouseholdSummary | null> {
     const url = `/api/roomba_plus/household?days=${days}`;
-    const resp = await this.hass.fetchWithAuth(url);
+    const resp = await this.get(url, signal);
     if (!resp.ok) return null;
     // v3.0.3 (C7): an answer of another shape is no household summary.
     const data = await resp.json() as HouseholdSummary | null;
