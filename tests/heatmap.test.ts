@@ -580,3 +580,42 @@ describe('coverage picture frame — mirror and quarter turns (#38)', () => {
     expect(f.wrap).toContain('aspect-ratio:0.3667');
   });
 });
+
+describe('renderHeatmap — v3.1 access (U31, U36, C19)', () => {
+  const today = new Date();
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const yest = new Date(today); yest.setDate(today.getDate() - 1);
+  const data = [
+    { date: iso(yest), total: 2, completed: 1, stuck: 1, area_sqft: null, result: 'stuck' },
+    { date: iso(today), total: 1, completed: 1, stuck: 0, area_sqft: null, result: 'completed' },
+  ] as never;
+  const svg = renderHeatmap(data, 28, 'auto', 'de-DE', false, 'de', 1);
+
+  it('cells sit in rows (WAI-ARIA grid), one day in the Tab order: today', () => {
+    expect(svg).toContain('role="row"');
+    expect(svg.match(/tabindex="0"/g)?.length).toBe(1);
+    expect(svg).toMatch(new RegExp(`data-date="${iso(today)}"[^>]*tabindex="0"`));
+  });
+  it('labels in the user\'s language, the result in words', () => {
+    expect(svg).toContain('2 Missionen, steckte fest');
+    expect(svg).toContain('keine Mission');
+    expect(svg).not.toContain('no missions');
+  });
+  it('a stuck day carries a mark, not only its colour; a completed one none', () => {
+    const stuckCell = svg.match(new RegExp(`data-date="${iso(yest)}"[\\s\\S]*?</g>`))?.[0] ?? '';
+    expect(stuckCell).toContain('✕');
+    const okCell = svg.match(new RegExp(`data-date="${iso(today)}"[\\s\\S]*?</g>`))?.[0] ?? '';
+    expect(okCell).not.toContain('✕');
+  });
+});
+
+import { missionResultText } from '../src/heatmap';
+describe('missionResultText (C19 — no raw slugs)', () => {
+  it('names each result group in the language; an unknown slug is humanised', () => {
+    expect(missionResultText('stuck_and_resumed', 'de')).toBe('abgeschlossen');
+    expect(missionResultText('blocked_timeout', 'en')).toBe('stuck');
+    expect(missionResultText('cancelled_by_user', 'fr')).toBe('annulée');
+    expect(missionResultText('error_battery', 'it')).toBe('errore');
+    expect(missionResultText('teleported', 'en')).not.toContain('_');
+  });
+});

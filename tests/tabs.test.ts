@@ -1,5 +1,8 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { availableTabs, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar } from '../src/tabs';
+import { availableTabs, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar as renderTabBarTemplate, tabKeyTarget } from '../src/tabs';
+import { toHtml } from './lit-string';
+const renderTabBar = (...a: Parameters<typeof renderTabBarTemplate>) => toHtml(renderTabBarTemplate(...a));
 import { makeHass, defaultCaps, baseConfig, st } from './helpers';
 
 describe('availableTabs()', () => {
@@ -201,5 +204,33 @@ describe('availableTabs() — v3.0 rooms map', () => {
   it('the health tab is called Care now (id unchanged)', () => {
     const care = availableTabs(baseConfig, defaultCaps).find(t => t.id === 'health');
     expect(care?.label).toBe('Care');
+  });
+});
+
+describe('tab bar — v3.1 WAI-ARIA tabs (U31, U32, U21)', () => {
+  const tabs = availableTabs(baseConfig, { ...defaultCaps, hasCoverageImage: true });
+  it('one tab in the Tab order: the active one', () => {
+    const html = renderTabBar(tabs, 'history');
+    expect(html.match(/tabindex="0"/g)?.length).toBe(1);
+    expect(html.match(/<button[^>]*data-tab="history"[^>]*>/)?.[0]).toContain('tabindex="0"');
+  });
+  it('collapsed: the first tab is the one in the Tab order', () =>
+    expect(renderTabBar(tabs, null).match(/<button[^>]*data-tab="map"[^>]*>/)?.[0]).toContain('tabindex="0"'));
+  it('each tab controls the panel and has an id for it', () => {
+    const html = renderTabBar(tabs, 'history');
+    expect(html).toContain('id="rpc-tab-history"');
+    expect(html.match(/aria-controls="rpc-tab-panel"/g)?.length).toBe(tabs.length);
+  });
+  it('the ⚙ tab has a name', () =>
+    expect(renderTabBar(availableTabs(baseConfig, defaultCaps, 'de'), 'history', {}, 'de')).toContain('aria-label="Einstellungen"'));
+  it('a badge is part of the name, not only a dot', () =>
+    expect(renderTabBar(tabs, 'history', { health: true })).toContain('aria-label="Care — has notes"'));
+  it('arrow keys wrap, Home and End jump', () => {
+    const ids = tabs.map(tb => tb.id);
+    expect(tabKeyTarget(ids, 'map', 'ArrowLeft')).toBe('settings');
+    expect(tabKeyTarget(ids, 'settings', 'ArrowRight')).toBe('map');
+    expect(tabKeyTarget(ids, 'health', 'Home')).toBe('map');
+    expect(tabKeyTarget(ids, 'map', 'End')).toBe('settings');
+    expect(tabKeyTarget(ids, 'map', 'a')).toBeNull();
   });
 });

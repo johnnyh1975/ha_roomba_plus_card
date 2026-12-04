@@ -1,6 +1,6 @@
 import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
-import { errorRole } from '../robot-model.js';
+import { errorRole, readinessRole } from '../robot-model.js';
 import { normalisedWifiFloor } from '../heatmap.js';
 import { esc, formatState } from '../utils.js';
 import { READINESS } from '../slugs.js';
@@ -85,19 +85,10 @@ export function collectAlerts(
   // fallback for installs without those entities. An entity that exists but
   // is unavailable (robot unreachable) decides "unknown" — no alert, rather
   // than a guess from an older readiness value.
-  const readinessNow = robot(hass, n).st('sensor', 'readiness')?.state ?? '';
-  // Literal keys in the robot().st() calls: scripts/contract_check.py finds
-  // the entity keys the card uses by that pattern.
-  const binState = (s: { state: string } | undefined): 'on' | 'off' | 'unknown' | 'absent' => {
-    if (!s) return 'absent';
-    return s.state === 'on' || s.state === 'off' ? s.state : 'unknown';
-  };
-  const present = binState(robot(hass, n).st('binary_sensor', 'bin_present'));
-  const full = binState(robot(hass, n).st('binary_sensor', 'bin_full'));
-  const binMissing = present === 'off' || (present === 'absent' && readinessNow === READINESS.NO_BIN);
-  const binFull = !binMissing && (full === 'on' || (full === 'absent' && readinessNow === READINESS.BIN_FULL));
-  if (binMissing) alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health' });
-  else if (binFull) alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health' });
+  // v3.1 (B5): the same readiness role the header ranks.
+  const bin = readinessRole(hass, n).bin;
+  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health' });
+  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health' });
 
   // Priority 2 — maintenance due (Wave A A5: readiness-specific text). Health.
   // Pushed after the bin alert: same priority, and the sort is stable, so a
@@ -277,7 +268,7 @@ export function renderAlertZone(
 
   return `
     <div class="rpc-zone rpc-zone5">
-      <div class="rpc-alert-box" role="alert">
+      <div class="rpc-alert-box" role="status">
         <span class="rpc-alert-icon" aria-hidden="true">⚠️</span>
         <div class="rpc-alert-content">
           <div class="rpc-alert-text">${top.text}</div>

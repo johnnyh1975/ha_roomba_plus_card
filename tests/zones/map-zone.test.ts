@@ -244,7 +244,8 @@ describe('renderMapZone — Classic, aligned', () => {
   });
   it('labels sit at the centroids', () => {
     expect(html).toMatch(new RegExp(`${at(2000, 1500)}"[^>]*data-room-label="Kitchen"`));
-    expect(html).toContain('🧊 Kitchen');
+    expect(html).toContain('<span aria-hidden="true">🧊</span> Kitchen');
+    expect(html).toMatch(/<button class="rpc-room-label"[^>]*data-room-label="Kitchen" aria-pressed="false"/);
   });
   it('coverage, pose pin, door, robot are drawn; the umf pin is not (map is pose space)', () => {
     expect(html).toContain('rpc-map-coverage');
@@ -363,7 +364,7 @@ describe('renderMapZone — v3.0 bug hunt 2', () => {
     const hass = classicMap(true, {}, [['sensor.i7_room_accessibility_scores', 'room_accessibility_scores', '2',
       { Kitchen: { score: 42.4, limiting_factor: 'narrow_passages' }, friendly_name: 'x' }]]);
     const html = renderMapZone(hass, baseConfig, { ...caps, hasRoomAccess: true }, 'i7', state());
-    expect(html).toMatch(/data-room-label="Kitchen" title="[^"]*42[^"]*"/);
+    expect(html).toMatch(/data-room-label="Kitchen" aria-pressed="false" title="[^"]*42[^"]*"/);
   });
   it('"Updated" follows the heatmap\'s last mission, not the rooms picture', () => {
     const when = new Date(Date.now() - 2 * 3600e3).toISOString();

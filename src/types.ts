@@ -431,7 +431,15 @@ export interface HomeAssistant {
   entities?: Record<string, HARegistryEntry>;
   /** v3.0 A4: frontend device registry. */
   devices?: Record<string, HADeviceEntry>;
-  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<void>;
+  /** HA frontend: the 5th argument `notifyOnError` (default true) shows a
+   *  toast on failure; the card passes false and shows the reason itself
+   *  (v3.1, B4 — no second message for one refusal). */
+  callService(domain: string, service: string, data?: Record<string, unknown>, target?: Record<string, unknown>, notifyOnError?: boolean): Promise<unknown>;
+  /** HA frontend: text from the loaded translations (`component.<domain>.…`). */
+  localize?(key: string, values?: Record<string, unknown>): string;
+  /** HA frontend: loads one category of an integration's translations
+   *  (here `exceptions`) and resolves with a localize that knows them. */
+  loadBackendTranslation?(category: string, integration?: string): Promise<(key: string, values?: Record<string, unknown>) => string>;
   callWS(msg: Record<string, unknown>): Promise<unknown>;
   fetchWithAuth(url: string, init?: RequestInit): Promise<Response>;
   language: string;

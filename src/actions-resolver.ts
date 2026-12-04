@@ -16,6 +16,7 @@
 /** Action keys, one per interactive target type. */
 export type ClickActionKey =
   | 'action'
+  | 'attention'
   | 'room'
   | 'pass'
   | 'bar'
@@ -52,6 +53,7 @@ export type ClickActionKey =
  */
 export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = [
   ['[data-action]', 'action'],
+  ['[data-attention]', 'attention'], // v3.1 — header "⚠ n" opens Care
   ['[data-room]', 'room'],
   ['[data-pass]', 'pass'],
   ['[data-bar]', 'bar'],
@@ -110,6 +112,10 @@ export function resolveClick(start: Element | null): ResolvedClick | null {
 export const KEYDOWN_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = [
   ['[data-bar]', 'bar'],
   ['[data-maint]', 'maint'],
+  // v3.1 (U31): calendar days (SVG cells, roving tabindex) and room labels
+  // on the map open by keyboard too.
+  ['[data-date]', 'heatmap-cell'],
+  ['[data-room-label]', 'room-overlay'],
 ];
 
 export function resolveKeydownTarget(start: Element | null): ResolvedClick | null {

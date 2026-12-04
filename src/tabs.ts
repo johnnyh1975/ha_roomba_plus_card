@@ -13,7 +13,9 @@
 import { robot } from './registry.js';
 import { CardConfig, RobotCapabilities, HomeAssistant } from './types.js';
 import { hasAlertForTab } from './zones/alert-zone.js';
+import { html, TemplateResult } from 'lit-html';
 import { t } from './i18n/index.js';
+import { icon } from './icons.js';
 import { roomsOverdueId } from './entity-ids.js';
 
 export type TabId = 'map' | 'history' | 'health' | 'settings';
@@ -21,19 +23,26 @@ export type TabId = 'map' | 'history' | 'health' | 'settings';
 export interface TabDef {
   id: TabId;
   icon: string;
+  /** v3.1 (U37): Material Design Icon through `ha-icon`; `icon` is the
+   *  emoji fallback. */
+  mdi: string;
   label: string;
+  /** v3.1 (U32): the name a screen reader reads — the ⚙ tab has no
+   *  visible label. */
+  name: string;
 }
 
 /** Resolved list of tabs for the current config + capability tier. */
 export function availableTabs(config: CardConfig, caps: RobotCapabilities, lang = 'en'): TabDef[] {
   const tabs: TabDef[] = [];
   const showMap = config.mode !== 'companion' && (caps.hasRoomsMap || caps.hasCoverageImage);
-  if (showMap) tabs.push({ id: 'map', icon: '🗺', label: t(lang, 'tabs.map') });
-  tabs.push({ id: 'history', icon: '📅', label: t(lang, 'tabs.history') });
+  const tab = (id: TabId, emoji: string, mdi: string, label: string, name = label): TabDef => ({ id, icon: emoji, mdi, label, name });
+  if (showMap) tabs.push(tab('map', '🗺', 'mdi:floor-plan', t(lang, 'tabs.map')));
+  tabs.push(tab('history', '📅', 'mdi:calendar-month-outline', t(lang, 'tabs.history')));
   // v3.0 E6: "Care" (Pflege) — parts, station, robot health; id stays 'health'
   // so existing `default_tab: health` configs keep working.
-  tabs.push({ id: 'health', icon: '🧰', label: t(lang, 'tabs.health') });
-  tabs.push({ id: 'settings', icon: '⚙', label: '' });
+  tabs.push(tab('health', '🧰', 'mdi:toolbox-outline', t(lang, 'tabs.health')));
+  tabs.push(tab('settings', '⚙', 'mdi:cog-outline', '', t(lang, 'tabs.settings')));
   return tabs;
 }
 
@@ -116,17 +125,47 @@ export function historyTabHasBadge(
   return hasAlertForTab(hass, caps, robotName, 'history');
 }
 
-export function renderTabBar(tabs: TabDef[], active: TabId | null, badges: Partial<Record<TabId, boolean>> = {}): string {
-  return `
-    <div class="rpc-tab-bar" role="tablist">
-      ${tabs.map(t => `
-        <button class="rpc-tab-btn${t.id === active ? ' rpc-tab-btn--active' : ''}"
-                role="tab" aria-selected="${t.id === active}"
-                data-tab="${t.id}">
-          <span class="rpc-tab-icon">${t.icon}</span>${t.label ? `<span class="rpc-tab-label">${t.label}</span>` : ''}
-          ${badges[t.id] ? '<span class="rpc-tab-badge"></span>' : ''}
-        </button>
-      `).join('')}
+/** The id of the tab button and of the panel it controls (WAI-ARIA tabs). */
+export const tabButtonId = (id: TabId): string => `rpc-tab-${id}`;
+export const TAB_PANEL_ID = 'rpc-tab-panel';
+
+/**
+ * v3.1 (U31, U32, U21): the tab bar after the WAI-ARIA tabs pattern — one tab
+ * in the Tab order (roving tabindex), arrow keys, Home and End move between
+ * tabs (the card's keydown handler), each tab names the panel it controls.
+ * A badge is part of the tab's name, not only a coloured dot.
+ */
+export function renderTabBar(tabs: TabDef[], active: TabId | null, badges: Partial<Record<TabId, boolean>> = {}, lang = 'en'): TemplateResult {
+  const focusable = active ?? tabs[0]?.id ?? null;
+  return html`
+    <div class="rpc-tab-bar" role="tablist" aria-label=${t(lang, 'tabs.barLabel')}>
+      ${tabs.map(tb => {
+        const name = badges[tb.id] ? `${tb.name} — ${t(lang, 'tabs.hasNotes')}` : tb.name;
+        return html`
+        <button class="rpc-tab-btn${tb.id === active ? ' rpc-tab-btn--active' : ''}"
+                id=${tabButtonId(tb.id)}
+                role="tab" aria-selected=${tb.id === active ? 'true' : 'false'}
+                aria-controls=${TAB_PANEL_ID}
+                aria-label=${name}
+                tabindex=${tb.id === focusable ? '0' : '-1'}
+                data-tab=${tb.id}>
+          ${icon(tb.mdi, tb.icon, 'rpc-tab-icon')}${tb.label ? html`<span class="rpc-tab-label">${tb.label}</span>` : ''}
+          ${badges[tb.id] ? html`<span class="rpc-tab-badge" aria-hidden="true"></span>` : ''}
+        </button>`;
+      })}
     </div>
   `;
+}
+
+/** Arrow keys, Home and End in the tab bar: the tab to move to. */
+export function tabKeyTarget(ids: TabId[], current: TabId, key: string): TabId | null {
+  const i = ids.indexOf(current);
+  if (i < 0 || ids.length === 0) return null;
+  switch (key) {
+    case 'ArrowRight': return ids[(i + 1) % ids.length];
+    case 'ArrowLeft':  return ids[(i - 1 + ids.length) % ids.length];
+    case 'Home':       return ids[0];
+    case 'End':        return ids[ids.length - 1];
+    default:           return null;
+  }
 }

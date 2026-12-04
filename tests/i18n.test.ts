@@ -39,7 +39,7 @@ describe('t()', () => {
   });
 
   it('interpolates a single variable', () => {
-    expect(t('en', 'header.errorZone', { zone: 'Kitchen' })).toBe('Zone: Kitchen');
+    expect(t('en', 'header.errorWhere', { zone: 'Kitchen' })).toBe('Where: Kitchen');
   });
 
   it('interpolates multiple variables', () => {
@@ -51,16 +51,16 @@ describe('t()', () => {
   });
 
   it('selects the "one" form for count === 1 on a pluralized entry', () => {
-    expect(t('en', 'header.startSelectedRooms', { count: 1 })).toBe('Start 1 selected room');
+    expect(t('en', 'header.startSelectedRooms', { count: 1 })).toBe('Clean 1 room');
   });
 
   it('selects the "other" form for count !== 1 on a pluralized entry', () => {
-    expect(t('en', 'header.startSelectedRooms', { count: 2 })).toBe('Start 2 selected rooms');
-    expect(t('en', 'header.startSelectedRooms', { count: 0 })).toBe('Start 0 selected rooms');
+    expect(t('en', 'header.startSelectedRooms', { count: 2 })).toBe('Clean 2 rooms');
+    expect(t('en', 'header.startSelectedRooms', { count: 0 })).toBe('Clean 0 rooms');
   });
 
   it('interpolates {count} itself inside a pluralized string', () => {
-    expect(t('de', 'header.startSelectedRooms', { count: 3 })).toBe('3 ausgewählte Räume starten');
+    expect(t('de', 'header.startSelectedRooms', { count: 3 })).toBe('3 Räume reinigen');
   });
 
   it('returns the raw key string when the key is missing from every dictionary (defensive, visibly wrong rather than blank)', () => {
@@ -82,5 +82,22 @@ describe('all 8 locale dictionaries carry exactly the English key set', () => {
   it.each(locales)('%s has no extra keys vs. en', (_name, dict) => {
     const extra = Object.keys(dict).filter((k) => !(k in en));
     expect(extra).toEqual([]);
+  });
+});
+
+describe('t() — v3.1 plurals and numbers', () => {
+  it('Polish picks few and many', () => {
+    expect(t('pl', 'health.chargeCycles', { count: 1 })).toBe('1 cykl ładowania');
+    expect(t('pl', 'health.chargeCycles', { count: 3 })).toBe('3 cykle ładowania');
+    expect(t('pl', 'health.chargeCycles', { count: 5 })).toBe('5 cykli ładowania');
+    expect(t('pl', 'health.chargeCycles', { count: 22 })).toBe('22 cykle ładowania');
+  });
+  it('an entry with one/other only works as before', () => {
+    expect(t('de', 'household.missionCount', { count: 1 })).toMatch(/^1 /);
+    expect(t('de', 'household.missionCount', { count: 3 })).toMatch(/^3 /);
+  });
+  it('numbers as the language writes them', () => {
+    expect(t('de', 'health.chargeCycles', { count: 1234 })).toContain('1.234');
+    expect(t('en', 'health.chargeCycles', { count: 1234 })).toContain('1,234');
   });
 });

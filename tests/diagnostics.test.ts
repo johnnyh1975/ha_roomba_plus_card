@@ -77,7 +77,7 @@ describe('diagnostics — why a role is missing', () => {
   it('found roles carry no reason', () => expect(row('Cloud connected').need).toBeNull());
   it('UI in German: role names, reasons and summary translated, Markdown stays English', () => {
     const html = renderDiagnostics(d, true, false, 'de');
-    expect(html).toContain('Reinigungsfortschritt');
+    expect(html).toContain('Missionsfortschritt');
     expect(html).toContain('nur bei Smart-Map-Roboter mit iRobot-Konto');
     expect(html).toContain('Kartentab: Abdeckungskarte');
     expect(html).not.toContain('Mission progress');

@@ -1,0 +1,846 @@
+/**
+ * styles.ts — the card's CSS (moved out of roomba-plus-card.ts in v3.1).
+ * Applied once per card through `adoptedStyleSheets` (B1).
+ */
+export const STYLES = `
+  :host {
+    display: block;
+    font-family: inherit;
+    /* Semantic colours — cascade from HA theme when available, fall back to
+       accessible defaults that match the standard HA colour palette.
+       --state-active-color / --warning-color / --error-color are defined by
+       every HA theme including Bubble Card themes and the default theme.      */
+    /* B1 fix (v2.0): fixed constant, not var(--state-active-color, ...).
+       Themes like Casa5/Bubble Card redefine --state-active-color in ways
+       that can render this token amber-ish, breaking the green/amber/red
+       health-bar invariant. Health colour semantics must never depend on
+       a theme variable that wasn't designed for this purpose. */
+    --rpc-green:      #4ade80;
+    --rpc-amber:      var(--warning-color,         #d97706);
+    --rpc-red:        var(--error-color,           #db4437);
+    --rpc-blue:       var(--primary-color,         #2563eb);
+    --rpc-grey-light: var(--divider-color,         #e5e7eb);
+    --rpc-grey-mid:   var(--disabled-text-color,   #9ca3af);
+    /* Heatmap empty-cell colour follows the card's secondary surface */
+    --rpc-cell-empty: var(--secondary-background-color, #e5e7eb);
+    /* v3.1 (U34): text in a status colour, mixed toward the theme's text
+       colour — darker on a light theme, lighter on a dark one, ≥ 4.5:1
+       either way. The plain colours stay for surfaces, bars and dots. */
+    --rpc-green-text: #1b7f3b;
+    --rpc-amber-text: #9a5b00;
+    --rpc-red-text:   #b3261e;
+    --rpc-blue-text:  #0b5cad;
+    --rpc-green-text: color-mix(in srgb, #2e9d57 55%, var(--primary-text-color, #212121));
+    --rpc-amber-text: color-mix(in srgb, var(--rpc-amber) 55%, var(--primary-text-color, #212121));
+    --rpc-red-text:   color-mix(in srgb, var(--rpc-red) 70%, var(--primary-text-color, #212121));
+    --rpc-blue-text:  color-mix(in srgb, var(--rpc-blue) 60%, var(--primary-text-color, #212121));
+    /* v3.1 (U38): four text sizes, from the theme where it has them. */
+    --rpc-fs-s:  var(--ha-font-size-s, 12px);
+    --rpc-fs-m:  var(--ha-font-size-m, 14px);
+    --rpc-fs-l:  var(--ha-font-size-l, 16px);
+    --rpc-fs-xl: var(--ha-font-size-xl, 20px);
+    /* v3.1 (U35): the smallest target a finger hits reliably. */
+    --rpc-target: 44px;
+    --rpc-card-padding:   16px;
+    --rpc-bar-height:     6px;
+    --rpc-bar-row-height: 44px;
+    --rpc-bar-radius:     3px;
+    --rpc-dot-size:       8px;
+    --rpc-cell-size:      20px;
+    --rpc-cell-touch:     24px;
+    --rpc-cell-gap:       3px;
+  }
+
+  .rpc-card {
+    container-type: inline-size; container-name: rpc;
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+    border-radius: var(--ha-card-border-radius, 12px);
+    padding: var(--rpc-card-padding);
+    color: var(--primary-text-color);
+    box-shadow: var(--ha-card-box-shadow, none);
+  }
+
+  /* ─── Zones ─── */
+  .rpc-zone { padding: 12px 0; }
+  .rpc-zone + .rpc-zone { border-top: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
+
+  .rpc-zone-header {
+    font-size: var(--rpc-fs-m); font-weight: 600;
+    color: var(--secondary-text-color, #9ca3af);
+    margin-bottom: 8px;
+  }
+
+  /* ─── v2.0 Persistent header (was Zone 1 — Status) ─── */
+  .rpc-header { padding: 0 0 12px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); margin-bottom: 4px; }
+  .rpc-robot-identity { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; min-width: 0; overflow: hidden; }
+  .rpc-robot-icon { font-size: var(--rpc-fs-xl); }
+  .rpc-robot-name { font-size: var(--rpc-fs-m); font-weight: 600; color: var(--secondary-text-color, #9ca3af); }
+
+  .rpc-state-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .rpc-state-dot { font-size: var(--rpc-fs-xl); line-height: 1; }
+
+
+
+
+  @keyframes rpc-blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  .rpc-state-label { font-size: var(--rpc-fs-l); font-weight: 500; }
+
+
+
+  /* v3.0 B2/B3 — Prime error words, start check, remaining mode */
+
+
+  /* Wave A3 — area-today */
+
+  /* Progress bar */
+  .rpc-progress-track {
+    height: 4px; background: var(--rpc-grey-light);
+    border-radius: 2px; margin: 8px 0; overflow: hidden;
+  }
+  .rpc-progress-fill {
+    height: 100%; background: var(--rpc-green);
+    border-radius: 2px; transition: width 1s ease;
+  }
+
+  /* Metrics */
+  .rpc-metric { display: flex; flex-direction: column; gap: 2px; }
+
+
+
+
+  .rpc-robot-selector { margin-bottom: 10px; }
+  .rpc-robot-select { width: 100%; background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 6px; padding: 6px 8px; font-size: var(--rpc-fs-m); cursor: pointer; }
+
+
+
+  /* Action buttons */
+  .rpc-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .rpc-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; border-radius: 8px; border: none;
+    font-size: var(--rpc-fs-m); font-weight: 500; cursor: pointer;
+    transition: opacity 0.15s; background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
+    min-height: 36px; font-family: inherit;
+  }
+  .rpc-btn:hover:not(:disabled) { opacity: 0.85; }
+  .rpc-btn:disabled, .rpc-btn-disabled { opacity: 0.45; cursor: default; }
+  .rpc-btn-loading { opacity: 0.7; cursor: wait; }
+  .rpc-btn-primary { width: 100%; padding: 10px; font-size: var(--rpc-fs-m); }
+  .rpc-btn-secondary {
+    background: transparent; border: 1px solid var(--divider-color, rgba(0,0,0,.15));
+    color: var(--primary-text-color); width: 100%; margin-top: 10px;
+  }
+  .rpc-btn-text {
+    background: none; border: none; color: var(--secondary-text-color);
+    font-size: var(--rpc-fs-m); cursor: pointer; padding: 4px 6px; font-family: inherit;
+    margin-top: 4px; align-self: flex-end;
+  }
+  .rpc-btn-text:hover { color: var(--primary-text-color); }
+  .rpc-send-error { font-size: var(--rpc-fs-m); color: var(--rpc-red-text); margin-top: 6px; }
+  .rpc-version-notice {
+    font-size: var(--rpc-fs-m); line-height: 1.35; color: var(--primary-text-color);
+    background: rgba(217, 119, 6, 0.12); border-left: 3px solid var(--rpc-amber);
+    border-radius: 6px; padding: 6px 10px; margin-bottom: 10px;
+  }
+
+  /* Spinner */
+  .rpc-spinner {
+    width: 16px; height: 16px; flex-shrink: 0;
+    animation: rpc-spin 0.8s linear infinite;
+  }
+  .rpc-spinner-sm { width: 12px; height: 12px; }
+  @keyframes rpc-spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+
+  /* ─── Zone 2 — Room Selector ─── */
+  .rpc-chips-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  /* v3.0 B5 — Prime rooms grouped by floor */
+  .rpc-floor-label { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin: 4px 0; }
+  .rpc-room-chip {
+    padding: 5px 12px; border-radius: 20px;
+    border: 1.5px solid var(--primary-color, #2563eb);
+    background: transparent; color: var(--rpc-blue-text);
+    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
+    transition: background 0.12s, color 0.12s;
+  }
+  .rpc-room-chip--selected { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); }
+  .rpc-selected-count { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-left: auto; }
+  .rpc-passes-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .rpc-passes-label { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-right: 4px; }
+  .rpc-pass-chip {
+    padding: 3px 10px; border-radius: 12px;
+    border: 1px solid var(--divider-color, rgba(0,0,0,.2));
+    background: transparent; color: var(--primary-text-color);
+    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit; transition: background 0.12s;
+  }
+  .rpc-pass-chip--selected { background: var(--secondary-background-color, #f3f4f6); font-weight: 600; }
+  .rpc-room-actions { display: flex; flex-direction: column; gap: 4px; }
+
+  /* ─── Zone 3 — Health ─── */
+  .rpc-bar-row {
+    display: flex; align-items: center; min-height: var(--rpc-bar-row-height);
+    gap: 8px; cursor: pointer; border-radius: 6px; padding: 0 2px;
+    transition: background 0.12s;
+  }
+  .rpc-bar-row:hover { background: var(--secondary-background-color, rgba(0,0,0,.04)); }
+  .rpc-bar-label { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); min-width: 65px; flex-shrink: 0; }
+  .rpc-bar-track { flex: 1; height: var(--rpc-bar-height); background: var(--rpc-grey-light); border-radius: var(--rpc-bar-radius); overflow: hidden; }
+  .rpc-bar-fill  { height: 100%; border-radius: var(--rpc-bar-radius); transition: width 0.4s ease; }
+  .rpc-bar-pct   { font-size: var(--rpc-fs-m); font-weight: 600; min-width: 36px; text-align: right; flex-shrink: 0; }
+  .rpc-bar-hours { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); min-width: 30px; flex-shrink: 0; }
+  .rpc-bar-arrow { font-size: var(--rpc-fs-m); font-weight: 600; flex-shrink: 0; }
+  .rpc-bar-cleanbase-state { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); flex: 1; }
+  .rpc-bar-cleanbase-state--warn { color: var(--rpc-amber-text); font-weight: 500; }
+  .rpc-bar-days { font-size: var(--rpc-fs-m); font-weight: 500; flex: 1; }
+
+  /* Wear legend */
+  .rpc-wear-legend {
+    display: flex; flex-direction: column; gap: 3px;
+    background: var(--secondary-background-color, #f3f4f6);
+    border-radius: 6px; padding: 8px 10px; margin: 8px 0;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+  }
+  .rpc-wear-legend-title {
+    font-weight: 600; color: var(--primary-text-color);
+    margin-bottom: 2px; font-size: var(--rpc-fs-m);
+  }
+
+  /* Wave A4 — Mop config row */
+  .rpc-health-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 6px 0; }
+  .rpc-mop-config { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); padding: 4px 2px; }
+
+  /* F3b — compact divider + CONTROLS label when settings relocate to Status zone */
+  .rpc-settings-divider--compact { margin: 8px 0 4px; }
+  .rpc-controls-label { margin-top: 4px; margin-bottom: 4px; }
+
+  /* v1.3 — static bar rows (no popover / click interaction) */
+  .rpc-bar-row--static { cursor: default; }
+  .rpc-bar-row--static:hover { background: transparent; }
+
+  /* v2.0 C1-HEALTH — robot health score */
+  .rpc-health-score {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 8px 2px 4px;
+  }
+  .rpc-health-score--calibrating { align-items: center; }
+  .rpc-health-score-label {
+    font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color, #9ca3af);
+  }
+  .rpc-health-score-value { font-size: var(--rpc-fs-xl); font-weight: 700; line-height: 1; }
+  /* A1 — navigation health detail */
+  .rpc-nav-health { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
+  .rpc-nav-header { display: flex; align-items: center; gap: 8px; }
+  .rpc-nav-label { font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
+  .rpc-nav-score { display: flex; align-items: baseline; gap: 1px; }
+  .rpc-nav-score-value { font-size: var(--rpc-fs-xl); font-weight: 700; line-height: 1; }
+  .rpc-nav-score-max { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-nav-score--na { color: var(--secondary-text-color); }
+  .rpc-nav-toggle {
+    margin-left: auto; font-size: var(--rpc-fs-s); background: none; border: none;
+    color: var(--primary-color); cursor: pointer; padding: 2px 4px;
+  }
+  .rpc-nav-factors { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .rpc-nav-factor { display: flex; justify-content: space-between; font-size: var(--rpc-fs-m); }
+  .rpc-nav-factor-label { color: var(--secondary-text-color); }
+  .rpc-nav-factor-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rpc-health-score-band  { font-size: var(--rpc-fs-s); font-weight: 600; }
+  /* v2.2.0 F2/F3 — plain status + trend */
+  .rpc-health-trend { font-size: var(--rpc-fs-s); font-weight: 600; margin-left: 8px; }
+  .rpc-health-trend--calibrating { color: var(--secondary-text-color); font-weight: 400; font-style: italic; }
+  .rpc-health-plain-status { font-size: var(--rpc-fs-m); margin: 2px 0 6px; }
+  .rpc-health-recommendation { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 1px; }
+  .rpc-health-score-calibrating {
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color, #9ca3af); font-style: italic;
+  }
+  .rpc-health-details-toggle {
+    background: none; border: none; cursor: pointer; padding: 2px 2px 8px;
+    font-size: var(--rpc-fs-m); color: var(--rpc-blue-text);
+    font-family: inherit;
+  }
+
+  /* v2.0 C5-ANOMALY — mission anomaly banner */
+  .rpc-anomaly-banner {
+    background: color-mix(in srgb, var(--rpc-amber) 12%, transparent);
+    border-left: 3px solid var(--rpc-amber);
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: var(--rpc-fs-m);
+    margin-bottom: 6px;
+  }
+
+  /* v2.0 C2-MAINT — maintenance calendar */
+  .rpc-maint-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 8px 0 6px; }
+  .rpc-maint-header {
+    font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color, #9ca3af);
+    margin-bottom: 4px;
+  }
+  .rpc-maint-row {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 36px; cursor: pointer; padding: 2px 2px;
+  }
+  .rpc-maint-row:hover { background: var(--secondary-background-color, rgba(0,0,0,.04)); }
+  .rpc-maint-label { font-size: var(--rpc-fs-m); }
+  .rpc-maint-val   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color, #9ca3af); }
+  .rpc-maint-service {
+    font-family: monospace; font-size: var(--rpc-fs-m); background: var(--secondary-background-color, rgba(0,0,0,.05));
+    padding: 4px 6px; border-radius: 4px; margin-top: 2px; word-break: break-all;
+  }
+
+  /* v2.0 — ⚙ tab maintenance service links */
+  .rpc-maint-link-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 2px 0; font-size: var(--rpc-fs-m);
+  }
+  .rpc-maint-link-label   { color: var(--primary-text-color); }
+  .rpc-maint-link-service {
+    font-family: monospace; font-size: var(--rpc-fs-s); color: var(--secondary-text-color, #9ca3af);
+  }
+  /* v2.0.1: per-row "last reset" line, mirroring the Health tab's
+     maintenance calendar rows so all four rows (wheel/contact/bin/battery)
+     show consistent recency information instead of only three of them. */
+  .rpc-maint-link-lastreset {
+    font-size: var(--rpc-fs-s); color: var(--secondary-text-color, #9ca3af);
+    padding: 0 2px 8px;
+  }
+  .rpc-maint-link-hint {
+    font-size: var(--rpc-fs-s); color: var(--secondary-text-color, #9ca3af);
+    margin-top: 4px; font-style: italic;
+  }
+
+  /* v1.3 — coverage "Building history…" skeleton text */
+  .rpc-coverage-building {
+    flex: 1; font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+    font-style: italic;
+  }
+
+  /* v1.3 — battery health group separator */
+  .rpc-health-battery-sep { height: 1px; background: var(--divider-color, rgba(0,0,0,.06)); margin: 4px 0; }
+
+  /* v1.3 — retention popover body + sub-line */
+  .rpc-popover-body { padding: 4px 0; font-size: var(--rpc-fs-m); display: flex; flex-direction: column; gap: 6px; }
+  .rpc-popover-sub  { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
+
+  /* v1.3 — battery EOL lines inside retention popover */
+  .rpc-retention-eol      { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
+  .rpc-retention-eol--warn { color: var(--rpc-red-text); font-weight: 500; }
+
+  /* ─── Popovers ─── */
+  .rpc-popover {
+    background: var(--secondary-background-color, #f9fafb);
+    border: 1px solid var(--divider-color, rgba(0,0,0,.1));
+    border-radius: 8px; padding: 12px; margin: 4px 0 6px;
+    animation: rpc-expand 0.15s ease-out;
+  }
+  @keyframes rpc-expand { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
+  .rpc-popover-header {
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: 600; font-size: var(--rpc-fs-m); margin-bottom: 8px;
+  }
+  .rpc-popover-close {
+    background: none; border: none; font-size: var(--rpc-fs-xl); cursor: pointer;
+    color: var(--secondary-text-color); line-height: 1; padding: 0 4px; font-family: inherit;
+  }
+  .rpc-popover-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.1)); margin: 8px -12px; }
+  .rpc-popover-row {
+    display: flex; justify-content: space-between;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 6px;
+  }
+  .rpc-popover-row span:last-child { color: var(--primary-text-color); font-weight: 500; }
+  .rpc-popover-bar-track { height: 8px; background: var(--rpc-grey-light); border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .rpc-popover-bar-fill  { height: 100%; border-radius: 4px; }
+
+  /* Day popover */
+  .rpc-day-count   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 8px; }
+  .rpc-day-empty   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
+  .rpc-day-mission { display: flex; align-items: baseline; gap: 8px; font-size: var(--rpc-fs-m); margin-bottom: 6px; flex-wrap: wrap; }
+  .rpc-day-icon  { font-weight: 700; flex-shrink: 0; }
+  .rpc-day-ok      { color: var(--rpc-green-text); }
+  .rpc-day-caution { color: var(--rpc-amber-text); }
+  .rpc-day-err     { color: var(--rpc-red-text); }
+  .rpc-day-time  { font-weight: 500; }
+  .rpc-day-dur, .rpc-day-area { color: var(--secondary-text-color); }
+  .rpc-day-zones { width: 100%; padding-left: 20px; color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
+  /* v2.2.0 F1 — Why? explanation */
+  .rpc-explain-btn { background: none; border: 1px solid var(--divider-color, #e5e7eb); border-radius: 10px;
+    color: var(--secondary-text-color); font-size: var(--rpc-fs-s); padding: 1px 8px; cursor: pointer; }
+  .rpc-explain-btn:hover { border-color: var(--primary-color); color: var(--primary-color); }
+  .rpc-explain-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
+    background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; }
+  .rpc-explain-panel--muted { color: var(--secondary-text-color); }
+  .rpc-explain-reason { font-weight: 600; }
+  .rpc-explain-lifted { color: var(--secondary-text-color); margin-top: 2px; }
+  .rpc-explain-rec { color: var(--secondary-text-color); margin-top: 2px; }
+  /* v2.2.0 F4 — path replay */
+  .rpc-replay-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
+    background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; line-height: 1.7; }
+  .rpc-replay-step { white-space: nowrap; }
+  .rpc-replay-time { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; margin-right: 3px; }
+  /* v2.3.0 MISSION-MAP — coverage replay. Button reuses .rpc-explain-btn styling
+     (same visual family as Why?/Route) via a shared class on the element. */
+  .rpc-map-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
+    background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; }
+  .rpc-map-svg { display: block; background: var(--rpc-map-bg, #fafafa); border-radius: 6px; }
+  .rpc-map-room { fill: none; stroke: var(--divider-color, #d1d5db); stroke-width: 1.5; }
+  .rpc-map-dot { fill: var(--rpc-map-dot-colour, #2d9c4f); fill-opacity: 0.55; stroke: none; }
+  /* v2.2.0 A2/A3 */
+  .rpc-lifetime-dirt { margin-top: 2px; }
+  .rpc-dock-health { font-size: var(--rpc-fs-m); }
+  /* v3.0 — Prime station and parts */
+  .rpc-dock-line { font-size: var(--rpc-fs-m); margin-top: 2px; }
+  .rpc-dock-line--warn { color: var(--rpc-amber-text); }
+  .rpc-dock-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .rpc-dock-actions .rpc-btn { width: auto; flex: 0 0 auto; margin: 0; padding: 5px 12px; font-size: var(--rpc-fs-m); }
+  .rpc-part-value { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); min-width: 72px; text-align: right; white-space: nowrap; }
+  .rpc-dock-label { font-size: var(--rpc-fs-s); font-weight: 700; color: var(--secondary-text-color); margin-bottom: 2px; }
+  .rpc-dock-tank { margin-bottom: 2px; }
+  .rpc-dock-counters { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
+  .rpc-dock-lifetime-note { opacity: .7; }
+  /* v2.3.0 — Rooms-Overdue widget */
+  .rpc-rooms-overdue { font-size: var(--rpc-fs-m); }
+  .rpc-rooms-overdue-row { margin-bottom: 2px; }
+  .rpc-rooms-overdue-row--muted { color: var(--secondary-text-color); }
+  .rpc-rooms-overdue-daily { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); margin-top: 2px; }
+  /* v2.3.0 — Dirt correlation widget */
+  .rpc-dirt-corr { font-size: var(--rpc-fs-m); }
+  .rpc-dirt-corr-row { margin-bottom: 2px; }
+  .rpc-dirt-corr-row--muted { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
+  .rpc-day-aggregate { font-size: var(--rpc-fs-m); }
+  .rpc-day-no-detail { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 4px; }
+  /* F1: demand initiator badge — robot cleaned because floor was dirty */
+  .rpc-initiator-badge {
+    font-size: var(--rpc-fs-s); font-weight: 600;
+    color: var(--rpc-blue); background: color-mix(in srgb, var(--rpc-blue) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--rpc-blue) 25%, transparent);
+    border-radius: 4px; padding: 1px 5px; vertical-align: middle; white-space: nowrap;
+    flex-shrink: 0;
+  }
+  /* v1.3 — WiFi sparkline row in day popover */
+  .rpc-day-wifi {
+    width: 100%; padding-left: 20px; display: flex; align-items: center; gap: 6px;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px;
+  }
+
+  /* ─── Zone 4 — Schedule ─── */
+  .rpc-schedule-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .rpc-next-clean { display: flex; flex-direction: column; gap: 2px; }
+  .rpc-schedule-label { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-schedule-time  { font-size: var(--rpc-fs-m); font-weight: 600; }
+  .rpc-hold-badge {
+    padding: 4px 10px; border-radius: 12px; font-size: var(--rpc-fs-m); font-weight: 500;
+    border: none; cursor: pointer; font-family: inherit;
+    display: inline-flex; align-items: center; gap: 4px;
+    transition: opacity 0.15s; white-space: nowrap;
+  }
+  .rpc-hold-badge:hover { opacity: 0.8; }
+  .rpc-badge-green { background: rgba(45,156,79,.15);  color: var(--rpc-green-text); }
+  .rpc-badge-amber { background: rgba(217,119,6,.15);  color: var(--rpc-amber-text); }
+  .rpc-badge-blue  { background: rgba(37,99,235,.15);  color: var(--rpc-blue); }
+  .rpc-hold-tooltip {
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+    background: var(--secondary-background-color, #f3f4f6);
+    border-radius: 6px; padding: 6px 10px; margin-top: 4px;
+    animation: rpc-expand 0.15s ease-out;
+  }
+  .rpc-presence-row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .rpc-presence-dot { display: flex; align-items: center; gap: 5px; font-size: var(--rpc-fs-m); }
+  .rpc-dot { display: inline-block; width: var(--rpc-dot-size); height: var(--rpc-dot-size); border-radius: 50%; flex-shrink: 0; }
+  .rpc-dot-green { background: var(--rpc-green); }
+  .rpc-dot-amber { background: var(--rpc-amber); }
+  .rpc-presence-label { color: var(--secondary-text-color); }
+
+  /* ─── Zone 5 — Alerts ─── */
+  .rpc-zone5 { animation: rpc-expand 0.2s ease-out; }
+  .rpc-alert-box {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: rgba(220,38,38,.07); border: 1px solid rgba(220,38,38,.2);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .rpc-alert-icon    { font-size: var(--rpc-fs-l); flex-shrink: 0; line-height: 1.4; }
+  .rpc-alert-text    { font-size: var(--rpc-fs-m); font-weight: 500; }
+  .rpc-alert-sub     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }
+  /* v2.2.0 B1 — resolved-error info line: informational, deliberately unalarming */
+  .rpc-last-error-info { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin: 4px 0 8px; }
+
+  /* ─── Wave B/C additions ─── */
+
+  /* B1 — Presence analytics */
+  .rpc-schedule-times { display: flex; flex-direction: column; gap: 4px; }
+  .rpc-next-clean--likely .rpc-schedule-time { color: var(--secondary-text-color); }
+  .rpc-schedule-time--approx { font-style: italic; }
+  .rpc-presence-analytics {
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+    margin-top: 6px; padding: 4px 2px;
+  }
+
+  /* B3 — Settings panel */
+  .rpc-settings-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 10px 0 0; }
+  /* A3 — Favourites row */
+  .rpc-fav-section { margin-top: 8px; }
+  .rpc-fav-label {
+    font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); margin: 6px 0 6px;
+  }
+  .rpc-fav-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rpc-fav-btn {
+    font-size: var(--rpc-fs-m); padding: 6px 12px; border-radius: 16px;
+    border: 1px solid var(--divider-color, rgba(0,0,0,.12));
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color); cursor: pointer;
+  }
+  .rpc-fav-btn:hover { border-color: var(--primary-color); color: var(--primary-color); }
+  .rpc-fav-btn:active { transform: scale(0.97); }
+  .rpc-settings-row {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    background: none; border: none; cursor: pointer; font-family: inherit;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+    padding: 8px 2px; text-align: left;
+  }
+  .rpc-settings-row:hover { color: var(--primary-text-color); }
+  .rpc-settings-icon { font-size: var(--rpc-fs-m); }
+  .rpc-settings-label { flex: 1; }
+  .rpc-settings-arrow { font-size: var(--rpc-fs-s); }
+
+  .rpc-settings-panel {
+    display: flex; flex-wrap: wrap; gap: 6px 16px;
+    padding: 8px 2px 4px; animation: rpc-expand 0.15s ease-out;
+  }
+  .rpc-setting-item { display: flex; align-items: center; gap: 6px; }
+  .rpc-setting-label { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
+  .rpc-setting-toggle {
+    background: none; border: none; cursor: pointer; font-size: var(--rpc-fs-m);
+    color: var(--secondary-text-color); font-family: inherit; padding: 2px 4px;
+    border-radius: 4px; transition: color 0.12s;
+  }
+  .rpc-setting-toggle:hover { color: var(--primary-text-color); }
+  .rpc-setting-on { color: var(--rpc-green-text) !important; }
+  .rpc-setting-cycle {
+    background: var(--secondary-background-color, #f3f4f6);
+    border: 1px solid var(--divider-color, rgba(0,0,0,.15));
+    border-radius: 6px; padding: 3px 8px; font-size: var(--rpc-fs-m);
+    cursor: pointer; font-family: inherit; color: var(--primary-text-color);
+  }
+  .rpc-setting-cycle:hover { opacity: 0.8; }
+
+  /* C1 — Lifetime stats */
+  .rpc-lifetime-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 10px 0 0; }
+  .rpc-lifetime-toggle {
+    background: none; border: none; cursor: pointer; font-family: inherit;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+    padding: 8px 2px; width: 100%; text-align: left;
+  }
+  .rpc-lifetime-toggle:hover { color: var(--primary-text-color); }
+  .rpc-lifetime-stats {
+    display: flex; gap: 12px; flex-wrap: wrap;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
+    padding: 2px 2px 6px; animation: rpc-expand 0.15s ease-out;
+  }
+  .rpc-lifetime-arrow { color: var(--secondary-text-color); }
+  .rpc-lifetime-stats span { white-space: nowrap; }
+  .rpc-history-summary {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 8px;
+  }
+  .rpc-summary-sep { margin: 0 5px; opacity: 0.5; }
+  /* v1.3 — speed trend colour tokens in history summary bar */
+  .rpc-trend-declining { color: var(--rpc-amber-text); font-weight: 500; }
+  .rpc-trend-improving { color: var(--rpc-green-text); font-weight: 500; }
+  /* v2.0: heatmap promoted to full-width Map/History tabs — SVG now scales
+   * responsively instead of rendering at fixed natural size. The svg's own
+   * width/height attributes (200×NNN at the current 24px CELL constant in
+   * heatmap.ts) become the intrinsic aspect-ratio source for the viewBox;
+   * CSS width/height here override layout sizing without touching the
+   * coordinate system inside the SVG, so heatmap.ts and its fixed-geometry
+   * tests are unaffected by this purely presentational change.
+   * clamp(min, container-driven, max): min ≈ 7 cols × 8px cells (smallest
+   * touch-safe size per the v2.0 plan); max = current 200px / 24px cells
+   * (the pre-v2.0 fixed size) so wide desktop columns don't render an
+   * oversized calendar. */
+  .rpc-heatmap-wrap { overflow: hidden; }
+  .rpc-heatmap-wrap svg {
+    display: block;
+    width: clamp(88px, 100%, 200px);
+    height: auto;
+  }
+  .rpc-history-error   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); padding: 8px 0; }
+  .rpc-history-partial { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 6px; }
+  .rpc-problem-zone    { font-size: var(--rpc-fs-m); color: var(--rpc-amber-text); margin-top: 8px; }
+
+  /* ── v1.5 — History tab toggle (Calendar / Coverage) ─────────────────────── */
+  .rpc-history-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .rpc-tab {
+    padding: 3px 12px; border-radius: 12px;
+    border: 1px solid var(--divider-color, rgba(0,0,0,.2));
+    background: transparent; color: var(--secondary-text-color);
+    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
+    transition: background 0.12s, color 0.12s;
+  }
+  .rpc-tab.active { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); border-color: transparent; }
+
+  /* ── v1.5 — Coverage heatmap panel ──────────────────────────────────────── */
+  .rpc-coverage-panel { margin-top: 8px; }
+  /* v2.5.0 F11 (#20): the wrapper is the grid's content box — aspect ratio
+     and a 70vh height cap come inline from coverageFrameStyles() — so a wide
+     desktop column no longer scales the map past the screen, and the
+     transparent part of the square picture is cropped. Every overlay (pins,
+     rooms, zones) is positioned in % of this same box. */
+  .rpc-coverage-image-wrap {
+    position: relative; margin: 0 auto; overflow: hidden; border-radius: 8px;
+  }
+  .rpc-coverage-img { display: block; max-width: none; }
+  .rpc-hazard-pin {
+    position: absolute; transform: translate(-50%, -100%);
+    cursor: pointer; font-size: var(--rpc-fs-l); line-height: 1;
+    touch-action: manipulation;
+  }
+  /* Source-specific opacity: stuck hotspots fullweight, others slightly muted */
+  .rpc-pin-robot_learned { opacity: 0.85; }
+  .rpc-pin-keepout        { opacity: 0.80; }
+  .rpc-coverage-legend {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 6px;
+  }
+  .rpc-coverage-updated { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 4px; }
+  .rpc-coverage-note    { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 4px; font-style: italic; }
+
+  /* ── v2.0 C7-ROOM-BOUNDS — room polygon overlay + tap-to-select ────────── */
+  .rpc-room-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; /* polygons opt back in individually below */
+  }
+  .rpc-room-poly {
+    fill: var(--primary-color, #2563eb); fill-opacity: 0.08;
+    stroke: var(--primary-color, #2563eb); stroke-opacity: 0.35; stroke-width: 0.4;
+    cursor: pointer; pointer-events: auto;
+  }
+  .rpc-room-poly:hover       { fill-opacity: 0.16; stroke-opacity: 0.6; }
+  .rpc-room-poly--selected   { fill-opacity: 0.28; stroke-opacity: 0.9; stroke-width: 0.6; }
+  .rpc-room-label {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: var(--rpc-fs-s); padding: 1px 5px; border-radius: 8px;
+    background: var(--card-background-color, #fff); color: var(--primary-text-color);
+    box-shadow: 0 1px 2px rgba(0,0,0,.15);
+    cursor: pointer; white-space: nowrap; pointer-events: auto;
+    border: none; font-family: inherit; line-height: 1.4;
+  }
+  /* v3.1 (U35): a label button gets a 32 px hit area without growing. */
+  button.rpc-room-label::after { content: ''; position: absolute; inset: -8px -2px; }
+  /* v3.0 C — Map tab on the rooms map */
+  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: 8px; background: #1e1e1e; }
+  .rpc-map-base { display: block; }
+  .rpc-map-coverage { position: absolute; opacity: 0.75; pointer-events: none; mix-blend-mode: screen; }
+  .rpc-room-poly--static { cursor: default; fill-opacity: 0.04; }
+  .rpc-room-label--static { cursor: default; opacity: 0.85; }
+  .rpc-map-robot {
+    position: absolute; width: 12px; height: 12px; transform: translate(-50%, -50%);
+    border-radius: 50%; background: var(--primary-color, #2563eb); border: 2px solid #fff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .3); pointer-events: none;
+  }
+  /* v3.0 A5 — wide card: map column | header + tabs */
+  .rpc-two-col { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .rpc-col-map { position: sticky; top: 0; }
+  /* narrow card: full-width action buttons */
+  @container rpc (max-width: 340px) {
+    .rpc-actions .rpc-btn { flex: 1 1 100%; }
+
+  }
+  /* v3.0 A4 — card diagnostics */
+  .rpc-diag { font-size: var(--rpc-fs-m); margin: 6px 0 4px; }
+  .rpc-diag-head { color: var(--secondary-text-color); margin-bottom: 6px; line-height: 1.5; }
+  .rpc-diag-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  .rpc-diag-table td { padding: 2px 4px; border-bottom: 1px solid var(--divider-color); vertical-align: top; }
+  .rpc-diag-table td:first-child, .rpc-diag-table td:last-child { white-space: nowrap; }
+  .rpc-diag-table code { font-size: var(--rpc-fs-s); overflow-wrap: anywhere; }
+  .rpc-diag-missing td { color: var(--secondary-text-color); }
+  .rpc-diag-need { font-style: italic; font-size: var(--rpc-fs-s); }
+  .rpc-diag-derived { color: var(--secondary-text-color); margin-bottom: 8px; }
+  .rpc-map-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .rpc-map-floor { margin-bottom: 8px; }
+  .rpc-room-label--selected {
+    background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
+  }
+  /* v2.3.0 ZONE-OVERLAY / F24 */
+  .rpc-legend-swatch { display: inline-block; width: 10px; height: 10px; vertical-align: middle; }
+  .rpc-legend-observed { border-radius: 50%; background: var(--rpc-amber, #d97706); opacity: 0.6; }
+  .rpc-legend-keepout {
+    background: rgba(220, 38, 38, 0.12); border: 1px dashed var(--rpc-red, #dc2626);
+  }
+  .rpc-zone-observed {
+    fill: var(--rpc-amber, #d97706); fill-opacity: 0.5; stroke: none;
+  }
+  .rpc-zone-keepout {
+    fill: var(--rpc-red, #dc2626); fill-opacity: 0.12;
+    stroke: var(--rpc-red, #dc2626); stroke-opacity: 0.6; stroke-width: 0.4;
+    stroke-dasharray: 2 1;
+  }
+  .rpc-door-marker {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: var(--rpc-fs-m); pointer-events: none;
+  }
+  .rpc-furniture-shadow {
+    position: absolute; transform: translate(-50%, -50%);
+    width: 10px; height: 10px; border-radius: 2px;
+    background: var(--secondary-text-color); opacity: 0.35;
+    pointer-events: none;
+  }
+
+  /* ── v1.5 — F8 room coverage chips in day popover ───────────────────────── */
+  .rpc-room-coverage {
+    width: 100%; padding-left: 20px;
+    display: flex; flex-wrap: wrap; gap: 5px;
+    font-size: var(--rpc-fs-s); margin-top: 3px;
+  }
+  .rpc-cov-green { color: var(--rpc-green-text); }
+  .rpc-cov-amber { color: var(--rpc-amber-text); }
+  .rpc-cov-red   { color: var(--rpc-red-text);   }
+  .rpc-alignment-note {
+    width: 100%; padding-left: 20px;
+    font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 2px;
+  }
+
+  /* ── v1.6 — Status zone: destination + cleaned rooms + demand ─────────────── */
+  .rpc-mission-dest   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 4px; padding-left: 2px; }
+
+
+
+
+  /* ── v2.0 — header: unified spatial line (F11 + C3-PROGRESS merge), recharge line ── */
+
+  /* v2.1.0 A4 — current-room line */
+  /* v2.1.0 A1 — connectivity indicator (only rendered when degraded) */
+  /* v2.1.0 A2 — firmware badge (24h after a firmware change) */
+
+  /* ── v2.0 — tab bar ─────────────────────────────────────────────────────── */
+  .rpc-tab-bar {
+    display: flex; gap: 2px; margin: 6px 0 4px;
+    border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08));
+  }
+  .rpc-tab-btn {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px;
+    background: none; border: none; cursor: pointer; font-family: inherit;
+    padding: 8px 4px; font-size: var(--rpc-fs-m); color: var(--secondary-text-color, #9ca3af);
+    position: relative; border-bottom: 2px solid transparent;
+  }
+  .rpc-tab-btn--active {
+    color: var(--primary-text-color); border-bottom-color: var(--primary-color, #2563eb);
+    font-weight: 600;
+  }
+  .rpc-tab-icon  { font-size: var(--rpc-fs-l); }
+  .rpc-tab-label { white-space: nowrap; }
+  .rpc-tab-badge {
+    position: absolute; top: 4px; right: 18%;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--rpc-amber);
+  }
+  .rpc-tab-panel { padding-top: 4px; }
+
+  /* ── v1.6 — History zone: traversal row ─────────────────────────────────── */
+  .rpc-traversal-row  { width: 100%; padding-left: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: var(--rpc-fs-s); margin-top: 3px; color: var(--secondary-text-color); }
+  .rpc-trav-room      { white-space: nowrap; }
+  .rpc-trav-sep       { color: var(--secondary-text-color); font-size: var(--rpc-fs-s); }
+  .rpc-mission-dest-popover { width: 100%; padding-left: 20px; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 2px; }
+
+  /* ── v1.6 — Health zone: energy row ─────────────────────────────────────── */
+  .rpc-energy-val     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-left: auto; }
+
+  /* ── v1.6 — Schedule zone: optimal window ───────────────────────────────── */
+  .rpc-next-clean--optimal .rpc-schedule-time { color: var(--primary-text-color); }
+  .rpc-optimal-star   { font-size: var(--rpc-fs-s); color: var(--rpc-blue); margin-left: 4px; vertical-align: super; }
+
+  /* ── v1.6 — Household zone ──────────────────────────────────────────────── */
+  .rpc-zone7            { }
+  .rpc-household-robot  { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font-size: var(--rpc-fs-m); }
+  .rpc-household-name   { font-weight: 500; min-width: 80px; }
+  .rpc-household-meta   { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-left: auto; }
+  .rpc-household-combined { border-top: 1px solid var(--divider-color, rgba(0,0,0,.08)); padding-top: 6px; margin-top: 2px; }
+  .rpc-household-divider  { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 4px 0; }
+  .rpc-household-floors   { margin-bottom: 4px; }
+  .rpc-household-floor    { display: flex; align-items: baseline; gap: 8px; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); padding: 2px 0; }
+  .rpc-household-floor-label { font-weight: 500; }
+  /* v2.5.0 FLEET-1 — fleet-health rollup line + per-robot attention badge */
+  .rpc-household-fleet-health { font-size: var(--rpc-fs-m); padding: 2px 0 6px; font-weight: 500; }
+  .rpc-household-fleet-ok     { color: var(--rpc-green-text); }
+  .rpc-household-fleet-warn   { color: var(--rpc-amber-text); }
+  .rpc-household-attention    { color: var(--rpc-amber-text); cursor: default; }
+  /* v2.5.0 — household view loading skeleton, same pulse timing as
+     renderSkeletonHeatmap()'s .rpc-skel (heatmap.ts), reimplemented here
+     for plain HTML bars rather than SVG rects. */
+  @keyframes rpc-skel-pulse { 0%,100% { opacity: .35 } 50% { opacity: .7 } }
+  .rpc-household-skel-row { animation: rpc-skel-pulse 1.5s ease-in-out infinite; }
+  .rpc-skel-bar { display: inline-block; height: 10px; border-radius: 3px; background: var(--rpc-grey-light, #e5e7eb); }
+  .rpc-skel-bar--name { width: 70px; }
+  .rpc-skel-bar--pct  { width: 28px; margin-left: 8px; }
+  .rpc-skel-bar--meta { width: 90px; margin-left: auto; }
+  /* v2.0 — household view "← Back" chip */
+  .rpc-household-back {
+    background: none; border: none; cursor: pointer; font-family: inherit;
+    color: var(--rpc-blue-text); font-size: var(--rpc-fs-m); padding: 4px 2px 10px;
+  }
+
+  /* ─── v3.1 shell, honest header, access ─── */
+  ha-card.rpc-card { display: block; }
+  .rpc-visually-hidden {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .rpc-loading, .rpc-config-error { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
+  .rpc-config-error { color: var(--rpc-red-text); }
+  ha-icon.rpc-icon, ha-icon.rpc-tab-icon, ha-icon.rpc-state-icon, ha-icon.rpc-battery-icon { --mdc-icon-size: 20px; }
+  ha-icon.rpc-robot-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
+  .rpc-icon { display: inline-flex; line-height: 1; }
+  ha-icon.rpc-room-icon { --mdc-icon-size: 14px; vertical-align: -2px; }
+
+  .rpc-robot-identity { flex-wrap: wrap; row-gap: 4px; }
+  .rpc-robot-name { color: var(--primary-text-color); font-size: var(--rpc-fs-l); }
+  .rpc-battery {
+    display: inline-flex; align-items: center; gap: 2px; margin-left: auto;
+    font-size: var(--rpc-fs-m); color: var(--secondary-text-color); white-space: nowrap;
+  }
+  .rpc-battery-low { color: var(--rpc-red-text); font-weight: 600; }
+  .rpc-connectivity {
+    display: inline-flex; align-items: center; gap: 4px; font-size: var(--rpc-fs-s);
+    color: var(--secondary-text-color); white-space: nowrap;
+  }
+  .rpc-attention {
+    display: inline-flex; align-items: center; gap: 4px; min-height: var(--rpc-target); min-width: var(--rpc-target);
+    padding: 0 10px; border-radius: 22px; border: 1px solid var(--rpc-amber); cursor: pointer;
+    background: color-mix(in srgb, var(--rpc-amber) 12%, transparent); color: var(--rpc-amber-text);
+    font: inherit; font-size: var(--rpc-fs-m); font-weight: 600;
+  }
+
+  .rpc-state-row { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .rpc-state-label { font-size: var(--rpc-fs-l); font-weight: 600; }
+  .rpc-state-dot { display: inline-flex; font-size: var(--rpc-fs-l); }
+  .rpc-tone-ok     .rpc-state-dot { color: var(--rpc-green-text); }
+  .rpc-tone-active .rpc-state-dot { color: var(--rpc-blue-text); }
+  .rpc-tone-warn   .rpc-state-dot, .rpc-tone-warn .rpc-state-label { color: var(--rpc-amber-text); }
+  .rpc-tone-error  .rpc-state-dot, .rpc-tone-error .rpc-state-label { color: var(--rpc-red-text); }
+  .rpc-tone-muted  .rpc-state-dot { color: var(--secondary-text-color); }
+  .rpc-tone-error  { border-left: 3px solid var(--rpc-red); padding-left: 10px; }
+  .rpc-tone-warn   { border-left: 3px solid var(--rpc-amber); padding-left: 10px; }
+  .rpc-state-detail { font-size: var(--rpc-fs-m); margin-top: 2px; }
+  .rpc-context-line { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 4px; }
+  .rpc-firmware-note { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 4px; }
+  .rpc-send-waiting { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 6px; }
+  .rpc-send-error { font-size: var(--rpc-fs-m); }
+
+  .rpc-actions .rpc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .rpc-actions .rpc-btn:not(.rpc-btn-primary) {
+    background: transparent; color: var(--rpc-blue-text);
+    border: 1px solid color-mix(in srgb, var(--rpc-blue) 50%, transparent);
+  }
+  .rpc-actions .rpc-btn-primary { width: auto; }
+
+  /* U35: targets */
+  .rpc-btn, .rpc-tab-btn, .rpc-household-back { min-height: var(--rpc-target); }
+  .rpc-room-chip, .rpc-pass-chip, .rpc-layer-chip, .rpc-fav-chip, .rpc-setting-toggle { min-height: 40px; }
+  .rpc-household-back { display: inline-flex; align-items: center; gap: 4px; }
+
+  /* U30: a visible focus ring everywhere */
+  button:focus-visible, select:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible {
+    outline: 2px solid var(--primary-color, #2563eb); outline-offset: 2px;
+  }
+  g[tabindex]:focus-visible { outline: none; }
+  g[tabindex]:focus-visible rect { stroke: var(--primary-text-color); stroke-width: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+`;

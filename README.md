@@ -1,12 +1,13 @@
 # Roomba+ Card
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/version-3.0-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
+[![Version](https://img.shields.io/badge/version-3.1-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
 [![HACS installs](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johnnyh1975&repository=ha_roomba_plus_card&category=plugin)
 
 The companion Lovelace card for the [`roomba_plus`](https://github.com/johnnyh1975/ha_roomba_plus) Home Assistant integration. A persistent header shows live status and one-tap actions; four tabs — **Map**, **History**, **Care**, **⚙** — hold everything else, so the card only shows what's relevant to what you're checking right now.
 
 > **Requires:** `roomba_plus` integration ≥ 4.2 — **4.2.20 / 4.3.0b8 recommended** (robot position, renamed rooms and Prime zones on the Map tab; 4.2.19 / 4.3.0b7 for Prime history and map pins) · Home Assistant ≥ 2025.5
+> **v3.1** gives the header one honest sentence (a full bin, a blocked start or a lost connection come before "Docked"), the battery level and a "⚠ n" chip that opens Care; it works by keyboard and screen reader, is readable in light themes, and speaks the same words as the integration — see [release notes](release-notes/v3.1.0.md).
 > **v3.0** finds the robot's entities through Home Assistant's entity registry (renamed entities keep working), covers Prime / V4 robots fully, moves the Map tab onto the integration's room map, renames Health to **Care** and adds a **Card diagnostics** panel in ⚙ — see [release notes](release-notes/v3.0.0.md).
 > The card checks both when it loads and shows a short notice at the top if either is older.
 > Full v2.5 feature set (mission coverage replay including cloud-source rows, room accessibility scoring, per-room suggested cleaning intervals, Auto-clean dirty rooms, mission-map rotation, Gentle Mode, and per-robot fleet health) needs integration ≥ **3.4.3** — everything degrades gracefully on older versions, feature by feature.
@@ -51,7 +52,9 @@ That's it. The card finds the robot's entities through Home Assistant's entity r
 
 ## Layout
 
-**Persistent header** — always visible, regardless of which tab is open. Shows live state (Docked / Cleaning / Paused / Error / Recharging) and at most two action buttons (three while Paused) — never a static row of every possible action. While cleaning on a SMART robot, the current room and percentage complete appear inline. Tapping **Rooms…** expands a chip-based room picker beneath the header; selecting any rooms swaps the header's action button to **Start N selected rooms**. A small connectivity badge (☁ Robot/Cloud offline) appears beside the robot name only when the cloud or local MQTT link is degraded, and a firmware badge (⬆ FW) appears for 24 hours after a firmware change — on Classic robots, from the integration's *Firmware updated* sensor (v3.0.1; Prime robots have no such sensor and get no badge). Long version strings are shortened; the full one is in the tooltip.
+**Persistent header** — always visible, regardless of which tab is open. One sentence says how the robot is, in this order (v3.1): a problem (the error, what to do, where — with **Retry**, **Locate** and **Return to dock**); a start that would not go (bin full or missing, a Prime fault, a Classic start waiting for a blocking sensor — "Start waiting for: Kitchen window"); no contact; cleaning, returning, paused or recharging; the station at work; and only then ready, with the green check. The battery level sits beside the robot's name in every state, and a **⚠ n** chip counts what the Care tab has to say — tap it to open Care. While cleaning: where (room and percentage from the integration's mission progress, which also drives the bar), "about 35 min left" (an estimate, and it says so) and the area cleaned. While resting: when it last cleaned and which rooms, and the next scheduled run (both generations). At most two action buttons (three while Paused). Tapping **Rooms…** expands a chip-based room picker beneath the header; selecting any rooms swaps the header's action button to **Clean N rooms**. "Cloud offline" appears beside the name only when just the cloud is gone; a quiet "Firmware updated" line for 24 hours after a firmware change (Classic, from the integration's *Firmware updated* sensor; version in the tooltip). A refused command shows the integration's reason in your language under the buttons; a slow one (Prime over the cloud) says it is still waiting.
+
+**Access** *(v3.1)* — the header and tab bar keep their elements when the card updates, so keyboard focus stays where it was; tabs follow the WAI-ARIA pattern (arrow keys, Home, End), calendar days are reachable with the arrow keys, rooms on the map are buttons. Every control has a name (⚙ is "Settings", switches are switches with On/Off), icons are Home Assistant's own (`ha-icon`) and hidden from screen readers, results are not told by colour alone (✕ on a stuck day), text colours reach 4.5:1 in light and dark themes, and targets are at least 44 px.
 
 **Map tab** *(v3.0, standalone mode)* — the integration's room map (`image.<robot>_rooms_map`, Classic and Prime) with the rooms drawn on it: tap a room to select it for cleaning, the same selection as the header's **Rooms…** picker. On Classic robots whose map the integration has matched to the robot's own position data, the coverage heatmap, stuck hotspots, door markers, furniture candidates and the robot's position are layers on that map (learned obstacles and keep-out zones follow once the integration delivers them reliably), each switchable with a chip below it. They follow the integration's *Map rotation* and the mirrored pictures of integration 4.3 and later (v3.0.2). A Smart Map robot without a position of its own (i-series on lewis firmware, S9+, i3), which the integration asks for its position, gets neither the robot nor the heatmap on the room map: both are in the cloud map's frame there, not the room map's (v3.0.2); the heatmap stays in the History tab. On Prime robots a floor switch (`select.<robot>_prime_map`) picks the map. The picture is cropped to the rooms and capped at 70 % of the screen height. Without a usable room map (no calibration or rooms yet, or a 980 without cloud) the tab shows the coverage view described next; on a Classic map not yet matched, that view follows below the room map.
 
@@ -84,7 +87,7 @@ entities:
   - vacuum.roomba_upstairs
 ```
 
-The same dropdown also offers **📊 Household summary** — selecting it replaces the header and tabs with a combined view across all configured robots (completion rate, area, and floor breakdown for the last 28 days). When the integration reports it (≥ 3.4.3), a fleet-health line shows "All N robots healthy" or lists which ones need attention (maintenance due and/or a declining health trend), with a ⚠ badge and tooltip on the specific robot row — degrades to the plain completion-rate view with no fleet-health line at all on older integrations. A **← Back** chip returns to the per-robot view. The card remembers the last active robot between sessions.
+The same dropdown also offers **Household summary** — selecting it replaces the header and tabs with a combined view across all configured robots (completion rate, area, and floor breakdown for the last 28 days). When the integration reports it (≥ 3.4.3), a fleet-health line shows "All N robots healthy" or lists which ones need attention (maintenance due and/or a declining health trend), with a ⚠ badge and tooltip on the specific robot row — degrades to the plain completion-rate view with no fleet-health line at all on older integrations. A **← Back** chip returns to the per-robot view. The card remembers the last active robot between sessions.
 
 ---
 
@@ -307,9 +310,7 @@ The card reads Home Assistant's own language setting (`hass.language` — the on
 
 **First-draft translations.** English is written and reviewed as part of building each feature. The other 7 languages are machine-translated first drafts, not reviewed by a native speaker or field tester. They should be understandable, but expect occasional awkward phrasing or a wrong word choice here and there. Corrections are very welcome — open an issue or a PR with the fix; if you're one of this project's own field testers (Thonno/veronoicc for Italian, boutXIII for French, mdarocha for Polish), your review of your own language would be especially valuable.
 
-**Two deliberate scope limits**, not oversights:
-- The visual card editor (the form you get by editing the card without YAML) stays English-only. Home Assistant calls `getConfigForm()` as a static method with no `hass` object available at that point, unlike every other part of this card — there's genuinely no language to read yet when that schema is built.
-- Pluralization is two-form (singular/"1 room" vs. plural/"2 rooms") only. Languages with more grammatical plural forms than that (Polish, for instance, distinguishes "few" from "many") fall back to the plural form outside the simple singular case — grammatically imperfect in those specific cases, but always the more-common form, never blank or wrong-language.
+**Same words as the integration** *(v3.1)* — the card follows a glossary shared with the integration: a *mission* is a run (counted, listed, "Last mission"), *clean* is what the robot does and what a button asks for; *station* (German *Station*), not "dock", in German; *Care* is the tab, *maintenance* the task. Plurals follow each language's rules (Polish distinguishes "few" and "many"), numbers are written as the language writes them. The visual card editor is translated too, with help texts.
 
 ---
 
@@ -329,7 +330,7 @@ The card reads Home Assistant's own language setting (`hass.language` — the on
 
 ## Known limitations
 
-**8 languages, first-draft quality** — The card now follows your Home Assistant language setting (`hass.language`) for UI text: German, English, Spanish, French, Italian, Dutch, Polish, and Portuguese — the same 8 locales the integration itself ships. English is the reference and always the fallback for any locale not in this list. **The other 7 are unreviewed machine-translated first drafts** — not proofread by a native speaker or field tester. If you spot a wrong or awkward translation, please open an issue (or better: a PR) with the correction; contributions from Thonno (Italian), boutXIII (French), or mdarocha (Polish) reviewing their own language would be especially welcome. French has been reconciled with the translation @Geo26160 shared in #21 (v2.5.0). Date/time formatting already followed your HA locale before this and is unaffected. Two small, deliberate scope limits: the visual card editor (⚙-icon config form) stays English-only — it has no access to `hass` at the point Home Assistant renders it; and pluralization is two-form (singular/plural) only, so languages with more grammatical plural forms (e.g. Polish) fall back to the "other" form outside the simple singular case.
+**8 languages, first-draft quality** — German, English, Spanish, French, Italian, Dutch, Polish and Portuguese, the integration's 8 locales; English is the fallback. Apart from English, the texts are machine-translated drafts aligned to the shared glossary in v3.1; French has been reconciled with @Geo26160's translation (#21). Corrections are welcome as an issue or a PR.
 
 **Keep-out polygon outlines on hazard pins** — The 🚫 hazard pin itself (from the hazards endpoint) still shows the zone centroid only, not its boundary — that part of the endpoint is unchanged. As of integration ≥ 3.3.0, the Map tab's separate zone overlay draws the full keep-out polygon boundary alongside it (see Map tab above), so the boundary is visible via that layer even though the pin itself isn't.
 
@@ -361,9 +362,12 @@ The card reads Home Assistant's own language setting (`hass.language` — the on
 
 ```bash
 npm install
-npm run build   # → dist/roomba-plus-card.js
-npm test        # 733 tests
+npm run build      # → dist/roomba-plus-card.js
+npm test           # unit and component tests (vitest, happy-dom)
+npm run test:e2e   # the built card in Chromium and WebKit (Playwright)
 ```
+
+The card renders with [lit-html](https://lit.dev); `src/room-pill-palette.ts` comes from [Better Xiaomi Vacuum Map Card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) — licences in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 ---
 

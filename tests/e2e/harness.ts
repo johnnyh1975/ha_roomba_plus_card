@@ -1,0 +1,100 @@
+/**
+ * A page with the built card and a hand-made Home Assistant: a Classic robot
+ * on a 10 × 8 m rooms map whose picture can be turned and mirrored as the
+ * integration does it (#38), described by its calibration points.
+ */
+import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const BUNDLE = join(__dirname, '..', '..', 'dist', 'roomba-plus-card.js');
+
+export const ROOMS = {
+  Living:  [[0, 0], [5500, 0], [5500, 4500], [0, 4500]],
+  Kitchen: [[5500, 0], [10000, 0], [10000, 3000], [5500, 3000]],
+  Bedroom: [[0, 4500], [5500, 4500], [5500, 8000], [0, 8000]],
+  Office:  [[5500, 3000], [10000, 3000], [10000, 8000], [5500, 8000]],
+} as const;
+
+export type Turn = 0 | 90 | 180 | 270;
+
+/** Robot mm → picture px for a picture turned by `turn` and maybe mirrored. */
+function toPx(x: number, y: number, turn: Turn, mirror: boolean): [number, number] {
+  // Upright: 500 × 400 px, 20 mm per px, y up.
+  let px = x / 20, py = 400 - y / 20;
+  if (mirror) px = 500 - px;
+  switch (turn) {
+    case 90:  return [400 - py, px];
+    case 180: return [500 - px, 400 - py];
+    case 270: return [py, 500 - px];
+    default:  return [px, py];
+  }
+}
+
+function picture(turn: Turn): { w: number; h: number; url: string } {
+  const [w, h] = turn === 90 || turn === 270 ? [400, 500] : [500, 400];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#333"/></svg>`;
+  return { w, h, url: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') };
+}
+
+export interface Scenario { turn?: Turn; mirror?: boolean; vacuum?: string; robotAt?: [number, number]; lang?: string }
+
+export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]> {
+  const turn = sc.turn ?? 0, mirror = !!sc.mirror;
+  const pic = picture(turn);
+  const cal = [[0, 0], [10000, 0], [10000, 8000]].map(([x, y]) => {
+    const [px, py] = toPx(x, y, turn, mirror);
+    return { vacuum: { x, y }, map: { x: px, y: py } };
+  });
+  const rooms = Object.fromEntries(Object.entries(ROOMS).map(([name, outline], i) => {
+    const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
+    return [String(i + 1), { name, outline, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }];
+  }));
+  const names = Object.keys(ROOMS);
+  const [rx, ry] = sc.robotAt ?? [7750, 1500];
+  const rows: [string, string | null, string, Record<string, unknown>][] = [
+    ['vacuum.i7', null, sc.vacuum ?? 'docked', { friendly_name: 'i7', supported_features: 16383 }],
+    ['sensor.i7_battery', null, '88', { device_class: 'battery', unit_of_measurement: '%' }],
+    ['sensor.i7_phase', 'phase', 'charging', {}],
+    ['select.i7_cloud_zone_abc', 'cloud_smart_zone_select', names[0], { options: names, is_active_map: true }],
+    // The integration gives the map-frame position (map_x_mm) beside the
+    // robot's own pose, whose axes are swapped (trackerMapPosition).
+    ['device_tracker.i7', 'position', 'home', { map_x_mm: rx, map_y_mm: ry, x_mm: ry, y_mm: rx }],
+    ['image.i7_rooms_map', 'rooms_map', 'idle', { entity_picture: pic.url, calibration_points: cal, rooms, alignment_pending: false }],
+  ];
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setContent(`<!doctype html><html lang="${sc.lang ?? 'en'}"><head><meta charset="utf-8"><style>
+    html { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --card-background-color:#fff; --text-primary-color:#fff }
+    body { margin:0; padding:16px; font-family: sans-serif } #host { width: 400px }</style></head><body><div id="host"></div></body></html>`);
+  await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
+  await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
+  await page.evaluate(({ rows, lang }) => {
+    const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
+    for (const [id, tk, state, attributes] of rows) {
+      states[id] = { entity_id: id, state, attributes, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() };
+      entities[id] = { entity_id: id, device_id: 'd1', platform: 'roomba_plus', translation_key: tk };
+    }
+    const json = (o: unknown) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+    const hass = {
+      language: lang, states, entities, devices: { d1: { id: 'd1', name: 'i7' } },
+      config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
+      callService: async (...a: unknown[]) => { ((window as any).__calls ??= []).push(a); },
+      callWS: async (m: { type: string }) => (m.type === 'manifest/get' ? { version: '4.6.13' } : { config_entry_id: 'e1' }),
+      fetchWithAuth: async () => json([]),
+    };
+    const el = document.createElement('roomba-plus-card') as any;
+    document.getElementById('host')!.appendChild(el);
+    el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.i7', default_tab: 'map' });
+    el.hass = hass;
+  }, { rows, lang: sc.lang ?? 'en' });
+  await page.locator('roomba-plus-card .rpc-room-label').first().waitFor();
+  return errors;
+}
+
+/** Centre of an element's box. */
+export async function centre(page: Page, selector: string): Promise<{ x: number; y: number }> {
+  const box = await page.locator(selector).boundingBox();
+  if (!box) throw new Error(`no box for ${selector}`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}

@@ -267,7 +267,7 @@ function renderAnomalyBanner(hass: HomeAssistant, n: string): string {
   const lang = resolveLang(hass.language);
 
   return `
-    <div class="rpc-anomaly-banner" role="alert">
+    <div class="rpc-anomaly-banner" role="status">
       ${t(lang, 'health.anomalyBanner', { count: consecutive })}
     </div>
   `;

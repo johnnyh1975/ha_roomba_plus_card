@@ -33,7 +33,7 @@ import { roomsRole } from '../robot-model.js';
 import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX, Affine, affineFrom3, invertAffine, composeAffine } from '../calibration.js';
 import { coverageExtentFromAttrs, coverageUnit } from '../heatmap.js';
 import { esc, timeSince, roomLabelText, isMetricSystem } from '../utils.js';
-import { mdiToEmoji } from '../const.js';
+import { roomIconHtml } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { pinIcon, buildPinTip, roomAccessTips } from './history-zone.js';
 
@@ -264,12 +264,17 @@ export function renderMapZone(
     const p = pct(room.cx, room.cy);
     if (!inBox(p)) return '';
     const sel = state.selectedRooms.has(room.name);
-    const emoji = room.icon ? mdiToEmoji(room.icon) : (rr.icons[room.name] ? mdiToEmoji(rr.icons[room.name]) : '');
+    const roomIcon = roomIconHtml(room.icon ?? rr.icons[room.name]);
     const tip = accessTips[room.name];
-    const attr = (selectable(room.name) ? ` data-room-label="${esc(room.name)}"` : '')
-      + (tip ? ` title="${esc(tip)}"` : '');
-    return `<div class="rpc-room-label${sel ? ' rpc-room-label--selected' : ''}${selectable(room.name) ? '' : ' rpc-room-label--static'}"
-      style="left:${fmt(p.x)}%;top:${fmt(p.y)}%"${attr}>${emoji ? `${emoji} ` : ''}${esc(roomLabelText(room.name, rr.areasM2[room.name], config, isMetric))}</div>`;
+    const text = `${roomIcon}${esc(roomLabelText(room.name, rr.areasM2[room.name], config, isMetric))}`;
+    const style = `left:${fmt(p.x)}%;top:${fmt(p.y)}%`;
+    const title = tip ? ` title="${esc(tip)}"` : '';
+    // v3.1 (U31): a room the robot can be sent to is a button — reachable
+    // by keyboard, says whether it is chosen. The polygon stays the pointer
+    // target over the whole room.
+    return selectable(room.name)
+      ? `<button class="rpc-room-label${sel ? ' rpc-room-label--selected' : ''}" style="${style}" data-room-label="${esc(room.name)}" aria-pressed="${sel}"${title}>${text}</button>`
+      : `<div class="rpc-room-label rpc-room-label--static" style="${style}"${title}>${text}</div>`;
   }).join('');
 
   // ── coverage heatmap (Classic, aligned) ──────────────────────────────

@@ -1,5 +1,5 @@
 {
- "integration_version": "4.2.19",
+ "integration_version": "4.6.13",
  "states": {
   "binary_sensor": {
    "maintenance_due": [
@@ -116,15 +116,19 @@
     "performance"
    ],
    "clean_base_status": [
+    "bag_almost_full",
     "bag_full",
     "bag_missing",
     "bin_full_sensors_not_cleared",
     "clogged",
     "empty",
+    "hardware_issue",
     "ir_comms_problem",
+    "motor_problem",
     "not_available",
     "ready",
     "sealing_problem",
+    "stopping",
     "unknown"
    ],
    "clean_mode": [
@@ -132,12 +136,6 @@
     "not_available",
     "one_pass",
     "two_passes"
-   ],
-   "cleaning_speed_trend": [
-    "declining",
-    "improving",
-    "stable",
-    "unknown"
    ],
    "health_score_trend": [
     "declining",
@@ -152,6 +150,7 @@
     "cloud",
     "demand",
     "dock_button",
+    "google",
     "homey",
     "ifttt",
     "internal",
@@ -187,6 +186,12 @@
     "stuck",
     "stuck_and_abandoned",
     "stuck_and_resumed"
+   ],
+   "maintenance_status": [
+    "due",
+    "ok",
+    "overdue",
+    "soon"
    ],
    "mop_ars_behavior": [
     "deep",
