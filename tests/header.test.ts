@@ -783,3 +783,39 @@ describe('renderHeader() — v3.0 mid-mission recharge reads paused', () => {
     expect(html).toContain('data-action="resume"');
   });
 });
+
+// ── v3.0.2 #40 (@Geo26160): "Last cleaned" counts a cancelled run ────────
+import { missionCleaned, lastCleanedAgo } from '../src/header';
+import type { DaySummary, MissionRecord } from '../src/types';
+
+describe('"Last cleaned" (#40)', () => {
+  const rec = (o: Partial<MissionRecord>): MissionRecord => ({
+    id: 'm', started_at: new Date().toISOString(), ended_at: null, duration_min: 42, run_min: null,
+    area_sqft: 400, result: 'completed', initiator: 'manual', zones: [], error_code: null, recharges: null,
+    evacuations: null, dirt_events: null, wifi_signal: null, source: 'cloud', ...o,
+  } as MissionRecord);
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600e3).toISOString();
+  const days = (...missions: MissionRecord[]): DaySummary[] => [{
+    date: '2026-12-03', total: missions.length, completed: 0, stuck: 0, area_sqft: null, result: 'cancelled', missions,
+  }];
+
+  it('a cancelled 42-minute run counts', () =>
+    expect(missionCleaned(rec({ result: 'cancelled' }))).toBe(true));
+  it('a run that stopped at once does not (under a minute, or no area)', () => {
+    expect(missionCleaned(rec({ result: 'cancelled', duration_min: 0 }))).toBe(false);
+    expect(missionCleaned(rec({ result: 'error', duration_min: 3, area_sqft: 0 }))).toBe(false);
+  });
+  it('run time wins over the whole duration where the cloud has it', () =>
+    expect(missionCleaned(rec({ result: 'cancelled', duration_min: 30, run_min: 0 }))).toBe(false));
+  it('completed counts as before', () =>
+    expect(missionCleaned(rec({ result: 'completed', duration_min: 0 }))).toBe(true));
+  it('@Geo26160: the cancelled run today, not the completed one yesterday', () => {
+    const data = days(rec({ started_at: hoursAgo(26) }), rec({ result: 'cancelled', started_at: hoursAgo(2) }));
+    expect(lastCleanedAgo(data, 'en')).toBe('2 hours ago');
+  });
+  it('the header shows it when docked', () => {
+    const data = days(rec({ started_at: hoursAgo(26) }), rec({ result: 'cancelled', started_at: hoursAgo(2) }));
+    const html = render({ 'vacuum.roomba': st('docked') }, { missionData: data });
+    expect(html).toMatch(/rpc-docked-since">[^<]*2 hours ago/);
+  });
+});

@@ -340,6 +340,23 @@ export interface CoverageExtent {
   xMin: number; xMax: number; yMin: number; yMax: number;
   /** GridStore cell edge in mm; absent on very old integrations. */
   cellMm: number | null;
+  /** v3.0.2 (#38): the picture's own frame, `render_extent_mm`
+   *  (integration ≥ 4.2.19; `mirror_x` since 4.3.1, `quarter_turns` since
+   *  4.3.2). Absent on older integrations: there the frame is derived from
+   *  the bounding box as before, never mirrored or turned. */
+  frame?: CoverageFrame;
+}
+
+export interface CoverageFrame {
+  /** Left/right/top edge of the square picture in mm (grid_store.py
+   *  render_extent_mm), before the mirror and the turn. */
+  xMin: number; xMax: number; yMax: number;
+  /** Edge of the square in mm. */
+  side: number;
+  /** 900-series: the picture's left edge is the grid's largest x. */
+  mirror: boolean;
+  /** Clockwise quarter turns, 0–3 (the *Map rotation* option). */
+  turns: number;
 }
 
 /** Read the extent from image.*_coverage_map attributes, or null. */
@@ -352,7 +369,68 @@ export function coverageExtentFromAttrs(attrs: Record<string, unknown> | undefin
   const xMin = num('x_min_mm'), xMax = num('x_max_mm'), yMin = num('y_min_mm'), yMax = num('y_max_mm');
   if (xMin === null || xMax === null || yMin === null || yMax === null) return null;
   const cell = num('cell_size_mm');
-  return { xMin, xMax, yMin, yMax, cellMm: cell !== null && cell > 0 ? cell : null };
+  const ext: CoverageExtent = { xMin, xMax, yMin, yMax, cellMm: cell !== null && cell > 0 ? cell : null };
+  const frame = coverageFrameFromAttrs(a.render_extent_mm);
+  if (frame) ext.frame = frame;
+  return ext;
+}
+
+/** `render_extent_mm` → CoverageFrame, or undefined when absent or
+ *  malformed (then the bounding-box frame applies, as before 3.0.2). */
+function coverageFrameFromAttrs(v: unknown): CoverageFrame | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const r = v as Record<string, unknown>;
+  const n = (k: string) => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? r[k] as number : null);
+  const xMin = n('x_min'), xMax = n('x_max'), yMax = n('y_max');
+  if (xMin === null || xMax === null || yMax === null || !(xMax > xMin)) return undefined;
+  const turnsRaw = n('quarter_turns');
+  const turns = turnsRaw === null ? 0 : ((Math.round(turnsRaw) % 4) + 4) % 4;
+  return { xMin, xMax, yMax, side: xMax - xMin, mirror: r.mirror_x === true, turns };
+}
+
+/**
+ * Where a pose-space point lands on the coverage picture, as a fraction of
+ * the full square (0–1 on both axes). The renderer draws each cell from
+ * its centre's position as the cell's top-left corner, so a point inside a
+ * cell lands half a cell further along (grid_store.py render_heatmap).
+ *
+ * With `render_extent_mm` (v3.0.2, #38): mirrored when the integration
+ * mirrors (x measured from the right-hand edge), then each clockwise
+ * quarter turn takes (p, q) to (1 − q, p) — the rule the integration
+ * publishes for card authors (release notes 4.3.1/4.3.2). Without it: the
+ * bounding-box frame of 2.5–3.0.1.
+ */
+export function coverageUnit(ext: CoverageExtent, xMm: number, yMm: number): { p: number; q: number } {
+  const half = (ext.cellMm ?? 0) / 2;
+  const f = ext.frame;
+  if (!f) {
+    const box = coverageContentBox(ext);
+    const total = box ? box.totalMm : Math.max(ext.xMax - ext.xMin, ext.yMax - ext.yMin, 1);
+    return { p: (xMm - ext.xMin + half) / total, q: (ext.yMax - yMm + half) / total };
+  }
+  let p = (f.mirror ? f.xMax - xMm : xMm - f.xMin) + half;
+  let q = f.yMax - yMm + half;
+  p /= f.side; q /= f.side;
+  for (let i = 0; i < f.turns; i++) [p, q] = [1 - q, p];
+  return { p, q };
+}
+
+/** The part of the picture the grid covers, in picture fractions:
+ *  the four corners of the cells' box, mapped and boxed again. */
+export function coverageContentUnitBox(ext: CoverageExtent): { u0: number; v0: number; u1: number; v1: number } | null {
+  const box = coverageContentBox(ext);
+  if (!box) return null;
+  if (!ext.frame) {
+    // Exactly the 2.5–3.0.1 box (anchored top-left).
+    return { u0: 0, v0: 0, u1: box.wMm / box.totalMm, v1: box.hMm / box.totalMm };
+  }
+  const half = ext.cellMm! / 2;
+  const xs = [ext.xMin - half, ext.xMin - half + box.wMm];
+  const ys = [ext.yMax + half - box.hMm, ext.yMax + half];
+  const pts = xs.flatMap(x => ys.map(y => coverageUnit(ext, x, y)));
+  const u0 = Math.min(...pts.map(t => t.p)), u1 = Math.max(...pts.map(t => t.p));
+  const v0 = Math.min(...pts.map(t => t.q)), v1 = Math.max(...pts.map(t => t.q));
+  return u1 - u0 > 0 && v1 - v0 > 0 ? { u0, v0, u1, v1 } : null;
 }
 
 /**
@@ -381,31 +459,36 @@ export function coverageContentBox(ext: CoverageExtent): CoverageContentBox | nu
 /** Numeric percentage position of a pose-mm point within the content box
  *  (or within the full picture when there is no cell size). */
 export function coverageToImagePctNum(ext: CoverageExtent, xMm: number, yMm: number): { x: number; y: number } {
-  const box = coverageContentBox(ext);
-  if (box === null) {
+  const ub = coverageContentUnitBox(ext);
+  if (ub === null) {
     // No cell size: the pre-2.5.0 linear stretch over the whole picture.
     return mmToImagePctNum(xMm, yMm, ext.xMin, ext.xMax, ext.yMin, ext.yMax);
   }
-  const half = ext.cellMm! / 2;
-  return {
-    x: (xMm - ext.xMin + half) / box.wMm * 100,
-    y: (ext.yMax - yMm + half) / box.hMm * 100,
-  };
+  const { p, q } = coverageUnit(ext, xMm, yMm);
+  return { x: (p - ub.u0) / (ub.u1 - ub.u0) * 100, y: (q - ub.v0) / (ub.v1 - ub.v0) * 100 };
 }
 
 /** Inline styles for the wrapper (aspect ratio, viewport cap) and the
  *  picture inside it (scaled so the content box fills the wrapper, anchored
  *  top-left, the transparent remainder cropped by overflow:hidden). */
 export function coverageFrameStyles(ext: CoverageExtent | null): { wrap: string; img: string } {
-  const box = ext ? coverageContentBox(ext) : null;
-  if (box === null) {
+  const ub = ext ? coverageContentUnitBox(ext) : null;
+  if (ub === null) {
     return { wrap: 'aspect-ratio:1 / 1;width:min(100%, 70vh)', img: 'width:100%;height:100%' };
   }
-  const aspect = box.wMm / box.hMm;
-  const scale  = box.totalMm / box.wMm * 100;   // picture width in % of wrapper
+  const w = ub.u1 - ub.u0, h = ub.v1 - ub.v0;
+  const aspect = w / h;
+  const wrap = `aspect-ratio:${aspect.toFixed(4)};width:min(100%, calc(70vh * ${aspect.toFixed(4)}))`;
+  if (!ext!.frame) {
+    // Content anchored top-left: unchanged 2.5–3.0.1 styles.
+    return { wrap, img: `width:${(100 / w).toFixed(3)}%;height:auto` };
+  }
+  // v3.0.2 (#38): a mirrored or turned picture has its content in another
+  // corner — shift the square so the content box fills the wrapper.
   return {
-    wrap: `aspect-ratio:${aspect.toFixed(4)};width:min(100%, calc(70vh * ${aspect.toFixed(4)}))`,
-    img:  `width:${scale.toFixed(3)}%;height:auto`,
+    wrap,
+    img: `position:absolute;left:${(-ub.u0 / w * 100).toFixed(3)}%;top:${(-ub.v0 / h * 100).toFixed(3)}%;`
+      + `width:${(100 / w).toFixed(3)}%;height:${(100 / h).toFixed(3)}%;max-width:none`,
   };
 }
 
