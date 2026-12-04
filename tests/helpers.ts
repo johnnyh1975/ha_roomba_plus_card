@@ -85,3 +85,9 @@ export const fullCaps: RobotCapabilities = {
 export const baseConfig: CardConfig = {
   entity: 'vacuum.roomba',
 };
+
+/** A string as a literal inside a RegExp: every metacharacter escaped,
+ *  backslash included (CodeQL js/incomplete-sanitization, alert #1). */
+export function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

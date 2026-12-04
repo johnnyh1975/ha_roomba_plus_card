@@ -5,7 +5,7 @@ import {
 } from '../../src/zones/map-zone';
 import { buildCalibrationTransform, applyAffine } from '../../src/calibration';
 import { classicI7, primeCombo } from '../fixtures/robots';
-import { baseConfig, defaultCaps } from '../helpers';
+import { baseConfig, defaultCaps, escapeRegExp } from '../helpers';
 import type { HazardRecord } from '../../src/types';
 
 // The integration's own rooms-map render (image.py _render_rooms_png):
@@ -53,7 +53,7 @@ const CALT = buildCalibrationTransform(CAL.points)!;
 const BOX = contentBoxPx(CALT, [{ outline: KITCHEN }, { outline: HALL }])!;
 const at = (x: number, y: number) => {
   const p = toBoxPct(CALT, BOX, x, y);
-  return `left:${p.x.toFixed(2)}%;top:${p.y.toFixed(2)}%`.replace(/[.]/g, '\\.');
+  return escapeRegExp(`left:${p.x.toFixed(2)}%;top:${p.y.toFixed(2)}%`);
 };
 
 const caps = { ...defaultCaps, hasSmartZones: true, hasRoomsMap: true };
