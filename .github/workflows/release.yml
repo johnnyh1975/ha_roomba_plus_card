@@ -114,6 +114,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          # The commit that was built — not the default branch. Without it a
+          # run dispatched from a branch tagged main (v3.3.0-b1 points to
+          # 7af32a5 although its asset was built from the 3.3 branch).
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.version.outputs.tag }}
           body_path: ${{ steps.notes.outputs.found == 'true' && steps.notes.outputs.path || '' }}
           draft: false
