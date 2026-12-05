@@ -21,6 +21,9 @@ import { t } from './i18n/index.js';
 
 export const MIN_HA_VERSION = '2025.5.0';
 export const MIN_INTEGRATION_VERSION = '4.5.0';
+/** v3.3: integration 4.8 takes Prime zones in `clean_room` and names each
+ *  Prime zone's room (card plan I19, I20). */
+export const PRIME_MIXED_RUNS_FROM = '4.8.0b1';
 
 interface ParsedVersion { nums: number[]; pre: boolean }
 

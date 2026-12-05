@@ -513,11 +513,19 @@ export interface SegmentsRole {
   zonesWithRooms: boolean;
 }
 
-export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): SegmentsRole {
+/**
+ * v3.3 (integration 4.8, I19/I20): `primeMixed` — the integration's
+ * `clean_room` takes Prime zones among the rooms (4.8-17) and names each
+ * Prime zone's room (`zone_room`, 4.8-19). Then a Prime run may mix rooms
+ * and zones like a Classic one, and zones sit under their room. Before 4.8
+ * a Prime run is rooms or zones (`clean_zone`).
+ */
+export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n), opts: { primeMixed?: boolean } = {}): SegmentsRole {
   const isPrime = r.generation === 'prime';
+  const mixed = !isPrime || !!opts.primeMixed;
   const selId = isPrime ? r.id('select', 'prime_zone_select') : zoneSelectId(hass, n);
   const sel = selId ? hass.states[selId] : undefined;
-  if (!sel || sel.state === 'unavailable') return { segments: [], zonesWithRooms: !isPrime };
+  if (!sel || sel.state === 'unavailable') return { segments: [], zonesWithRooms: mixed };
   const options = Array.isArray(sel.attributes?.options) ? (sel.attributes.options as unknown[]).map(String) : [];
   const segType = objAttr<string>(sel, 'segment_type');
   const zoneRoom = objAttr<string>(sel, 'zone_room');
@@ -543,7 +551,7 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
     key: idByName.has(o) ? `id:${idByName.get(o)}` : `name:${o}`,
     name: o,
     kind: kindOf(o),
-    parent: !isPrime && kindOf(o) === 'zone' && typeof zoneRoom[o] === 'string' ? zoneRoom[o] : null,
+    parent: mixed && kindOf(o) === 'zone' && typeof zoneRoom[o] === 'string' ? zoneRoom[o] : null,
     icon: typeof icons[o] === 'string' ? icons[o] : null,
     areaM2: typeof areas[o] === 'number' ? areas[o] : null,
   });
@@ -553,11 +561,11 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
   const ordered: Segment[] = [];
   for (const room of rooms) {
     ordered.push(room);
-    if (!isPrime) ordered.push(...zones.filter(z => z.parent === room.name));
+    if (mixed) ordered.push(...zones.filter(z => z.parent === room.name));
   }
   const roomNames = new Set(rooms.map(x => x.name));
-  ordered.push(...zones.filter(z => isPrime || !z.parent || !roomNames.has(z.parent)));
-  return { segments: ordered, zonesWithRooms: !isPrime };
+  ordered.push(...zones.filter(z => !mixed || !z.parent || !roomNames.has(z.parent)));
+  return { segments: ordered, zonesWithRooms: mixed };
 }
 
 // ── whole model ───────────────────────────────────────────────────────────

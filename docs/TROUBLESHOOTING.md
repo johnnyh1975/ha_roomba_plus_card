@@ -44,7 +44,7 @@ Update the integration to 4.7. Older versions draw their own dark background int
 **Applies to:** Classic robots.
 
 - The map is not matched to the robot's position yet: the tab says so and shows the coverage view below. It resolves after a few missions.
-- The robot does not report its own position (i series on older firmware, S9+, i3). → [How the map is drawn](explanations/map.md#whose-coordinates)
+- The robot does not report its own position (i series on older firmware, S9+, i3), and the integration is older than 4.8 or has not matched the map yet. → [How the map is drawn](explanations/map.md#whose-coordinates)
 - You switched the layer off: the chips below the map switch it back on.
 
 ## Areas in the wrong unit

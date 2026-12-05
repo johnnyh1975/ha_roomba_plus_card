@@ -344,6 +344,21 @@ describe('segmentsRole', () => {
     expect(r.segments.map(s => [s.name, s.kind])).toEqual([['Kitchen', 'room'], ['Carpet', 'zone']]);
   });
 
+  it('v3.3 — integration 4.8 (I19, I20): a Prime run mixes rooms and zones, zones sit under their room', () => {
+    const rows = [['select.combo_prime_zone_select', 'prime_zone_select', 'Kitchen', {
+      options: ['Kitchen', 'Office', 'Carpet', 'Hall rug'],
+      segment_type: { Kitchen: 'room', Office: 'room', Carpet: 'zone', 'Hall rug': 'zone' },
+      zone_room: { Carpet: 'Office' },
+    }]] as Parameters<typeof primeCombo>[0];
+    const r = segmentsRole(primeCombo(rows), 'combo', undefined, { primeMixed: true });
+    expect(r.zonesWithRooms).toBe(true);
+    expect(r.segments.map(s => [s.name, s.parent])).toEqual([['Kitchen', null], ['Office', null], ['Carpet', 'Office'], ['Hall rug', null]]);
+    // Negative control: before 4.8 the same select keeps zones apart.
+    const old = segmentsRole(primeCombo(rows), 'combo');
+    expect(old.zonesWithRooms).toBe(false);
+    expect(old.segments.find(s => s.name === 'Carpet')?.parent).toBeNull();
+  });
+
   it('nothing without a room select', () => {
     expect(segmentsRole(makeHass({ 'vacuum.roomba': st('docked') }), 'roomba').segments).toEqual([]);
   });

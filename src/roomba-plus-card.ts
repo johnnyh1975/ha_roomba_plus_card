@@ -42,7 +42,7 @@ import { roomsOverdueId } from './entity-ids.js';
 import { getMapView, setMapView } from './map-view-store.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, fetchIntegrationVersion, renderVersionNotice, VersionProblem } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -1150,7 +1150,9 @@ class RoombaPlusCard extends HTMLElement {
   /** What the dialog offers; `show_rooms: false` keeps rooms and zones out
    *  (favourites and suggestions stay). */
   private segs(): ReturnType<typeof segmentsRole> {
-    const r = segmentsRole(this._hass, this.robotName);
+    // v3.3 (I19/I20): from integration 4.8 a Prime run mixes rooms and zones.
+    const primeMixed = !!this.integrationVersion && (compareVersions(this.integrationVersion, PRIME_MIXED_RUNS_FROM) ?? -1) >= 0;
+    const r = segmentsRole(this._hass, this.robotName, undefined, { primeMixed });
     return this.config.show_rooms === false ? { ...r, segments: [] } : r;
   }
 

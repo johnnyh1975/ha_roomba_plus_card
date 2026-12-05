@@ -125,7 +125,8 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
     entityId, picture, cal, rooms, generation, attrs, state: s,
     // Prime polygons are in the robot's own coordinates (prime_room_map.py,
     // nothing to align); Classic only once the aligner has run.
-    poseSpace: generation === 'prime' || attrs.alignment_pending === false,
+    // v3.3: the integration names the frame since 4.8 (`frame`).
+    poseSpace: generation === 'prime' || (typeof attrs.frame === 'string' ? attrs.frame === 'pose' : attrs.alignment_pending === false),
   };
 }
 
@@ -168,6 +169,22 @@ export function trackerOwnPose(attrs: Record<string, unknown> | undefined): bool
   const a = attrs ?? {};
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   return num(a.x_mm) && num(a.y_mm) && a.position_source !== 'request';
+}
+
+/**
+ * v3.3 (integration 4.8, card I18): the frame a position is in, as the
+ * integration says it — `pose` (the robot's own, the aligned rooms map's)
+ * or `cloud_map`. Since 4.8 a position the robot was asked for is in the
+ * pose frame once the map is aligned, so it can be drawn (the i8+ of #38).
+ * Before 4.8 there is no `frame`: the card infers it as since 3.0.2 — the
+ * robot's own pose only. null: no position.
+ */
+export function trackerFrame(attrs: Record<string, unknown> | undefined): string | null {
+  const a = attrs ?? {};
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  if (!num(a.map_x_mm) && !num(a.x_mm)) return null;
+  if (typeof a.frame === 'string') return a.frame;
+  return trackerOwnPose(a) ? 'pose' : 'cloud_map';
 }
 
 /** A Classic rooms map whose coordinates are still the cloud map's own
@@ -326,13 +343,16 @@ export function renderMapZone(
   // trackerOwnPose; a Smart Map robot that is asked for its position fills
   // the grid in the cloud map's frame.
   const tracker = R.st('device_tracker', 'position');
-  const ownPose = model.generation === 'classic' && trackerOwnPose(tracker?.attributes);
+  const ownPose = model.generation === 'classic' && trackerFrame(tracker?.attributes) === 'pose';
   // The heatmap needs no position of its own: without a tracker entity
   // (disabled) it is drawn as up to 3.0.1; a tracker that shows no pose
   // of the robot's own — asked for, or none between requests — says the
-  // grid is in the cloud map's frame.
-  const gridInPoseFrame = !tracker || ownPose;
-  const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? R.st('image', 'coverage_map') : undefined;
+  // grid is in the cloud map's frame. v3.3: where the integration names the
+  // grid's frame (4.8, `frame` on coverage_map — always `pose`), that decides.
+  const covState = R.st('image', 'coverage_map');
+  const covFrame = covState?.attributes?.frame;
+  const gridInPoseFrame = typeof covFrame === 'string' ? covFrame === 'pose' : (!tracker || ownPose);
+  const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? covState : undefined;
   const covPic = cov?.attributes?.entity_picture;
   if (cov && typeof covPic === 'string') {
     const m = coverageLayerMatrix(cal, box, cov.attributes);

@@ -30,7 +30,7 @@ Room labels are buttons: with a keyboard, Tab reaches them and Enter picks them.
 
 The chips below the map switch layers off and on. The card remembers your choice per robot in this browser.
 
-A Smart Map robot that does not report its own position (i series on older firmware, S9+, i3) gets neither the robot nor the coverage on this map: the integration asks such a robot for its position in another frame, and the card does not draw what it cannot place. The coverage is still in History. → [How the map is drawn](../explanations/map.md)
+A Smart Map robot that does not report its own position (i series on older firmware, S9+, i3) is asked for it by the integration. From Roomba+ 4.8 the integration says which frame such a position is in, and once the map is matched the card draws the robot and the coverage as for any other robot. Before 4.8 it draws neither, because it cannot place them safely; the coverage is still in History. → [How the map is drawn](../explanations/map.md)
 
 ## Labels
 

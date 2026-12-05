@@ -59,5 +59,6 @@ The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — 
 |---|---|
 | 4.6 | How long a run will take, before the start; the room order while the robot cleans |
 | 4.7 | The room map lies on your theme's card colour |
+| 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms |
 
 Home Assistant **2025.5** or later.

@@ -97,6 +97,31 @@ describe('service payloads match the integration (B6)', () => {
     checkAgainstIntegration(calls);
   });
 
+  it('v3.3 — integration 4.8: a Prime run of a room and a zone goes through clean_room, in tap order (I19)', async () => {
+    const { _resetIntegrationVersionCache } = await import('../src/version-check');
+    _resetIntegrationVersionCache();
+    const calls: Call[] = [];
+    const hass = makeHass({
+      'vacuum.roomba': st('docked', { friendly_name: 'R' }),
+      'binary_sensor.roomba_prime_start_blocked': st('off'),   // marks a Prime robot
+      'select.roomba_prime_zone_select': st('Kitchen', { options: ['Kitchen', 'Carpet'], segment_type: { Kitchen: 'room', Carpet: 'zone' }, zone_room: { Carpet: 'Kitchen' } }),
+    });
+    hass.callWS = entryWS({ 'manifest/get': { version: '4.8.0b1' } }) as HomeAssistant['callWS'];
+    hass.callService = (async (d: string, sv: string, data: Record<string, unknown>) => { calls.push([d, sv, data]); }) as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.roomba', show_history: false }, hass);
+    await flush(10);
+    for (const key of ['name:Carpet', 'name:Kitchen']) {
+      const b = document.createElement('button');
+      b.setAttribute('data-clean-seg', key);
+      el.dispatchClick('clean-seg', b);
+    }
+    await el.runCleanRun();
+    expect(calls.find(c => c[1] === 'clean_room')?.[2]).toEqual({ entity_id: 'vacuum.roomba', room_name: ['Carpet', 'Kitchen'], ordered: true });
+    expect(calls.some(c => c[1] === 'clean_zone')).toBe(false);
+    checkAgainstIntegration(calls);
+    _resetIntegrationVersionCache();
+  });
+
   it('run_favorite', async () => {
     const { el, calls } = await cardRecording();
     const btn = document.createElement('button');

@@ -22,7 +22,8 @@ The same choice is on the map: tap the rooms there and the bar below the map lis
 **Applies to:** robots whose zones Roomba+ lists (Classic: integration 4.6.3 or later; Prime).
 
 - **Classic:** a zone sits under its room ("Zone: Under the table") and goes into the same run as the rooms, in its place in the order.
-- **Prime:** zones are a group of their own. A Prime robot cleans either rooms or zones in one run, so tapping a zone while rooms are picked asks first: *This robot cleans zones and rooms in separate runs. Clean only …?*
+- **Prime, Roomba+ 4.8 or later:** the same as Classic. A zone sits under its room and goes into the run with the rooms.
+- **Prime, before 4.8:** zones are a group of their own. A Prime robot then cleans either rooms or zones in one run, so tapping a zone while rooms are picked asks first: *This robot cleans zones and rooms in separate runs. Clean only …?*
 
 ## Options for this run
 

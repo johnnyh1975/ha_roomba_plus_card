@@ -10,7 +10,7 @@ What the card does not do yet, or cannot do, and why. Each item says which robot
 
 **Keep-out zones and learned obstacles are not on the room map.** **Applies to:** Classic robots. The integration publishes them in coordinates the card cannot yet place safely on the room map. Stuck spots are on the map; a keep-out zone shows as a 🚫 pin at its centre in the coverage view, not as its outline.
 
-**Robot and coverage are missing for some Smart Map robots.** **Applies to:** i series on older firmware, S9+, i3. Such a robot does not report its own position; the integration asks for it and gets cloud-map coordinates the card cannot place. → [How the map is drawn](map.md#whose-coordinates)
+**Robot and coverage are missing for some Smart Map robots.** **Applies to:** i series on older firmware, S9+, i3 — with Roomba+ before 4.8, or before the map is matched. Such a robot does not report its own position; the integration asks for it, and until the map is matched the answer is in the cloud map's coordinates. → [How the map is drawn](map.md#whose-coordinates)
 
 **Doors and furniture on a 900.** **Applies to:** 900 series. Only once the integration has matched the robot's map to its position data, which does not happen on every 900.
 
