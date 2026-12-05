@@ -1,6 +1,6 @@
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary, MissionRecord, HazardRecord, MissionExplain, MissionPath, MissionMapPayload } from '../types.js';
 import { robot } from '../registry.js';
-import { renderHeatmap, renderSkeletonHeatmap, firstWeekdayIndex, renderSparkline, normalisedWifiPct, wifiQualityFromHistogram, coverageExtentFromAttrs, coverageToImagePct, coverageToImagePctNum, coverageFrameStyles, missionResultText } from '../heatmap.js';
+import { renderHeatmap, renderSkeletonHeatmap, firstWeekdayIndex, renderSparkline, normalisedWifiPct, wifiQualityFromHistogram, coverageExtentFromAttrs, coverageToImagePct, coverageToImagePctNum, coverageFrameStyles, missionResultText, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../heatmap.js';
 import { renderMissionMapSvg } from '../mission-map.js';
 import { esc, timeSince, areaSqftFromEntity, roomLabelText } from '../utils.js';
 import { mapImageId, zoneSelectMapAttr } from '../entity-ids.js';
@@ -494,8 +494,8 @@ export function renderHistoryZone(
         </div>
         ${noExtentNote}
         <div class="rpc-coverage-legend">
-          <span style="color:#2f6bff">●</span> ${t(lang, 'history.highCoverage')}
-          <span style="color:var(--rpc-grey-mid,#9ca3af)">●</span> ${t(lang, 'history.rarelyCleaned')}
+          <span style="color:${COVERAGE_LEGEND_HIGH}">●</span> ${t(lang, 'history.highCoverage')}
+          <span style="color:${COVERAGE_LEGEND_LOW}">●</span> ${t(lang, 'history.rarelyCleaned')}
           ${legendPins}
         </div>
         ${f22FootnoteHtml}

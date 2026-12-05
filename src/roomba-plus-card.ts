@@ -642,7 +642,7 @@ class RoombaPlusCard extends HTMLElement {
         : main;
     }
 
-    applyPrimarySurface(this);
+    applyPrimarySurface(this, this.mount);
     const refocus = focusKey(this.root.activeElement);
     litRender(html`
       <ha-card class="rpc-card">

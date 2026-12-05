@@ -1,6 +1,6 @@
 import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
-import { esc } from '../utils.js';
+import { esc, weekdayTime } from '../utils.js';
 import { t, resolveLang } from '../i18n/index.js';
 
 export interface ScheduleZoneState {
@@ -8,26 +8,24 @@ export interface ScheduleZoneState {
   holdToggling: boolean;
 }
 
-function formatNextClean(stateStr: string, locale: string, lang: string): string {
+function formatNextClean(stateStr: string, locale: string, lang: string, timeZone?: string): string {
   if (!stateStr || stateStr === 'unavailable' || stateStr === 'unknown') return t(lang, 'schedule.noScheduleSet');
+  const d = new Date(stateStr);
+  if (isNaN(d.getTime())) return esc(stateStr);
   try {
-    const d = new Date(stateStr);
-    return d.toLocaleDateString(locale, { weekday: 'short' }) + ' '
-         + d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+    return esc(weekdayTime(d, locale, timeZone));
   } catch {
     return esc(stateStr);
   }
 }
 
 /** B2 — format a likely clean window timestamp as "Wed ~11:00" */
-function formatLikelyWindow(stateStr: string, locale: string): string {
+function formatLikelyWindow(stateStr: string, locale: string, timeZone?: string): string {
   if (!stateStr || stateStr === 'unavailable' || stateStr === 'unknown') return '';
   try {
     const d = new Date(stateStr);
     if (isNaN(d.getTime())) return '';   // Invalid Date — don't render "Invalid Date ~Invalid Date"
-    const day  = d.toLocaleDateString(locale, { weekday: 'short' });
-    const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
-    return `${day} ~${time}`;
+    return esc(weekdayTime(d, locale, timeZone, true));
   } catch {
     return '';
   }
@@ -96,7 +94,7 @@ export function renderScheduleZone(
   // ── B2: Next likely clean window ──
   let likelyWindowHtml = '';
   if (hasLikelyWindow) {
-    const formatted = formatLikelyWindow(likelyWindowEntity!.state, hass.language);
+    const formatted = formatLikelyWindow(likelyWindowEntity!.state, hass.language, hass.config?.time_zone);
     if (formatted) {
       likelyWindowHtml = `
         <div class="rpc-next-clean rpc-next-clean--likely">
@@ -114,7 +112,7 @@ export function renderScheduleZone(
   if (caps.hasOptimalWindow) {
     const optEntity = robot(hass, n).st('sensor', 'optimal_clean_window');
     if (optEntity && optEntity.state !== 'unavailable' && optEntity.state !== 'unknown') {
-      const formatted = formatNextClean(optEntity.state, hass.language, lang);
+      const formatted = formatNextClean(optEntity.state, hass.language, lang, hass.config?.time_zone);
       if (formatted && formatted !== t(lang, 'schedule.noScheduleSet')) {
         optimalWindowHtml = `
           <div class="rpc-next-clean rpc-next-clean--optimal">
@@ -177,7 +175,7 @@ export function renderScheduleZone(
           ${nextCleanEntity ? `
             <div class="rpc-next-clean">
               <span class="rpc-schedule-label">${t(lang, 'schedule.nextScheduled')}</span>
-              <span class="rpc-schedule-time">${formatNextClean(nextCleanEntity.state, hass.language, lang)}</span>
+              <span class="rpc-schedule-time">${formatNextClean(nextCleanEntity.state, hass.language, lang, hass.config?.time_zone)}</span>
             </div>` : ''}
           ${likelyWindowHtml}
           ${optimalWindowHtml}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { renderHeatmap, renderSkeletonHeatmap } from '../src/heatmap';
+import { renderHeatmap, renderSkeletonHeatmap, coverageCellColour, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../src/heatmap';
 import type { DaySummary } from '../src/types';
 
 describe('renderSkeletonHeatmap()', () => {
@@ -617,5 +617,21 @@ describe('missionResultText (C19 — no raw slugs)', () => {
     expect(missionResultText('cancelled_by_user', 'fr')).toBe('annulée');
     expect(missionResultText('error_battery', 'it')).toBe('errore');
     expect(missionResultText('teleported', 'en')).not.toContain('_');
+  });
+});
+
+describe('coverageCellColour() — v3.2.1, the integration\'s heatmap colours', () => {
+  it('follows grid_store.py render_heatmap: (30·(1−w), 100·(1−w), 255·w)', () => {
+    expect(coverageCellColour(1)).toBe('rgb(0, 0, 255)');
+    expect(coverageCellColour(0)).toBe('rgb(30, 100, 0)');
+    expect(coverageCellColour(0.5)).toBe('rgb(15, 50, 128)');
+  });
+  it('clamps the weight', () => {
+    expect(coverageCellColour(2)).toBe(coverageCellColour(1));
+    expect(coverageCellColour(-1)).toBe(coverageCellColour(0));
+  });
+  it('the legend dots: a cell visited nearly always, one rarely', () => {
+    expect(COVERAGE_LEGEND_HIGH).toBe('rgb(0, 0, 255)');
+    expect(COVERAGE_LEGEND_LOW).toBe(coverageCellColour(0.15));
   });
 });

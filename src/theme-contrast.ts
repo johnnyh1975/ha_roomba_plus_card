@@ -41,12 +41,43 @@ export function pillColours(cardBg: string | undefined, text: string | undefined
   };
 }
 
+/**
+ * v3.2.1: secondary text that reads. The card writes much of its content in
+ * the theme's `--secondary-text-color` — the lines under the header, labels,
+ * legends. Some themes make it so light that it no longer reads: a user's
+ * theme had #bdbfc3 on white, 1.8:1. Where it is below 4.5:1 on the card's
+ * background, it is mixed toward the theme's main text colour just enough;
+ * a theme that reads keeps its colour (null). Unparseable colours: null.
+ */
+export function readableSecondaryText(cardBg: string | undefined, secondary: string | undefined, text: string | undefined): string | null {
+  const bg = parseCssColor(cardBg);
+  const fg = parseCssColor(secondary);
+  const main = parseCssColor(text);
+  if (!bg || !fg || !main) return null;
+  if (contrastRatio(fg, bg) >= WCAG_AA_TEXT_CONTRAST) return null;
+  for (let k = 1; k <= 20; k++) {
+    const t = k / 20;
+    const mixed = fg.map((c, i) => Math.round(c + (main[i] - c) * t)) as Rgb;
+    if (contrastRatio(mixed, bg) >= WCAG_AA_TEXT_CONTRAST) return cssRgb(mixed);
+  }
+  return cssRgb(main);
+}
+
 /** Sets `--rpc-primary-bg` / `--rpc-primary-fg` and the pill colours on the
  *  card from the theme it sits in; a theme switch is picked up at the next
- *  render. */
-export function applyPrimarySurface(host: HTMLElement): void {
+ *  render. v3.2.1: a secondary text colour that would not read is replaced
+ *  on `content` (the element holding the card and its dialog) — not on the
+ *  host, so the theme's own value is read again at every render. */
+export function applyPrimarySurface(host: HTMLElement, content?: HTMLElement): void {
   if (typeof getComputedStyle !== 'function') return;
   const cs = getComputedStyle(host);
+  if (content) {
+    const secondary = readableSecondaryText(
+      cs.getPropertyValue('--ha-card-background') || cs.getPropertyValue('--card-background-color'),
+      cs.getPropertyValue('--secondary-text-color'), cs.getPropertyValue('--primary-text-color'));
+    if (secondary === null) content.style.removeProperty('--secondary-text-color');
+    else if (content.style.getPropertyValue('--secondary-text-color') !== secondary) content.style.setProperty('--secondary-text-color', secondary);
+  }
   const { bg, fg } = primarySurface(cs.getPropertyValue('--primary-color'), cs.getPropertyValue('--text-primary-color'));
   const vars: Record<string, string> = {
     '--rpc-primary-bg': bg, '--rpc-primary-fg': fg,

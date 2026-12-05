@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderScheduleZone, ScheduleZoneState } from '../../src/zones/schedule-zone';
 import { makeHass, defaultCaps, baseConfig, st } from '../helpers';
+import { nextRun } from '../../src/header';
 
 const n = 'roomba';
 
@@ -166,5 +167,18 @@ describe('renderScheduleZone() — F15 optimal window', () => {
       baseConfig, capsWithOptimal, n, defaultState,
     );
     expect(html).toContain('rpc-zone4');
+  });
+});
+
+describe('renderScheduleZone() — v3.2.1, one format with the header', () => {
+  it('the next run reads as in the header: same day format, Home Assistant\'s time zone', () => {
+    const hass = makeHass({ [`sensor.${n}_next_clean`]: st('2026-12-07T08:00:00Z') });
+    hass.language = 'de';
+    // A zone no test machine runs in: the panel must not use the browser's.
+    hass.config = { ...(hass.config ?? {}), time_zone: 'Asia/Tokyo' } as typeof hass.config;
+    const header = nextRun(hass, n, 'de', Date.parse('2026-12-05T08:00:00Z'));
+    expect(header).toContain('17:00');            // 08:00 UTC in Tokyo
+    const html = renderScheduleZone(hass, baseConfig, defaultCaps, n, defaultState);
+    expect(html).toContain(header!);
   });
 });

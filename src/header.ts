@@ -35,7 +35,7 @@ import { html, nothing, TemplateResult } from 'lit-html';
 import { robot } from './registry.js';
 import { statusRole, errorRole, readinessRole, connectivityRole, batteryRole } from './robot-model.js';
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './types.js';
-import { timeSince, formatState, areaSqftFromEntity, isMetricSystem } from './utils.js';
+import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, weekdayTime } from './utils.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
 import { trackerId } from './entity-ids.js';
 import { t, resolveLang } from './i18n/index.js';
@@ -194,7 +194,7 @@ export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Da
   }
   if (!when || Number.isNaN(when.getTime()) || when.getTime() < now) return null;
   try {
-    return new Intl.DateTimeFormat(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(when);
+    return weekdayTime(when, locale, timeZone);
   } catch {
     return when.toLocaleString();
   }
