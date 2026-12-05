@@ -18,6 +18,19 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # vitest and its coverage plugin pin each other's exact version (peer
+    # dependency), so one without the other can never install: both PRs of
+    # Dec 2026 (#50, #51) failed at `npm ci`. One PR for the pair.
+    groups:
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+    ignore:
+      # The types follow the Node version CI runs on (ci.yml `node-version`),
+      # not the newest Node: a major bump comes with that change, by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # The workflow files themselves (actions/checkout, actions/setup-node,
   # github/codeql-action, softprops/action-gh-release, etc.) — same

@@ -24,7 +24,8 @@ name: Release
 #    safe first test: use a throwaway tag like v0.0.1-test, then delete the
 #    resulting release + tag afterwards from the Releases page if it was just a test.
 #    Manual runs build from whichever branch is selected in the dropdown (defaults
-#    to main) — the new tag is created pointing at that commit.
+#    to main) — the new tag is created pointing at that commit. Either way the
+#    full CI (ci.yml) runs on that commit first; the release waits for it.
 
 on:
   push:
@@ -41,12 +42,23 @@ permissions:
   contents: write
 
 jobs:
+  # The full CI (ci.yml) on the commit being released: unit tests with their
+  # coverage thresholds, the browser tests in Chromium and WebKit, the
+  # integration contract and the version badge. Until 3.3.0-b1 a release ran
+  # only type check, unit tests and build, and a beta built from a branch got
+  # no browser test at all, since ci.yml runs on main and pull requests only.
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build-and-release:
+    needs: ci
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Derive version from tag
         id: version
@@ -71,23 +83,15 @@ jobs:
           fi
           echo "Version check passed: $PACKAGE_VERSION"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - run: npm ci
 
-      # Zero-failure-before-packaging as a pipeline gate, same as
-      # ha_roomba_plus's release.yml — placed right after the cheap
-      # version-string check, before spending any time on release-notes
-      # lookup or the build itself.
-      - name: Type check
-        run: npm run check
-
-      - name: Tests
-        run: npm test
-
+      # The tests ran in the `ci` job above; this one builds the asset that
+      # gets attached and makes sure it is the committed one.
       - name: Build
         run: npm run build
 
@@ -111,7 +115,7 @@ jobs:
           fi
 
       - name: Create GitHub Release with asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           # The commit that was built — not the default branch. Without it a
