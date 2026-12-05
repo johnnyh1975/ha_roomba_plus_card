@@ -1,12 +1,21 @@
+// @vitest-environment happy-dom
 /** v3.0 C — map-zone.ts: the Map tab on image.*_rooms_map. */
 import { describe, it, expect } from 'vitest';
+import { nothing } from 'lit-html';
 import {
-  renderMapZone, roomsMapUsable, contentBoxPx, toBoxPct, frameStyles, coverageLayerMatrix, trackerOwnPose, MapLayer,
+  renderMapZone as renderMapTemplate, roomsMapUsable, contentBoxPx, toBoxPct, frameStyles, coverageLayerMatrix, trackerOwnPose, MapLayer,
 } from '../../src/zones/map-zone';
 import { buildCalibrationTransform, applyAffine } from '../../src/calibration';
 import { classicI7, primeCombo } from '../fixtures/robots';
 import { baseConfig, defaultCaps, escapeRegExp } from '../helpers';
 import type { HazardRecord } from '../../src/types';
+import { toHtml } from '../lit-string';
+
+/** v3.2 (R6): the zone is a lit template; the tests read its markup. */
+const renderMapZone = (...a: Parameters<typeof renderMapTemplate>): string => {
+  const r = renderMapTemplate(...a);
+  return r === nothing ? '' : toHtml(r);
+};
 
 // The integration's own rooms-map render (image.py _render_rooms_png):
 // square 600 px, one scale from the larger span, y flipped.
@@ -57,7 +66,7 @@ const at = (x: number, y: number) => {
 };
 
 const caps = { ...defaultCaps, hasSmartZones: true, hasRoomsMap: true };
-const state = (o: Partial<{ mapOrder: Map<string, number>; hazards: HazardRecord[]; hiddenLayers: Set<MapLayer> }> = {}) => ({
+const state = (o: Partial<{ mapOrder: Map<string, number>; hazards: HazardRecord[]; hiddenLayers: Set<MapLayer>; widthPx: number }> = {}) => ({
   mapOrder: new Map<string, number>(), hazards: [] as HazardRecord[], hiddenLayers: new Set<MapLayer>(), ...o,
 });
 
@@ -253,6 +262,19 @@ describe('renderMapZone — Classic, aligned', () => {
     expect(bar).toContain('data-clean-clear');
     expect(bar).not.toContain('data-clean-start');
   });
+  // v3.2 (U15): on a narrow map, labels step down to what fits; a mark
+  // still names its room to screen readers and on hover.
+  it('narrow map: labels that do not fit become marks with the room\'s name', () => {
+    const narrow = renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, widthPx: 120 }));
+    const mark = narrow.match(/<button class="rpc-room-label rpc-room-label--mark"[^>]*>/)?.[0] ?? '';
+    expect(mark).toMatch(/aria-label="(Kitchen|Hall)"/);
+    expect(mark).toMatch(/title="(Kitchen|Hall)/);
+    // negative control: a wide map keeps the text
+    expect(renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, widthPx: 900 }))).not.toContain('rpc-room-label--mark');
+  });
+  it('picking rooms dims the heatmap', () => {
+    expect(renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, mapOrder: new Map([['Hall', 1]]) }))).toContain('rpc-map-wrap--picking');
+  });
   it('no bar while nothing is picked', () => {
     expect(renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards }))).not.toContain('rpc-map-selbar');
   });
@@ -266,7 +288,7 @@ describe('renderMapZone — Classic, aligned', () => {
     expect(html).toContain('rpc-pin-stuck_events');
     expect(html).not.toContain('rpc-pin-keepout');
     expect(html).toContain('🚪');
-    expect(html).toMatch(new RegExp(`rpc-map-robot" style="${at(6000, 1500)}`));
+    expect(html).toMatch(new RegExp(`rpc-map-robot"[^>]*style="${at(6000, 1500)}`));
   });
   it('layer chips for what exists', () => {
     for (const l of ['coverage', 'stuck', 'details', 'robot']) expect(html).toContain(`data-map-layer="${l}"`);
@@ -319,8 +341,12 @@ describe('renderMapZone — Prime', () => {
     expect(html).toContain('data-room-poly="Kitchen"');
     expect(html).toMatch(new RegExp(`${at(2000, 1500)}"[^>]*data-room-label="Kitchen"`));
   });
-  it('floor selector from prime_map', () => {
-    expect(html).toContain('data-cycle-entity="select.combo_prime_map"');
+  // v3.2 (U16): a real menu, not a button that steps to the next floor.
+  it('floor selector from prime_map is a select with every floor', () => {
+    const sel = html.match(/<select[^>]*data-select-entity="select.combo_prime_map"[^>]*>[^]*?<\/select>/)?.[0] ?? '';
+    expect(sel).toContain('aria-labelledby="rpc-map-floor-label"');
+    expect((sel.match(/<option/g) ?? []).length).toBeGreaterThan(2);
+    expect(html).not.toContain('data-cycle-entity');
   });
   it('no Classic-only layers', () => {
     expect(html).not.toContain('rpc-map-coverage');
@@ -352,7 +378,7 @@ describe('negative controls', () => {
 describe('renderMapZone — v3.0 bug-hunt fixes', () => {
   it('robot pose: axes swapped into the map frame (negative control: unswapped is off-map)', () => {
     const swapped = classicMap(true, {}, [['device_tracker.i7', 'position', 'Docked', { x_mm: 1500, y_mm: 6000 }]]);
-    expect(renderMapZone(swapped, baseConfig, caps, 'i7', state())).toMatch(new RegExp(`rpc-map-robot" style="${at(6000, 1500)}`));
+    expect(renderMapZone(swapped, baseConfig, caps, 'i7', state())).toMatch(new RegExp(`rpc-map-robot"[^>]*style="${at(6000, 1500)}`));
     const raw = classicMap(true, {}, [['device_tracker.i7', 'position', 'Docked', { x_mm: 6000, y_mm: 1500 }]]);
     expect(renderMapZone(raw, baseConfig, caps, 'i7', state())).not.toContain('rpc-map-robot');
   });
@@ -407,7 +433,7 @@ describe('trackerMapPosition — I11', () => {
   });
   it('render: the map-frame pair wins over the raw pose (negative control: raw alone would be off-map)', () => {
     const hass = classicMap(true, {}, [['device_tracker.i7', 'position', 'Cleaning', { x_mm: 6000, y_mm: 1500, map_x_mm: 6000, map_y_mm: 1500 }]]);
-    expect(renderMapZone(hass, baseConfig, caps, 'i7', state())).toMatch(new RegExp(`rpc-map-robot" style="${at(6000, 1500)}`));
+    expect(renderMapZone(hass, baseConfig, caps, 'i7', state())).toMatch(new RegExp(`rpc-map-robot"[^>]*style="${at(6000, 1500)}`));
     const raw = classicMap(true, {}, [['device_tracker.i7', 'position', 'Cleaning', { x_mm: 6000, y_mm: 1500 }]]);
     expect(renderMapZone(raw, baseConfig, caps, 'i7', state())).not.toContain('rpc-map-robot');
   });

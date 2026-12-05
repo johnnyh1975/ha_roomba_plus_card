@@ -11,6 +11,8 @@
  * health, dirt detection, dock health) slot into, instead of growing render().
  */
 import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, RobotCapabilities, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
+import { html, nothing, TemplateResult } from 'lit-html';
+import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { TabId } from './tabs.js';
 import { renderHistoryZone } from './zones/history-zone.js';
 import { renderHealthZone } from './zones/health-zone.js';
@@ -43,8 +45,10 @@ export interface TabContentContext {
   hazards: HazardRecord[];
   /** v3.2: rooms in the clean draft → their place in the run. */
   mapOrder: ReadonlyMap<string, number>;
-  /** v3.0 C: map layers switched off this session. */
+  /** v3.0 C: map layers switched off (v3.2: kept per robot). */
   hiddenMapLayers: Set<MapLayer>;
+  /** v3.2 (U15): width of the map frame as last drawn, px. */
+  mapWidthPx?: number;
 
   // health state
   openPopover: string | null;
@@ -74,7 +78,7 @@ export interface TabContentContext {
  * Compose the HTML for the given tab. Returns '' for an unknown/null tab.
  * Verbatim relocation of render()'s tab switch — behaviour identical.
  */
-export function renderTabContent(tab: TabId | null, ctx: TabContentContext): string {
+export function renderTabContent(tab: TabId | null, ctx: TabContentContext): string | TemplateResult {
   const { hass, config, caps, robotName, isMetric } = ctx;
 
   switch (tab) {
@@ -83,13 +87,13 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       // the 2.x coverage view otherwise (rooms map absent, not calibrated,
       // or no rooms yet).
       if (caps.hasRoomsMap) {
-        const html = renderMapZone(hass, config, caps, robotName,
-          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers });
+        const map = renderMapZone(hass, config, caps, robotName,
+          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers, widthPx: ctx.mapWidthPx });
         // A Classic map not yet matched to the robot's pose cannot carry
         // the heatmap and pins (different frames); 2.5 showed them, so the
         // coverage view follows below the rooms map until alignment.
-        if (html && !(caps.hasCoverageImage && classicMapUnaligned(hass, robotName))) return html;
-        if (html) return html + coverageView(ctx);
+        if (map !== nothing && !(caps.hasCoverageImage && classicMapUnaligned(hass, robotName))) return map;
+        if (map !== nothing) return html`${map}${unsafeHTML(coverageView(ctx))}`;
       }
       return coverageView(ctx);
 

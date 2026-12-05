@@ -32,7 +32,6 @@ export type ClickActionKey =
   | 'close-day'
   | 'settings-toggle'
   | 'switch-entity'
-  | 'cycle-entity'
   | 'lifetime-toggle'
   | 'history-tab'
   | 'fav-entity'
@@ -85,7 +84,6 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-close-day]', 'close-day'],
   ['[data-settings-toggle]', 'settings-toggle'],
   ['[data-switch-entity]', 'switch-entity'],
-  ['[data-cycle-entity]', 'cycle-entity'],
   ['[data-lifetime-toggle]', 'lifetime-toggle'],
   ['[data-history-tab]', 'history-tab'],
   ['[data-fav-entity]', 'fav-entity'],

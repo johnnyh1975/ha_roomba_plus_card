@@ -488,13 +488,15 @@ export const STYLES = `
   }
   .rpc-setting-toggle:hover { color: var(--primary-text-color); }
   .rpc-setting-on { color: var(--rpc-green-text) !important; }
-  .rpc-setting-cycle {
+  /* v3.2 (U16): select entities as real menus */
+  .rpc-select {
     background: var(--secondary-background-color, #f3f4f6);
     border: 1px solid var(--divider-color, rgba(0,0,0,.15));
-    border-radius: 6px; padding: 3px 8px; font-size: var(--rpc-fs-m);
-    cursor: pointer; font-family: inherit; color: var(--primary-text-color);
+    border-radius: 6px; padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
+    cursor: pointer; font-family: inherit; color: var(--primary-text-color); max-width: 100%;
   }
-  .rpc-setting-cycle:hover { opacity: 0.8; }
+  .rpc-select:disabled { opacity: .6; cursor: default; }
+  .rpc-map-floor-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
 
   /* C1 — Lifetime stats */
   .rpc-lifetime-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 10px 0 0; }
@@ -607,11 +609,18 @@ export const STYLES = `
   .rpc-map-coverage { position: absolute; opacity: 0.75; pointer-events: none; }
   .rpc-room-poly--static { cursor: default; fill-opacity: 0.04; }
   .rpc-room-label--static { cursor: default; opacity: 0.85; }
+  /* v3.2 (U17): the robot stands out from any heatmap and any theme — a
+     white-ringed dark disc with a halo, in no colour the heatmap uses. */
   .rpc-map-robot {
-    position: absolute; width: 12px; height: 12px; transform: translate(-50%, -50%);
-    border-radius: 50%; background: var(--primary-color, #2563eb); border: 2px solid #fff;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, .3); pointer-events: none;
+    position: absolute; width: 16px; height: 16px; transform: translate(-50%, -50%);
+    border-radius: 50%; background: #111; border: 3px solid #fff;
+    box-shadow: 0 0 0 2px #111, 0 0 10px 3px rgba(0,0,0,.45); pointer-events: none; z-index: 2;
   }
+  /* v3.2 (U11): while rooms are picked the heatmap steps back. */
+  .rpc-map-wrap--picking .rpc-map-coverage { opacity: 0.3; }
+  /* v3.2 (U15): a label that only fits as a mark */
+  .rpc-room-label--mark { padding: 1px 3px; }
+  .rpc-room-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; vertical-align: middle; opacity: .7; }
   /* v3.0 A5 — wide card: map column | header + tabs */
   .rpc-two-col { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .rpc-col-map { position: sticky; top: 0; }

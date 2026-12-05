@@ -37,6 +37,7 @@ import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole } from 
 import { favoriteList } from './favorites.js';
 import { callServiceWithResponse } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
+import { getMapView, setMapView } from './map-view-store.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
 import { checkMinimums, fetchIntegrationVersion, renderVersionNotice, VersionProblem } from './version-check.js';
@@ -51,7 +52,7 @@ import { STYLES } from './styles.js';
 /** Attributes that name a control across re-renders (U30). */
 const FOCUS_KEYS = [
   'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-reset',
-  'data-action', 'data-switch-entity', 'data-cycle-entity', 'data-history-tab',
+  'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
   'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
   'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-attention', 'data-household-back',
@@ -69,6 +70,9 @@ export function focusKey(el: Element | null): string | null {
   }
   return null;
 }
+
+/** A zone's markup: a lit template as it is, a string through unsafeHTML. */
+const asTemplate = (c: string | TemplateResult) => typeof c === 'string' ? unsafeHTML(c) : c;
 
 class RoombaPlusCard extends HTMLElement {
   private config!: CardConfig;
@@ -144,7 +148,19 @@ class RoombaPlusCard extends HTMLElement {
   private openMissionMap: { recordId: string; data: MissionMapPayload | null; status?: 'absent' | 'error' } | null = null;
   private lifetimeExpanded = false;      // C1: lifetime stats footer expanded
   /** v3.0 C: Map tab layers switched off this session. */
-  private hiddenMapLayers = new Set<MapLayer>();
+  /** v3.2 (X9): map layers switched off, per robot, kept across reloads
+   *  (map-view-store.ts). */
+  private hiddenLayersByRobot = new Map<string, Set<MapLayer>>();
+  private get hiddenMapLayers(): Set<MapLayer> {
+    let s = this.hiddenLayersByRobot.get(this.activeRobot);
+    if (!s) {
+      s = new Set(getMapView(this.activeRobot)?.hidden ?? []);
+      this.hiddenLayersByRobot.set(this.activeRobot, s);
+    }
+    return s;
+  }
+  /** v3.2 (U15): map frame width as last drawn, px (0: not yet known). */
+  private mapWidthPx = 0;
   private historyTab: 'calendar' | 'coverage' = 'calendar'; // F7: active tab in history zone
   private apiClient: MissionApiClient | null = null;
   /** v2.5.0: components below the card's minimum (version-check.ts). */
@@ -220,6 +236,9 @@ class RoombaPlusCard extends HTMLElement {
         const wide = isWideCard(w, this.wide);
         if (wide !== this.wide) {
           this.wide = wide;
+          this.requestUpdate();
+        } else if (this.mapWidthPx > 0) {
+          // The map follows the card's width: measure it again after a render.
           this.requestUpdate();
         }
       });
@@ -585,7 +604,7 @@ class RoombaPlusCard extends HTMLElement {
       openDay: this.openDay, dayMissions: this.dayMissions, openDaySummary: this.openDaySummary,
       openExplain: this.openExplain, openReplay: this.openReplay, openMissionMap: this.openMissionMap,
       lifetimeExpanded: this.lifetimeExpanded, historyTab: this.historyTab, hazards: hs.hazards,
-      mapOrder, hiddenMapLayers: this.hiddenMapLayers,
+      mapOrder, hiddenMapLayers: this.hiddenMapLayers, mapWidthPx: this.mapWidthPx,
       openPopover: this.openPopover,
       resetting: this.resettingKey && this.ops.pending(`reset:${this.resettingKey}`) ? this.resettingKey : null,
       resetError: err && err.key.startsWith('reset:') ? err.key.slice('reset:'.length) : null,
@@ -603,9 +622,9 @@ class RoombaPlusCard extends HTMLElement {
     };
     const tabPanel = this.tabCollapsed || panelTab === null ? nothing : html`
       <div class="rpc-tab-panel" id=${TAB_PANEL_ID} role="tabpanel" aria-labelledby=${tabButtonId(panelTab)}>
-        ${unsafeHTML(renderTabContent(panelTab, tabCtx))}
+        ${asTemplate(renderTabContent(panelTab, tabCtx))}
       </div>`;
-    const mapColumn = twoCol ? unsafeHTML(renderTabContent('map', { ...tabCtx, mapColumn: true })) : nothing;
+    const mapColumn = twoCol ? asTemplate(renderTabContent('map', { ...tabCtx, mapColumn: true })) : nothing;
 
     // v3.0.3 (C7): the household summary is built for its view only.
     let body: TemplateResult;
@@ -635,6 +654,7 @@ class RoombaPlusCard extends HTMLElement {
           @close=${() => this.closeDialog(true)}>${renderCleanDialog(this.dialogProps(caps, segs, lang))}</dialog>` : nothing}
     `, this.mount);
     this.syncDialog();
+    this.measureMap();
     // v3.1 (U30): the header and the tab bar keep their elements across
     // renders. The zones still built as strings are replaced when their
     // markup changes; the control that had focus there gets it back.
@@ -751,6 +771,21 @@ class RoombaPlusCard extends HTMLElement {
   };
 
   private readonly handleDelegatedChange = (e: Event): void => {
+    // v3.2 (U16): a select entity's menu (floor, carpet boost, passes).
+    const sel = (e.target as Element | null)?.closest('[data-select-entity]') as HTMLSelectElement | null;
+    if (sel) {
+      e.stopPropagation();
+      const entityId = sel.dataset.selectEntity!;
+      const before = sel.dataset.current ?? '';
+      const option = sel.value;
+      if (option === before) return;
+      void this.runService(`select:${entityId}`, 'select', 'select_option', { entity_id: entityId, option }).then(() => {
+        // Refused: back to the robot's value (the markup did not change, so
+        // a render would not reset it).
+        if (this.ops.error()?.key === `select:${entityId}`) sel.value = before;
+      });
+      return;
+    }
     const el = (e.target as Element | null)?.closest('[data-robot-select]') as HTMLSelectElement | null;
     if (!el) return;
     e.stopPropagation();
@@ -979,23 +1014,6 @@ class RoombaPlusCard extends HTMLElement {
         return;
       }
 
-      case 'cycle-entity': {
-        const entityId = ds.cycleEntity!;
-        // B6 (v2.1.0): defensive parse — malformed data-cycle-options must not
-        // throw the whole handler.
-        let options: string[] = [];
-        try {
-          options = JSON.parse(ds.cycleOptions ?? '[]') as string[];
-        } catch {
-          options = [];
-        }
-        const current  = ds.cycleCurrent ?? '';
-        const idx      = options.indexOf(current);
-        const next     = options.length > 0 ? options[(idx + 1) % options.length] : null;
-        if (next) this.runService(`select:${entityId}`, 'select', 'select_option', { entity_id: entityId, option: next });
-        return;
-      }
-
       case 'fav-id': {
         // v3.0 B4: favourites from the vacuum's `favorites` attribute, both
         // generations, started through the integration's service.
@@ -1023,10 +1041,12 @@ class RoombaPlusCard extends HTMLElement {
       }
 
       case 'map-layer': {
-        // v3.0 C: switch a Map tab layer on/off (session only).
+        // v3.0 C: switch a Map tab layer on/off; v3.2 (X9): kept per robot.
         const layer = ds.mapLayer as MapLayer;
-        if (this.hiddenMapLayers.has(layer)) this.hiddenMapLayers.delete(layer);
-        else this.hiddenMapLayers.add(layer);
+        const hidden = this.hiddenMapLayers;
+        if (hidden.has(layer)) hidden.delete(layer);
+        else hidden.add(layer);
+        setMapView(this.activeRobot, { hidden: [...hidden] });
         this.requestUpdate();
         return;
       }
@@ -1189,6 +1209,17 @@ class RoombaPlusCard extends HTMLElement {
 
   private closeDialogIfOk(opKey: string): void {
     if (this.dialogOpen && this.ops.error()?.key !== opKey) this.closeDialog(true);
+  }
+
+  /** v3.2 (U15): the map frame's width decides which labels fit. Measured
+   *  after a render; a change of more than a few px draws again (once —
+   *  the width does not depend on the labels). */
+  private measureMap(): void {
+    const w = Math.round((this.root.querySelector('.rpc-map-wrap') as HTMLElement | null)?.clientWidth ?? 0);
+    if (w > 0 && Math.abs(w - this.mapWidthPx) > 8) {
+      this.mapWidthPx = w;
+      this.requestUpdate();
+    }
   }
 
   /** Open the native dialog modally once it is in the DOM. */

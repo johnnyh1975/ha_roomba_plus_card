@@ -37,7 +37,7 @@ function picture(turn: Turn): { w: number; h: number; url: string } {
   return { w, h, url: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') };
 }
 
-export interface Scenario { turn?: Turn; mirror?: boolean; vacuum?: string; robotAt?: [number, number]; lang?: string }
+export interface Scenario { turn?: Turn; mirror?: boolean; vacuum?: string; robotAt?: [number, number]; lang?: string; width?: number; areas?: boolean }
 
 export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]> {
   const turn = sc.turn ?? 0, mirror = !!sc.mirror;
@@ -56,7 +56,8 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     ['vacuum.i7', null, sc.vacuum ?? 'docked', { friendly_name: 'i7', supported_features: 16383 }],
     ['sensor.i7_battery', null, '88', { device_class: 'battery', unit_of_measurement: '%' }],
     ['sensor.i7_phase', 'phase', 'charging', {}],
-    ['select.i7_cloud_zone_abc', 'cloud_smart_zone_select', names[0], { options: names, is_active_map: true }],
+    ['select.i7_cloud_zone_abc', 'cloud_smart_zone_select', names[0], { options: names, is_active_map: true,
+      ...(sc.areas ? { region_areas_m2: { Living: 24.8, Kitchen: 13.5, Bedroom: 19.3, Office: 22.5 } } : {}) }],
     // The integration gives the map-frame position (map_x_mm) beside the
     // robot's own pose, whose axes are swapped (trackerMapPosition).
     ['device_tracker.i7', 'position', 'home', { map_x_mm: rx, map_y_mm: ry, x_mm: ry, y_mm: rx }],
@@ -66,7 +67,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   page.on('pageerror', e => errors.push(e.message));
   await page.setContent(`<!doctype html><html lang="${sc.lang ?? 'en'}"><head><meta charset="utf-8"><style>
     html { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --card-background-color:#fff; --text-primary-color:#fff }
-    body { margin:0; padding:16px; font-family: sans-serif } #host { width: 400px }</style></head><body><div id="host"></div></body></html>`);
+    body { margin:0; padding:16px; font-family: sans-serif } #host { width: ${sc.width ?? 400}px }</style></head><body><div id="host"></div></body></html>`);
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
   await page.evaluate(({ rows, lang }) => {

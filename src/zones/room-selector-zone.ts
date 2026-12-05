@@ -1,7 +1,8 @@
 import { HomeAssistant, CardConfig } from '../types.js';
-import { esc, formatState } from '../utils.js';
+import { esc } from '../utils.js';
 import { cleanOptionsRole, CleanSwitchKey } from '../robot-model.js';
 import { t, resolveLang } from '../i18n/index.js';
+import { entitySelectHtml } from '../entity-select.js';
 
 /**
  * F3b: Render the settings panel (edge clean, always finish, carpet boost,
@@ -53,24 +54,12 @@ export function renderSettingsPanel(
         ${opts.carpetBoost ? `
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="rpc-setting-carpet">${t(lang, 'settings.carpetBoost')}</span>
-            <button class="rpc-setting-cycle"
-                    aria-describedby="rpc-setting-carpet"
-                    data-cycle-entity="${esc(opts.carpetBoost.id)}"
-                    data-cycle-options="${esc(JSON.stringify(opts.carpetBoost.options))}"
-                    data-cycle-current="${esc(opts.carpetBoost.state)}">
-              ${esc(formatState(hass, opts.carpetBoost.id))} <span aria-hidden="true">▼</span>
-            </button>
+            ${entitySelectHtml(hass, opts.carpetBoost.id, opts.carpetBoost.options, { labelledBy: 'rpc-setting-carpet' })}
           </div>` : ''}
         ${opts.passes && passList.length > 1 ? `
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="rpc-setting-passes">${t(lang, 'settings.passes')}</span>
-            <button class="rpc-setting-cycle"
-                    aria-describedby="rpc-setting-passes"
-                    data-cycle-entity="${esc(opts.passes.id)}"
-                    data-cycle-options="${esc(JSON.stringify(passList))}"
-                    data-cycle-current="${esc(opts.passes.state)}">
-              ${esc(formatState(hass, opts.passes.id))} <span aria-hidden="true">▼</span>
-            </button>
+            ${entitySelectHtml(hass, opts.passes.id, passList, { labelledBy: 'rpc-setting-passes' })}
           </div>` : ''}
       </div>
     `;

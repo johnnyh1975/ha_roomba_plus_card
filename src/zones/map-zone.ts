@@ -25,17 +25,26 @@
  * so a long, narrow home is not a strip in a dark square (#20).
  *
  * Layers that exist can be switched off (chips under the map); the card
- * keeps the set of switched-off layers for the session.
+ * keeps the switched-off layers per robot (map-view-store.ts).
+ *
+ * v3.2 (R6): a lit-html template — the picture, the overlay and the labels
+ * keep their elements across updates (no reload of the picture, focus stays
+ * on a room). Labels take the form that fits (label-layout.ts, U15), the
+ * floor is a real menu (U16), the robot a ringed marker (U17).
  */
 import type { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord, HAState } from '../types.js';
 import { robot, Generation } from '../registry.js';
 import { roomsRole } from '../robot-model.js';
 import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX, Affine, affineFrom3, invertAffine, composeAffine } from '../calibration.js';
 import { coverageExtentFromAttrs, coverageUnit } from '../heatmap.js';
-import { esc, timeSince, roomLabelText, isMetricSystem } from '../utils.js';
+import { html, svg, nothing, TemplateResult } from 'lit-html';
+import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
+import { timeSince, roomLabelText, isMetricSystem } from '../utils.js';
 import { roomIconHtml } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { pinIcon, buildPinTip, roomAccessTips } from './history-zone.js';
+import { entitySelectHtml } from '../entity-select.js';
+import { layoutLabels, LabelInput } from '../label-layout.js';
 
 export type MapLayer = 'coverage' | 'stuck' | 'details' | 'robot';
 
@@ -43,8 +52,11 @@ export interface MapZoneState {
   /** v3.2: rooms in the clean draft → their place in the run (1-based). */
   mapOrder: ReadonlyMap<string, number>;
   hazards: HazardRecord[];
-  /** Layers the user switched off this session. */
+  /** Layers the user switched off. */
   hiddenLayers: Set<MapLayer>;
+  /** Width of the map frame in px as last drawn (0 or absent: unknown —
+   *  every label as configured). */
+  widthPx?: number;
 }
 
 interface RoomGeom {
@@ -229,19 +241,20 @@ export function renderMapZone(
   caps: RobotCapabilities,
   n: string,
   state: MapZoneState,
-): string {
+): TemplateResult | typeof nothing {
   const lang = resolveLang(hass.language);
   const model = mapModel(hass, n);
-  if (!model) return '';
+  if (!model) return nothing;
   const R = robot(hass, n);
   const { cal } = model;
   const box = contentBoxPx(cal, model.rooms);
-  if (!box) return '';
+  if (!box) return nothing;
   const frame = frameStyles(box);
   const pct = (x: number, y: number) => toBoxPct(cal, box, x, y);
   const inBox = (p: { x: number; y: number }) => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100;
   const on = (l: MapLayer) => !state.hiddenLayers.has(l);
   const available = new Set<MapLayer>();
+  const picking = state.mapOrder.size > 0;
 
   // ── rooms ────────────────────────────────────────────────────────────
   // Only rooms the robot can be sent to are selectable (robot-model rooms
@@ -253,36 +266,57 @@ export function renderMapZone(
     const pts = room.outline.map(([x, y]) => { const p = pct(x, y); return `${fmt(p.x)},${fmt(p.y)}`; }).join(' ');
     const sel = state.mapOrder.has(room.name);
     return selectable(room.name)
-      ? `<polygon class="rpc-room-poly${sel ? ' rpc-room-poly--selected' : ''}" points="${pts}" data-room-poly="${esc(room.name)}"><title>${esc(room.name)}</title></polygon>`
-      : `<polygon class="rpc-room-poly rpc-room-poly--static" points="${pts}"><title>${esc(room.name)}</title></polygon>`;
-  }).join('');
+      ? svg`<polygon class="rpc-room-poly${sel ? ' rpc-room-poly--selected' : ''}" points=${pts} data-room-poly=${room.name}><title>${room.name}</title></polygon>`
+      : svg`<polygon class="rpc-room-poly rpc-room-poly--static" points=${pts}><title>${room.name}</title></polygon>`;
+  });
   const accessTips = roomAccessTips(hass, caps, n, lang);
   // v3.0.1: `map_room_labels: none` — no labels; the polygons stay
   // tappable and name the room on hover.
   const labelMode = config.map_room_labels ?? 'full';
   const isMetric = isMetricSystem(hass);
-  const labels = labelMode === 'none' ? '' : model.rooms.map(room => {
+  // v3.2 (U15): each label in the form that fits its room and the others.
+  const frameW = state.widthPx ?? 0;
+  const frameH = frameW > 0 ? frameW * box.h / box.w : 0;
+  const inputs: LabelInput[] = labelMode === 'none' ? [] : model.rooms.flatMap(room => {
     const p = pct(room.cx, room.cy);
-    if (!inBox(p)) return '';
-    const num = state.mapOrder.get(room.name);
+    if (!inBox(p)) return [];
+    const xs = room.outline.map(([x, y]) => pct(x, y).x);
+    const ys = room.outline.map(([x, y]) => pct(x, y).y);
+    return [{
+      name: room.name, x: p.x, y: p.y,
+      roomW: Math.max(...xs) - Math.min(...xs), roomH: Math.max(...ys) - Math.min(...ys),
+      full: roomLabelText(room.name, rr.areasM2[room.name], config, isMetric), short: room.name,
+      hasIcon: !!roomIconHtml(room.icon ?? rr.icons[room.name]), picked: state.mapOrder.has(room.name),
+    }];
+  });
+  const layout = layoutLabels(inputs, frameW, frameH, { startLevel: labelMode === 'name' ? 'name' : 'full' });
+  const labels = inputs.map(it => {
+    const room = model.rooms.find(r => r.name === it.name)!;
+    const place = layout.get(it.name) ?? { level: 'full' as const, x: it.x };
+    const num = state.mapOrder.get(it.name);
     const sel = num !== undefined;
-    const roomIcon = roomIconHtml(room.icon ?? rr.icons[room.name]);
+    const iconHtml = roomIconHtml(room.icon ?? rr.icons[room.name]);
     const tip = accessTips[room.name];
     // v3.2 (X2): a picked room carries its place in the run.
-    const badge = sel ? `<span class="rpc-room-num" aria-hidden="true">${num}</span>` : '';
-    const text = `${badge}${roomIcon}${esc(roomLabelText(room.name, rr.areasM2[room.name], config, isMetric))}`;
-    const style = `left:${fmt(p.x)}%;top:${fmt(p.y)}%`;
-    const title = tip ? ` title="${esc(tip)}"` : '';
+    const badge = sel ? html`<span class="rpc-room-num" aria-hidden="true">${num}</span>` : nothing;
+    const text = place.level === 'full' ? it.full : place.level === 'name' ? it.short : '';
+    const mark = place.level === 'mark' && !iconHtml ? html`<span class="rpc-room-dot" aria-hidden="true"></span>` : nothing;
+    const style = `left:${fmt(place.x)}%;top:${fmt(it.y)}%`;
+    const cls = `rpc-room-label${place.level === 'mark' ? ' rpc-room-label--mark' : ''}`;
+    // A label shorter than the name says the name to screen readers and on hover.
+    const title = tip ?? (place.level !== 'full' && it.full !== text ? it.full : undefined);
+    const aria = place.level === 'mark' ? room.name : undefined;
     // v3.1 (U31): a room the robot can be sent to is a button — reachable
     // by keyboard, says whether it is chosen. The polygon stays the pointer
     // target over the whole room.
     return selectable(room.name)
-      ? `<button class="rpc-room-label${sel ? ' rpc-room-label--selected' : ''}" style="${style}" data-room-label="${esc(room.name)}" aria-pressed="${sel}"${title}>${text}</button>`
-      : `<div class="rpc-room-label rpc-room-label--static" style="${style}"${title}>${text}</div>`;
-  }).join('');
+      ? html`<button class="${cls}${sel ? ' rpc-room-label--selected' : ''}" style=${style} data-room-label=${room.name} aria-pressed=${sel ? 'true' : 'false'}
+          title=${title ?? nothing} aria-label=${aria ?? nothing}>${badge}${unsafeHTML(iconHtml)}${mark}${text}</button>`
+      : html`<div class="${cls} rpc-room-label--static" style=${style} title=${title ?? nothing} aria-label=${aria ?? nothing}>${unsafeHTML(iconHtml)}${mark}${text}</div>`;
+  });
 
   // ── coverage heatmap (Classic, aligned) ──────────────────────────────
-  let coverageHtml = '';
+  let coverage: TemplateResult | typeof nothing = nothing;
   // v3.0.2 (#38): only where the robot reports its own pose — see
   // trackerOwnPose; a Smart Map robot that is asked for its position fills
   // the grid in the cloud map's frame.
@@ -301,8 +335,8 @@ export function renderMapZone(
       available.add('coverage');
       if (on('coverage')) {
         const mx = [m.a, m.b, m.c, m.d, m.e, m.f].map(v => v.toFixed(4)).join(' ');
-        coverageHtml = `<svg class="rpc-map-coverage" style="left:0;top:0;width:100%;height:100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">`
-          + `<image href="${esc(covPic)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none" transform="matrix(${mx})" /></svg>`;
+        coverage = html`<svg class="rpc-map-coverage" style="left:0;top:0;width:100%;height:100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${
+          svg`<image href=${covPic} x="0" y="0" width="1" height="1" preserveAspectRatio="none" transform=${`matrix(${mx})`} />`}</svg>`;
       }
     }
   }
@@ -317,13 +351,10 @@ export function renderMapZone(
       && Number.isFinite(h.x_mm) && Number.isFinite(h.y_mm))
     .map(h => ({ h, pos: pct(h.x_mm, h.y_mm) })).filter(p => inBox(p.pos));
   if (pins.length) available.add('stuck');
-  let stuckHtml = '';
-  if (on('stuck') && pins.length) {
-    stuckHtml = pins.map(({ h, pos }) => {
-      const tip = esc(buildPinTip(h, lang));
-      return `<div class="rpc-hazard-pin rpc-pin-${h.source}" style="left:${fmt(pos.x)}%;top:${fmt(pos.y)}%" title="${tip}" aria-label="${tip}">${pinIcon(h.source)}</div>`;
-    }).join('');
-  }
+  const stuck = on('stuck') ? pins.map(({ h, pos }) => {
+    const tip = buildPinTip(h, lang);
+    return html`<div class="rpc-hazard-pin rpc-pin-${h.source}" style=${`left:${fmt(pos.x)}%;top:${fmt(pos.y)}%`} title=${tip} aria-label=${tip}>${pinIcon(h.source)}</div>`;
+  }) : [];
 
   // ── details: door markers, furniture candidates (Classic, aligned) ──
   const doors = model.poseSpace && Array.isArray(model.attrs.door_markers)
@@ -331,23 +362,23 @@ export function renderMapZone(
   const furniture = model.poseSpace && Array.isArray(model.attrs.furniture_candidates)
     ? (model.attrs.furniture_candidates as { x_mm: number; y_mm: number }[]) : [];
   if (doors.length || furniture.length) available.add('details');
-  let detailsHtml = '';
-  if (on('details')) {
-    detailsHtml = doors.map(m => {
+  const details = on('details') ? [
+    ...doors.map(m => {
       const p = pct(m.cx, m.cy);
-      if (!inBox(p)) return '';
-      const tip = esc(t(lang, 'history.doorMarkerSeen', { label: m.label, count: m.mission_count }));
-      return `<div class="rpc-door-marker" style="left:${fmt(p.x)}%;top:${fmt(p.y)}%" title="${tip}" aria-label="${tip}">🚪</div>`;
-    }).join('') + furniture.map(c => {
+      if (!inBox(p)) return nothing;
+      const tip = t(lang, 'history.doorMarkerSeen', { label: m.label, count: m.mission_count });
+      return html`<div class="rpc-door-marker" style=${`left:${fmt(p.x)}%;top:${fmt(p.y)}%`} title=${tip} aria-label=${tip}>🚪</div>`;
+    }),
+    ...furniture.map(c => {
       const p = pct(c.x_mm, c.y_mm);
-      if (!inBox(p)) return '';
-      const tip = esc(t(lang, 'history.possibleFurnitureChange'));
-      return `<div class="rpc-furniture-shadow" style="left:${fmt(p.x)}%;top:${fmt(p.y)}%" title="${tip}" aria-label="${tip}"></div>`;
-    }).join('');
-  }
+      if (!inBox(p)) return nothing;
+      const tip = t(lang, 'history.possibleFurnitureChange');
+      return html`<div class="rpc-furniture-shadow" style=${`left:${fmt(p.x)}%;top:${fmt(p.y)}%`} title=${tip} aria-label=${tip}></div>`;
+    }),
+  ] : [];
 
   // ── robot position (Classic, aligned: tracker pose; Prime: in the picture)
-  let robotHtml = '';
+  let robotMark: TemplateResult | typeof nothing = nothing;
   // v3.0.2: not for a position the robot was asked for (`position_source:
   // "request"`) — its frame is not the rooms map's (trackerOwnPose).
   if (model.generation === 'classic' && model.poseSpace && ownPose) {
@@ -356,7 +387,8 @@ export function renderMapZone(
       const p = pct(pos.x, pos.y);
       if (inBox(p)) {
         available.add('robot');
-        if (on('robot')) robotHtml = `<div class="rpc-map-robot" style="left:${fmt(p.x)}%;top:${fmt(p.y)}%" title="${esc(t(lang, 'map.robotPosition'))}"></div>`;
+        // v3.2 (U17): a ringed marker in colours the heatmap does not use.
+        if (on('robot')) robotMark = html`<div class="rpc-map-robot" style=${`left:${fmt(p.x)}%;top:${fmt(p.y)}%`} role="img" aria-label=${t(lang, 'map.robotPosition')} title=${t(lang, 'map.robotPosition')}></div>`;
       }
     }
   }
@@ -367,75 +399,67 @@ export function renderMapZone(
     details: t(lang, 'map.layerDetails'), robot: t(lang, 'map.layerRobot'),
   };
   const chips = (['coverage', 'stuck', 'details', 'robot'] as MapLayer[]).filter(l => available.has(l))
-    .map(l => `<button class="rpc-pass-chip${on(l) ? ' rpc-pass-chip--selected' : ''}" data-map-layer="${l}" aria-pressed="${on(l)}">${LAYER_LABEL[l]}</button>`).join('');
+    .map(l => html`<button class="rpc-pass-chip${on(l) ? ' rpc-pass-chip--selected' : ''}" data-map-layer=${l} aria-pressed=${on(l) ? 'true' : 'false'}>${LAYER_LABEL[l]}</button>`);
 
+  const hasCoverage = coverage !== nothing;
   const legend = [
     // The heatmap paints coverage in blue (brighter = more often) and stuck
     // cells red (grid_store.py render_heatmap).
-    coverageHtml ? `<span style="color:#2f6bff">●</span> ${t(lang, 'history.highCoverage')}` : '',
-    coverageHtml ? `<span style="color:#1e3a5f">●</span> ${t(lang, 'history.rarelyCleaned')}` : '',
-    stuckHtml ? `<span>📍</span> ${t(lang, 'history.pinStuckHotspot')}` : '',
-  ].filter(Boolean).join(' ');
+    hasCoverage ? html`<span style="color:#2f6bff">●</span> ${t(lang, 'history.highCoverage')} ` : nothing,
+    hasCoverage ? html`<span style="color:#1e3a5f">●</span> ${t(lang, 'history.rarelyCleaned')} ` : nothing,
+    stuck.length ? html`<span>📍</span> ${t(lang, 'history.pinStuckHotspot')}` : nothing,
+  ];
+  const hasLegend = hasCoverage || stuck.length > 0;
 
-  const notAligned = model.generation === 'classic' && !model.poseSpace
-    ? `<div class="rpc-coverage-note">${t(lang, 'map.notAligned')}</div>` : '';
-  const hint = caps.hasSmartZones && config.mode !== 'companion' && config.show_rooms !== false && state.mapOrder.size === 0
-    ? `<div class="rpc-coverage-updated">${t(lang, 'map.tapHint')}</div>` : '';
+  const notAligned = model.generation === 'classic' && !model.poseSpace;
+  const hint = caps.hasSmartZones && config.mode !== 'companion' && config.show_rooms !== false && !picking;
 
-  // Prime: which floor this is ("follow the robot" or a named map).
-  let floorHtml = '';
+  // Prime: which floor this is ("follow the robot" or a named map) — a menu (U16).
+  let floor: TemplateResult | typeof nothing = nothing;
   const floorSel = R.st('select', 'prime_map');
   if (floorSel && floorSel.state !== 'unavailable') {
     const opts = Array.isArray(floorSel.attributes?.options) ? floorSel.attributes.options as string[] : [];
     if (opts.length > 2) {
       const id = R.id('select', 'prime_map')!;
-      const shown = typeof hass.formatEntityState === 'function'
-        ? (() => { try { return hass.formatEntityState!(floorSel); } catch { return floorSel.state; } })() : floorSel.state;
-      floorHtml = `<button class="rpc-setting-cycle rpc-map-floor" data-cycle-entity="${esc(id)}"
-        data-cycle-options="${esc(JSON.stringify(opts))}" data-cycle-current="${esc(floorSel.state)}">🗺 ${esc(shown)} ▼</button>`;
+      floor = html`<div class="rpc-map-floor-row"><span id="rpc-map-floor-label">🗺 ${t(lang, 'map.floor')}</span>${
+        unsafeHTML(entitySelectHtml(hass, id, opts, { labelledBy: 'rpc-map-floor-label', className: 'rpc-map-floor' }))}</div>`;
     }
   }
 
   // "Updated" only for the heatmap (its last mission); the rooms map's own
   // timestamp moves only when the picture is redrawn.
-  const lastEnd = coverageHtml ? cov?.attributes?.last_mission_end : undefined;
-  const updated = typeof lastEnd === 'string'
-    ? `<div class="rpc-coverage-updated">${t(lang, 'history.updated', { time: timeSince(lastEnd, hass.language) })}</div>` : '';
+  const lastEnd = hasCoverage ? cov?.attributes?.last_mission_end : undefined;
 
   // v3.2 (E2): what is picked on the map, with the way into the dialog.
   // The bar opens the dialog prefilled; it does not start on its own.
-  let barHtml = '';
-  if (state.mapOrder.size > 0) {
-    const picked = [...state.mapOrder].sort((a, b) => a[1] - b[1]);
-    barHtml = `
-      <div class="rpc-map-selbar" role="group" aria-label="${esc(t(lang, 'clean.mapBar'))}">
+  const bar = picking ? html`
+      <div class="rpc-map-selbar" role="group" aria-label=${t(lang, 'clean.mapBar')}>
         <span class="rpc-map-selbar-label">${t(lang, 'clean.mapBar')}</span>
-        <span class="rpc-map-selbar-list">${picked.map(([name, k]) =>
-          `<span class="rpc-map-selbar-item"><span class="rpc-room-num" aria-hidden="true">${k}</span>${esc(name)}</span>`).join('')}</span>
-        <button class="rpc-btn-text" data-clean-clear aria-label="${esc(t(lang, 'clean.clear'))}">×</button>
+        <span class="rpc-map-selbar-list">${[...state.mapOrder].sort((a, b) => a[1] - b[1]).map(([name, k]) =>
+          html`<span class="rpc-map-selbar-item"><span class="rpc-room-num" aria-hidden="true">${k}</span>${name}</span>`)}</span>
+        <button class="rpc-btn-text" data-clean-clear aria-label=${t(lang, 'clean.clear')}>×</button>
         <button class="rpc-btn rpc-btn-primary" data-clean-open="rooms" aria-haspopup="dialog">${t(lang, 'clean.mapBarOpen')}</button>
-      </div>`;
-  }
+      </div>` : nothing;
 
-  return `
+  return html`
     <div class="rpc-zone rpc-map-zone">
-      ${floorHtml}
+      ${floor}
       <div class="rpc-coverage-panel">
-        <div class="rpc-coverage-image-wrap rpc-map-wrap" style="${frame.wrap}">
-          <img class="rpc-map-base" style="${frame.img}" src="${esc(model.picture)}" alt="${t(lang, 'map.alt')}" />
-          ${coverageHtml}
+        <div class="rpc-coverage-image-wrap rpc-map-wrap${picking ? ' rpc-map-wrap--picking' : ''}" style=${frame.wrap}>
+          <img class="rpc-map-base" style=${frame.img} src=${model.picture} alt=${t(lang, 'map.alt')} />
+          ${coverage}
           <svg class="rpc-room-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">${polys}</svg>
-          ${stuckHtml}
-          ${detailsHtml}
-          ${robotHtml}
+          ${stuck}
+          ${details}
+          ${robotMark}
           ${labels}
         </div>
-        ${barHtml}
-        ${chips ? `<div class="rpc-map-layers">${chips}</div>` : ''}
-        ${legend ? `<div class="rpc-coverage-legend">${legend}</div>` : ''}
-        ${notAligned}
-        ${hint}
-        ${updated}
+        ${bar}
+        ${chips.length ? html`<div class="rpc-map-layers">${chips}</div>` : nothing}
+        ${hasLegend ? html`<div class="rpc-coverage-legend">${legend}</div>` : nothing}
+        ${notAligned ? html`<div class="rpc-coverage-note">${t(lang, 'map.notAligned')}</div>` : nothing}
+        ${hint ? html`<div class="rpc-coverage-updated">${t(lang, 'map.tapHint')}</div>` : nothing}
+        ${typeof lastEnd === 'string' ? html`<div class="rpc-coverage-updated">${t(lang, 'history.updated', { time: timeSince(lastEnd, hass.language) })}</div>` : nothing}
       </div>
     </div>
   `;

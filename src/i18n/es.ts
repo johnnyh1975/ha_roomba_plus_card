@@ -368,6 +368,7 @@ export const es: TranslationDict = {
 
   'tabs.map': 'Mapa',
   'map.alt': 'Mapa de habitaciones',
+  'map.floor': 'Planta',
   'map.layerCoverage': 'Cobertura',
   'map.layerStuck': 'Puntos de atasco',
   'map.layerDetails': 'Puertas y muebles',

@@ -615,3 +615,55 @@ describe('active run in the header (R4)', () => {
     expect(runLine(el)).toBe('');
   });
 });
+
+describe('select menus (v3.2, U16)', () => {
+  const withSelect = (callService: HomeAssistant['callService']) => {
+    const hass = twoRobots({ callService });
+    hass.states['select.a_carpet_boost_select'] = { ...st('Auto', { options: ['Auto', 'Eco', 'Performance'] }), entity_id: 'select.a_carpet_boost_select' };
+    return hass;
+  };
+  const menu = () => {
+    const sel = document.createElement('select');
+    sel.setAttribute('data-select-entity', 'select.a_carpet_boost_select');
+    sel.setAttribute('data-current', 'Auto');
+    for (const o of ['Auto', 'Eco', 'Performance']) { const op = document.createElement('option'); op.value = o; op.textContent = o; sel.appendChild(op); }
+    return sel;
+  };
+
+  it('choosing an option sends select_option with it', async () => {
+    const calls: unknown[][] = [];
+    const el = await mountCard({ entity: 'vacuum.a' }, withSelect((async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService']));
+    const sel = menu();
+    el.shadowRoot!.appendChild(sel);
+    sel.value = 'Performance';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect(calls[0].slice(0, 3)).toEqual(['select', 'select_option', { entity_id: 'select.a_carpet_boost_select', option: 'Performance' }]);
+  });
+
+  it('a refusal puts the menu back on the robot\'s value', async () => {
+    const el = await mountCard({ entity: 'vacuum.a' }, withSelect((async () => { throw new Error('Robot is offline'); }) as HomeAssistant['callService']));
+    const sel = menu();
+    el.shadowRoot!.appendChild(sel);
+    sel.value = 'Eco';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush(20);
+    expect(el.ops.error()?.message).toBe('Robot is offline');
+    expect(sel.value).toBe('Auto');
+  });
+});
+
+describe('map layers are kept per robot (v3.2, X9)', () => {
+  it('a layer switched off stays off for that robot after a reload, not for the other', async () => {
+    window.localStorage.clear();
+    const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b'] }, twoRobots());
+    const b = document.createElement('button');
+    b.setAttribute('data-map-layer', 'coverage');
+    el.dispatchClick('map-layer', b);
+    expect(el.hiddenMapLayers.has('coverage')).toBe(true);
+    const again = await mountCard({ entities: ['vacuum.a', 'vacuum.b'] }, twoRobots());
+    expect(again.hiddenMapLayers.has('coverage')).toBe(true);
+    await again.switchRobot('vacuum.b');
+    expect(again.hiddenMapLayers.has('coverage')).toBe(false);
+  });
+});

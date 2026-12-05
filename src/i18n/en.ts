@@ -382,6 +382,7 @@ export const en = {
   // ── tabs.ts ──────────────────────────────────────────────────────────────
   'tabs.map': 'Map',
   'map.alt': 'Room map',
+  'map.floor': 'Floor',
   'map.layerCoverage': 'Coverage',
   'map.layerStuck': 'Stuck spots',
   'map.layerDetails': 'Doors & furniture',

@@ -368,6 +368,7 @@ export const nl: TranslationDict = {
 
   'tabs.map': 'Kaart',
   'map.alt': 'Kamerkaart',
+  'map.floor': 'Verdieping',
   'map.layerCoverage': 'Dekking',
   'map.layerStuck': 'Vastloopplekken',
   'map.layerDetails': 'Deuren & meubels',

@@ -24,13 +24,16 @@ describe('renderSettingsPanel()', () => {
     expect(html).toContain('data-switch-entity');
   });
 
-  it('renders carpet boost cycle button when entity present', () => {
+  it('renders carpet boost as a menu when entity present (v3.2, U16)', () => {
     const hass = makeHass({
       [`select.${n}_carpet_boost_select`]: st('Auto', { options: ['Auto', 'Eco', 'Performance'] }),
     });
     const html = renderSettingsPanel(hass, cfg, n, true);
     expect(html).toContain('Carpet boost');
-    expect(html).toContain('data-cycle-entity');
+    const sel = html.match(/<select[^>]*data-select-entity="select.roomba_carpet_boost_select"[^>]*>[^]*?<\/select>/)?.[0] ?? '';
+    expect(sel).toContain('aria-labelledby="rpc-setting-carpet"');
+    expect((sel.match(/<option/g) ?? []).length).toBe(3);
+    expect(sel).toMatch(/<option value="Auto" selected>/);
   });
 
   // v2.5.0 GENTLE-MODE
@@ -66,13 +69,13 @@ describe('renderSettingsPanel()', () => {
 
   // v3.2: the standing passes setting lives here now (the per-run choice is
   // in the clean dialog).
-  it('renders the passes setting as a cycle button', () => {
+  it('renders the passes setting as a menu', () => {
     const hass = makeHass({
       [`select.${n}_cleaning_passes`]: st('Auto', { options: ['Auto', 'One pass', 'Two passes'] }),
     });
     const html = renderSettingsPanel(hass, cfg, n, true);
     expect(html).toContain('Passes');
-    expect(html).toContain(`data-cycle-entity="select.${n}_cleaning_passes"`);
-    expect(html).toContain('data-cycle-current="Auto"');
+    expect(html).toContain(`data-select-entity="select.${n}_cleaning_passes"`);
+    expect(html).toContain('data-current="Auto"');
   });
 });

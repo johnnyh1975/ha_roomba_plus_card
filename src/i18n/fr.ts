@@ -372,6 +372,7 @@ export const fr: TranslationDict = {
 
   'tabs.map': 'Carte',
   'map.alt': 'Plan des pièces',
+  'map.floor': 'Étage',
   'map.layerCoverage': 'Couverture',
   'map.layerStuck': 'Points de blocage',
   'map.layerDetails': 'Portes et meubles',

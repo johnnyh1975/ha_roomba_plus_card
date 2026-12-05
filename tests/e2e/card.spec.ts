@@ -116,3 +116,18 @@ test('the number on a picked room is readable', async ({ page }) => {
   const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
   expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
 });
+
+// v3.2 (U15): on a narrow card the room labels do not run into each other.
+test('room labels with areas do not overlap on a 200 px card', async ({ page }) => {
+  await openCard(page, { width: 200, areas: true });
+  await page.waitForTimeout(100);          // the card measures the map and draws again
+  const boxes = await page.locator('roomba-plus-card .rpc-room-label').evaluateAll(els =>
+    els.map(e => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
+  expect(boxes.length).toBeGreaterThan(1);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false);
+  }
+  const wrap = await page.locator('roomba-plus-card .rpc-map-wrap').boundingBox();
+  for (const b of boxes) expect(b.x1).toBeLessThanOrEqual(wrap!.x + wrap!.width + 1);
+});
