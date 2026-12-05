@@ -25,6 +25,8 @@ export interface RunOptions {
   /** true: two passes; null: as the robot is set. */
   twoPass: true | null;
   wetness: '1' | '2' | '3' | null;
+  /** true: smart scrub; null: as the robot does it. */
+  smartScrub: true | null;
 }
 
 export interface CleanDraft {
@@ -38,7 +40,7 @@ export interface CleanDraft {
 }
 
 export const emptyDraft = (): CleanDraft => ({
-  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null }, tab: 'rooms', pendingSwitch: null,
+  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null }, tab: 'rooms', pendingSwitch: null,
 });
 
 const byKey = (segments: Segment[]) => new Map(segments.map(s => [s.key, s]));
@@ -145,6 +147,7 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   if (d.options.mode) opts.cleaning_mode = d.options.mode;
   if (d.options.twoPass) opts.two_pass = true;
   if (d.options.wetness) opts.pad_wetness = d.options.wetness;
+  if (d.options.smartScrub) opts.smart_scrub = true;
   // Prime: zones go alone through clean_zone; Classic sends zones as rooms.
   const viaZone = !zonesWithRooms && live.every(p => p.segment!.kind === 'zone');
   return viaZone

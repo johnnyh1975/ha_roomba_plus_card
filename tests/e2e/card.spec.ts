@@ -88,3 +88,31 @@ test('primary buttons are readable on the default HA blue (U34)', async ({ page 
   const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
   expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
 });
+
+// v3.2 (integration I21): since integration 4.7 the room map is transparent
+// outside the rooms; the card puts the theme's card colour under it, not a
+// dark square (Gabriel: a black block on a light dashboard).
+test('the map lies on the theme\'s card colour', async ({ page }) => {
+  await openCard(page);
+  const bg = await page.locator('roomba-plus-card .rpc-map-wrap').evaluate(w => getComputedStyle(w).backgroundColor);
+  expect(bg).toBe('rgb(255, 255, 255)');
+});
+
+// v3.2 (X2): the number on a picked room reads on its badge in the
+// default HA theme (palette from room-pill-palette).
+test('the number on a picked room is readable', async ({ page }) => {
+  await openCard(page);
+  await page.locator('roomba-plus-card [data-room-label="Office"]').click();
+  const [fg, bg] = await page.locator('roomba-plus-card [data-room-label="Office"] .rpc-room-num').evaluate(b => {
+    const cs = getComputedStyle(b);
+    return [cs.color, cs.backgroundColor];
+  });
+  const lum = (c: string) => {
+    const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(v => {
+      const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+  expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
+});

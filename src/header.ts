@@ -352,7 +352,27 @@ export function headerModel(props: HeaderProps): HeaderModel {
       const estimate = Number.isNaN(avgRaw) || avgRaw <= 0 ? null : avgRaw;
       if (!Number.isNaN(pct)) progressPct = Math.max(0, Math.min(100, pct));
       else if (elapsed !== null && estimate !== null) progressPct = Math.min((elapsed / estimate) * 100, 95);
-      if (elapsed !== null && estimate !== null && estimate > elapsed) {
+      // v3.2: the time left from one source. With `mission_progress`, the
+      // integration's own estimate — the one its percentage and the
+      // `estimated_end_time` sensor come from (per room where it has the
+      // rooms' times, else its mean) — and none while it has none. Only
+      // without that sensor the card's own (average mission − elapsed).
+      const intRemaining = mp?.attributes?.estimated_remaining_min;
+      if (mp) {
+        if (typeof intRemaining === 'number' && Number.isFinite(intRemaining) && intRemaining > 0) {
+          const endSt = R.st('sensor', 'estimated_end_time')?.state;
+          const end = known(endSt) ? new Date(endSt) : null;
+          let endText: string | null = null;
+          if (end && !Number.isNaN(end.getTime())) {
+            try {
+              endText = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', ...(hass.config?.time_zone ? { timeZone: hass.config.time_zone } : {}) }).format(end);
+            } catch { endText = null; }
+          }
+          metrics.push(endText
+            ? t(lang, 'header.remainingUntil', { min: Math.round(intRemaining), time: endText })
+            : t(lang, 'header.remainingApprox', { min: Math.round(intRemaining) }));
+        }
+      } else if (elapsed !== null && estimate !== null && estimate > elapsed) {
         metrics.push(t(lang, 'header.remainingApprox', { min: Math.round(estimate - elapsed) }));
       }
       const area = typeof attrs.mission_area_sqft === 'number' ? attrs.mission_area_sqft : null;

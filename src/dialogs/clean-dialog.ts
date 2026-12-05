@@ -179,7 +179,10 @@ function optionsBlock(p: CleanDialogProps): TemplateResult {
       draft.options.twoPass ? 'true' : null, 'twoPass') : nothing}
     ${run.wetness ? chips(t(lang, 'clean.wetness'), 'rpc-clean-wetness',
       [{ v: null, text: asSet(run.wetnessNow) }, { v: '1' as const, text: '1' }, { v: '2' as const, text: '2' }, { v: '3' as const, text: '3' }],
-      draft.options.wetness, 'wetness') : nothing}`;
+      draft.options.wetness, 'wetness') : nothing}
+    ${run.smartScrub ? chips(t(lang, 'clean.smartScrub'), 'rpc-clean-scrub',
+      [{ v: null, text: t(lang, 'clean.asSet') }, { v: 'true' as const, text: t(lang, 'settings.on') }],
+      draft.options.smartScrub ? 'true' : null, 'smartScrub') : nothing}`;
 }
 
 function favoritesTab(p: CleanDialogProps): TemplateResult {

@@ -31,6 +31,7 @@ export const es: TranslationDict = {
   'header.startQueuedNoNames': 'El inicio espera: hay un sensor de bloqueo activo',
   'header.missionToday': '{ordinal}.ª misión de hoy',
   'header.remainingApprox': 'quedan unos {min} min',
+  'header.remainingUntil': 'quedan unos {min} min · termina hacia las {time}',
   'header.areaCleaned': '{area} limpiados',
   'header.areaToday': '{area} hoy',
   'header.lastCleaned': 'Última limpieza: {time}',

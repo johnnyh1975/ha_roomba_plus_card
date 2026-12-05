@@ -79,6 +79,8 @@ describe('clean dialog — rooms tab', () => {
     expect(h).toContain('As set (1×)');
     expect(h).toContain('data-clean-opt="mode"');
     expect(h).not.toContain('data-clean-opt="wetness"');
+    expect(h).not.toContain('data-clean-opt="smartScrub"');
+    expect(html(props({ draft: draftOf(K), run: { ...noRun, smartScrub: true } }))).toContain('data-clean-opt="smartScrub"');
   });
 
   it('the plan line: duration and end; rooms without an estimate named', () => {

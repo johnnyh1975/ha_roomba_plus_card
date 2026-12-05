@@ -35,6 +35,7 @@ export const de: TranslationDict = {
   'header.startQueuedNoNames': 'Start wartet – ein Sperrsensor ist aktiv',
   'header.missionToday': '{ordinal}. Mission heute',
   'header.remainingApprox': 'noch etwa {min} Min.',
+  'header.remainingUntil': 'noch etwa {min} Min. · fertig gegen {time}',
   'header.areaCleaned': '{area} gereinigt',
   'header.areaToday': '{area} heute',
   'header.lastCleaned': 'Zuletzt gereinigt: {time}',

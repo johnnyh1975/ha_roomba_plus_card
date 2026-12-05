@@ -36,6 +36,7 @@ export const en = {
   'header.startQueuedNoNames': 'Start waiting — a blocking sensor is on',
   'header.missionToday': '{ordinal} mission today',
   'header.remainingApprox': 'about {min} min left',
+  'header.remainingUntil': 'about {min} min left · done around {time}',
   'header.areaCleaned': '{area} cleaned',
   'header.areaToday': '{area} today',
   'header.lastCleaned': 'Last cleaned: {time}',

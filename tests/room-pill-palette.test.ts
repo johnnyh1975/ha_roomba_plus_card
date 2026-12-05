@@ -138,7 +138,7 @@ describe("resolveRoomPillPalette", () => {
     });
 });
 
-import { primarySurface } from "../src/theme-contrast";
+import { primarySurface, pillColours } from "../src/theme-contrast";
 
 describe("primarySurface (Roomba+ Card, U34)", () => {
     const ratio = (p: { bg: string; fg: string }) => contrastRatio(parseCssColor(p.fg)!, parseCssColor(p.bg)!);
@@ -157,4 +157,22 @@ describe("primarySurface (Roomba+ Card, U34)", () => {
     });
     it("unreadable values fall back to HA's colours, readable", () =>
         expect(ratio(primarySurface("var(--x)", ""))).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST));
+});
+
+describe("pillColours (Roomba+ Card 3.2, X2)", () => {
+    const rgb = (v: string) => parseCssColor(v)!;
+    it("HA light: the name reads on the card, the number on a deepened blue badge", () => {
+        const c = pillColours("#ffffff", "#212121", "#03a9f4");
+        expect(contrastRatio(rgb(c["--rpc-pill-text"]), rgb(c["--rpc-pill-bg"]))).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST);
+        expect(contrastRatio(rgb(c["--rpc-pill-badge-text"]), rgb(c["--rpc-pill-badge"]))).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST);
+        expect(c["--rpc-pill-badge"]).not.toBe("rgb(3, 169, 244)");   // the theme blue is too light for white
+    });
+    it("a badge that blends into the pill body gets a ring", () => {
+        expect(pillColours("#1c1c1c", "#e1e1e1", "#202020")["--rpc-pill-badge-ring"]).not.toBe("none");
+        expect(pillColours("#ffffff", "#212121", "#03a9f4")["--rpc-pill-badge-ring"]).toBe("none");
+    });
+    it("unreadable theme values fall back to Home Assistant's defaults", () => {
+        const c = pillColours("", "var(--x)", undefined);
+        expect(c["--rpc-pill-bg"]).toBe("rgb(255, 255, 255)");
+    });
 });

@@ -881,14 +881,34 @@ describe('header — v3.1 honest header', () => {
     }
     expect(model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_battery`]: st('15') }).battery?.low).toBe(true);
   });
-  it('U3: the remaining time says "about"; the bar follows mission_progress', () => {
+  // v3.2: one source. With mission_progress, the integration's own
+  // estimate (the one behind its percentage) — never the card's average
+  // beside the integration's bar.
+  it('U3: bar and time left both from mission_progress; "about", with the end time', () => {
+    const m = model({
+      'vacuum.roomba': st('cleaning', { mission_elapsed_min: 10 }),
+      [`sensor.${n}_average_mission_time`]: st('45'),
+      [`sensor.${n}_mission_progress`]: st('42', { estimated_remaining_min: 28 }),
+      [`sensor.${n}_estimated_end_time`]: st('2026-12-05T10:30:00+00:00'),
+    }, { caps: { ...defaultCaps, hasMissionProgressSensor: true } });
+    expect(m.metrics.join(' | ')).toMatch(/about 28 min left · done around \d\d:30/);
+    expect(m.metrics.join()).not.toContain('35 min');
+    expect(m.progressPct).toBe(42);
+  });
+  it('U3: mission_progress without an estimate — no time left, not the card\'s average', () => {
     const m = model({
       'vacuum.roomba': st('cleaning', { mission_elapsed_min: 10 }),
       [`sensor.${n}_average_mission_time`]: st('45'),
       [`sensor.${n}_mission_progress`]: st('42'),
     }, { caps: { ...defaultCaps, hasMissionProgressSensor: true } });
+    expect(m.metrics.join()).not.toContain('min left');
+  });
+  it('U3: without mission_progress (older integration) the card\'s own estimate', () => {
+    const m = model({
+      'vacuum.roomba': st('cleaning', { mission_elapsed_min: 10 }),
+      [`sensor.${n}_average_mission_time`]: st('45'),
+    });
     expect(m.metrics).toContain('about 35 min left');
-    expect(m.progressPct).toBe(42);
   });
   it('U3 negative control: without an average no remaining time is invented', () =>
     expect(model({ 'vacuum.roomba': st('cleaning', { mission_elapsed_min: 10 }) }).metrics).toEqual([]));

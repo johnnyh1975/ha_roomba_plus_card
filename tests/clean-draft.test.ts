@@ -58,8 +58,9 @@ describe('clean draft — request', () => {
     d = setOption(d, 'mode', 'mop');
     d = setOption(d, 'twoPass', true);
     d = setOption(d, 'wetness', '2');
+    d = setOption(d, 'smartScrub', true);
     expect(request(d, segs, 'vacuum.j9', true)?.data).toEqual({
-      entity_id: 'vacuum.j9', room_name: ['Kitchen'], ordered: true, cleaning_mode: 'mop', two_pass: true, pad_wetness: '2',
+      entity_id: 'vacuum.j9', room_name: ['Kitchen'], ordered: true, cleaning_mode: 'mop', two_pass: true, pad_wetness: '2', smart_scrub: true,
     });
   });
 

@@ -909,7 +909,7 @@ class RoombaPlusCard extends HTMLElement {
       case 'clean-opt': {
         const k = ds.cleanOpt as keyof RunOptions;
         const v = ds.cleanVal || null;
-        this.updateDraft(d => setOption(d, k, (k === 'twoPass' ? (v ? true : null) : v) as never));
+        this.updateDraft(d => setOption(d, k, ((k === 'twoPass' || k === 'smartScrub') ? (v ? true : null) : v) as never));
         return;
       }
 

@@ -35,6 +35,7 @@ export const fr: TranslationDict = {
   'header.startQueuedNoNames': 'Démarrage en attente — un capteur bloquant est actif',
   'header.missionToday': '{ordinal}e mission aujourd\'hui',
   'header.remainingApprox': 'encore environ {min} min',
+  'header.remainingUntil': 'encore environ {min} min · fini vers {time}',
   'header.areaCleaned': '{area} nettoyés',
   'header.areaToday': '{area} aujourd\'hui',
   'header.lastCleaned': 'Dernier nettoyage : {time}',

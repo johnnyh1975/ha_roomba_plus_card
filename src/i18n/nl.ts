@@ -31,6 +31,7 @@ export const nl: TranslationDict = {
   'header.startQueuedNoNames': 'Start wacht — een blokkeersensor is actief',
   'header.missionToday': '{ordinal}e missie vandaag',
   'header.remainingApprox': 'nog ongeveer {min} min',
+  'header.remainingUntil': 'nog ongeveer {min} min · klaar rond {time}',
   'header.areaCleaned': '{area} gereinigd',
   'header.areaToday': '{area} vandaag',
   'header.lastCleaned': 'Laatst gereinigd: {time}',

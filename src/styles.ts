@@ -23,6 +23,11 @@ export const STYLES = `
     --rpc-grey-mid:   var(--disabled-text-color,   #9ca3af);
     /* Heatmap empty-cell colour follows the card's secondary surface */
     --rpc-cell-empty: var(--secondary-background-color, #e5e7eb);
+    /* v3.2 (integration I21): one surface under every map — the
+       integration's pictures (transparent outside the rooms since 4.7) and
+       the card's own mission map. The theme's card colour; a dark square on
+       a light dashboard up to 3.1. */
+    --rpc-map-bg: var(--ha-card-background, var(--card-background-color, #fff));
     /* v3.1 (U34): text in a status colour, mixed toward the theme's text
        colour — darker on a light theme, lighter on a dark one, ≥ 4.5:1
        either way. The plain colours stay for surfaces, bars and dots. */
@@ -364,7 +369,7 @@ export const STYLES = `
      (same visual family as Why?/Route) via a shared class on the element. */
   .rpc-map-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
     background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; }
-  .rpc-map-svg { display: block; background: var(--rpc-map-bg, #fafafa); border-radius: 6px; }
+  .rpc-map-svg { display: block; background: var(--rpc-map-bg); border-radius: 6px; }
   .rpc-map-room { fill: none; stroke: var(--divider-color, #d1d5db); stroke-width: 1.5; }
   .rpc-map-dot { fill: var(--rpc-map-dot-colour, #2d9c4f); fill-opacity: 0.55; stroke: none; }
   /* v2.2.0 A2/A3 */
@@ -554,7 +559,7 @@ export const STYLES = `
      transparent part of the square picture is cropped. Every overlay (pins,
      rooms, zones) is positioned in % of this same box. */
   .rpc-coverage-image-wrap {
-    position: relative; margin: 0 auto; overflow: hidden; border-radius: 8px;
+    position: relative; margin: 0 auto; overflow: hidden; border-radius: 8px; background: var(--rpc-map-bg);
   }
   .rpc-coverage-img { display: block; max-width: none; }
   .rpc-hazard-pin {
@@ -595,9 +600,11 @@ export const STYLES = `
   /* v3.1 (U35): a label button gets a 32 px hit area without growing. */
   button.rpc-room-label::after { content: ''; position: absolute; inset: -8px -2px; }
   /* v3.0 C — Map tab on the rooms map */
-  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: 8px; background: #1e1e1e; }
+  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: 8px; background: var(--rpc-map-bg); }
   .rpc-map-base { display: block; }
-  .rpc-map-coverage { position: absolute; opacity: 0.75; pointer-events: none; mix-blend-mode: screen; }
+  /* v3.2: drawn normally — "screen" lightened it on the old dark map and
+     washes it out to nothing on a light surface. */
+  .rpc-map-coverage { position: absolute; opacity: 0.75; pointer-events: none; }
   .rpc-room-poly--static { cursor: default; fill-opacity: 0.04; }
   .rpc-room-label--static { cursor: default; opacity: 0.85; }
   .rpc-map-robot {
@@ -625,10 +632,14 @@ export const STYLES = `
   .rpc-diag-derived { color: var(--secondary-text-color); margin-bottom: 8px; }
   .rpc-map-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .rpc-map-floor { margin-bottom: 8px; }
+  /* v3.2 (X2, U11): a picked room is a pill — name on the card colour, its
+     number on a badge, a strong ring; colours from room-pill-palette. */
   .rpc-room-label--selected {
-    background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
-    box-shadow: 0 0 0 2px var(--rpc-primary-fg, #fff), 0 1px 3px rgba(0,0,0,.3);
+    background: var(--rpc-pill-bg, var(--card-background-color, #fff)); color: var(--rpc-pill-text, var(--primary-text-color));
+    box-shadow: 0 0 0 2px var(--rpc-pill-badge, var(--primary-color, #2563eb)), 0 1px 4px rgba(0,0,0,.35);
+    font-weight: 600; padding-left: 2px; z-index: 1;
   }
+  .rpc-room-poly--selected { fill: var(--rpc-pill-badge, var(--primary-color, #2563eb)); }
   /* v3.2 (R4): the run's order in the header */
   .rpc-run-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 4px; font-size: var(--rpc-fs-m); }
   .rpc-run-label { color: var(--secondary-text-color); }
@@ -639,13 +650,13 @@ export const STYLES = `
   .rpc-run-step--completed { color: var(--secondary-text-color); }
   .rpc-run-step--operating { font-weight: 600; }
   .rpc-run-step--skipped { color: var(--secondary-text-color); text-decoration: line-through; }
-  .rpc-run-step .rpc-room-num { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, #fff); }
   /* v3.2 (X2): the place of a picked room in the run */
   .rpc-room-num {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 1.4em; height: 1.4em; padding: 0 3px; margin-right: 4px; border-radius: 0.7em;
     font-size: 0.85em; font-weight: 700; line-height: 1;
-    background: var(--rpc-primary-fg, #fff); color: var(--rpc-primary-bg, var(--primary-color, #2563eb));
+    background: var(--rpc-pill-badge, var(--primary-color, #2563eb)); color: var(--rpc-pill-badge-text, #fff);
+    box-shadow: var(--rpc-pill-badge-ring, none);
   }
   .rpc-map-selbar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px;
@@ -655,7 +666,6 @@ export const STYLES = `
   .rpc-map-selbar-label { color: var(--secondary-text-color); }
   .rpc-map-selbar-list { display: flex; flex-wrap: wrap; gap: 4px 10px; flex: 1 1 auto; min-width: 0; }
   .rpc-map-selbar-item { display: inline-flex; align-items: center; white-space: nowrap; }
-  .rpc-map-selbar .rpc-room-num { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, #fff); }
 
   /* ─── v3.2 clean dialog (native <dialog>, modal) ─── */
   .rpc-clean-dialog {
@@ -697,7 +707,7 @@ export const STYLES = `
   .rpc-clean-badge {
     display: inline-flex; align-items: center; justify-content: center; flex: none;
     width: 22px; height: 22px; border-radius: 50%; font-size: var(--rpc-fs-s); font-weight: 700;
-    background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, #fff);
+    background: var(--rpc-pill-badge, var(--primary-color, #2563eb)); color: var(--rpc-pill-badge-text, #fff);
   }
   .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--divider-color, rgba(0,0,0,.25)); }
   .rpc-clean-group { margin: 10px 0 4px; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
