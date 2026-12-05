@@ -614,7 +614,8 @@ export const STYLES = `
   .rpc-map-robot {
     position: absolute; width: 16px; height: 16px; transform: translate(-50%, -50%);
     border-radius: 50%; background: #111; border: 3px solid #fff;
-    box-shadow: 0 0 0 2px #111, 0 0 10px 3px rgba(0,0,0,.45); pointer-events: none; z-index: 2;
+    box-shadow: 0 0 0 2px #111, 0 0 10px 3px rgba(0,0,0,.45); pointer-events: none;
+    z-index: 2;   /* above the labels: where the robot is matters more than a name it covers for a moment */
   }
   /* v3.2 (U11): while rooms are picked the heatmap steps back. */
   .rpc-map-wrap--picking .rpc-map-coverage { opacity: 0.3; }
@@ -718,7 +719,9 @@ export const STYLES = `
     width: 22px; height: 22px; border-radius: 50%; font-size: var(--rpc-fs-s); font-weight: 700;
     background: var(--rpc-pill-badge, var(--primary-color, #2563eb)); color: var(--rpc-pill-badge-text, #fff);
   }
-  .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--divider-color, rgba(0,0,0,.25)); }
+  .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--secondary-text-color, #727272); opacity: .55; }
+  /* v3.2: the dialog's secondary actions (keep, ↑/↓, clear, take over) */
+  .rpc-btn.rpc-btn-quiet { background: transparent; color: var(--primary-text-color); border: 1px solid var(--divider-color, rgba(0,0,0,.2)); }
   .rpc-clean-group { margin: 10px 0 4px; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-stale, .rpc-clean-empty { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
   .rpc-clean-switch {

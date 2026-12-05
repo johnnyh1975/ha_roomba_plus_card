@@ -139,7 +139,7 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
       <div class="rpc-clean-switch" role="alert">
         <span>${t(lang, 'clean.switchKind', { name: pendingName })}</span>
         <button class="rpc-btn" data-clean-switch="yes">${t(lang, 'clean.switchYes')}</button>
-        <button class="rpc-btn" data-clean-switch="no">${t(lang, 'clean.switchNo')}</button>
+        <button class="rpc-btn rpc-btn-quiet" data-clean-switch="no">${t(lang, 'clean.switchNo')}</button>
       </div>` : nothing}
     ${picked.length ? html`
       <div class="rpc-clean-order">
@@ -149,9 +149,9 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
               data-clean-focus=${x.key} aria-current=${x.key === draft.focus ? 'true' : 'false'}>
               ${badge(x.n)}${x.segment?.name ?? t(lang, 'clean.gone')}</button></li>`)}
         </ol>
-        <button class="rpc-btn rpc-clean-move" data-clean-move="-1" aria-label=${t(lang, 'clean.moveUp')}
+        <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="-1" aria-label=${t(lang, 'clean.moveUp')}
           ?disabled=${!draft.focus || draft.picked.indexOf(draft.focus) <= 0}>${icon('mdi:arrow-up', '↑')}</button>
-        <button class="rpc-btn rpc-clean-move" data-clean-move="1" aria-label=${t(lang, 'clean.moveDown')}
+        <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="1" aria-label=${t(lang, 'clean.moveDown')}
           ?disabled=${!draft.focus || draft.picked.indexOf(draft.focus) >= draft.picked.length - 1}>${icon('mdi:arrow-down', '↓')}</button>
       </div>` : nothing}
     ${optionsBlock(p)}`;
@@ -213,7 +213,7 @@ function suggestionsTab(p: CleanDialogProps): TemplateResult {
       ${overdue.length ? html`
         <button class="rpc-btn rpc-btn-primary${busy('overdue-clean') ? ' rpc-btn-loading' : ''}" data-reset="overdue-clean" data-service="clean_overdue_rooms"
           ?disabled=${ops.pending('reset:overdue-clean')} aria-busy=${busy('overdue-clean') ? 'true' : 'false'}>${t(lang, 'health.cleanOverdueBtn')}</button>
-        <button class="rpc-btn" data-clean-take="overdue">${t(lang, 'clean.takeOver')}</button>` : nothing}
+        <button class="rpc-btn rpc-btn-quiet" data-clean-take="overdue">${t(lang, 'clean.takeOver')}</button>` : nothing}
     </div>
     <div class="rpc-clean-suggestion">
       <div class="rpc-clean-suggestion-title">${t(lang, 'clean.dirtyTitle')}</div>
@@ -271,7 +271,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
           ${err && err.key === CLEAN_RUN_OP ? html`<div class="rpc-send-error" role="alert">${err.message}</div>`
             : ops.slow(CLEAN_RUN_OP) ? html`<div class="rpc-send-waiting">${t(lang, 'card.stillWaiting')}</div>` : nothing}
           <div class="rpc-clean-actions">
-            ${picked.length ? html`<button class="rpc-btn" data-clean-clear>${t(lang, 'clean.clear')}</button>` : nothing}
+            ${picked.length ? html`<button class="rpc-btn rpc-btn-quiet" data-clean-clear>${t(lang, 'clean.clear')}</button>` : nothing}
             <button class="rpc-btn rpc-btn-primary${busy ? ' rpc-btn-loading' : ''}" data-clean-start
               ?disabled=${!req || !!check.block || pending} aria-busy=${busy ? 'true' : 'false'}>
               ${icon('mdi:play', '▶')}<span>${startLabel(req?.names ?? [], lang)}</span>

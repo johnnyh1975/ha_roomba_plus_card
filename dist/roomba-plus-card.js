@@ -627,7 +627,7 @@ var _r="roomba_plus",kr=[[/^prime_phase$/,"phase","sensor"],[/^prime_readiness$/
       <div class="rpc-clean-switch" role="alert">
         <span>${s(a,"clean.switchKind",{name:p})}</span>
         <button class="rpc-btn" data-clean-switch="yes">${s(a,"clean.switchYes")}</button>
-        <button class="rpc-btn" data-clean-switch="no">${s(a,"clean.switchNo")}</button>
+        <button class="rpc-btn rpc-btn-quiet" data-clean-switch="no">${s(a,"clean.switchNo")}</button>
       </div>`:C}
     ${t.length?z`
       <div class="rpc-clean-order">
@@ -637,9 +637,9 @@ var _r="roomba_plus",kr=[[/^prime_phase$/,"phase","sensor"],[/^prime_readiness$/
               data-clean-focus=${d.key} aria-current=${d.key===r.focus?"true":"false"}>
               ${er(d.n)}${d.segment?.name??s(a,"clean.gone")}</button></li>`)}
         </ol>
-        <button class="rpc-btn rpc-clean-move" data-clean-move="-1" aria-label=${s(a,"clean.moveUp")}
+        <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="-1" aria-label=${s(a,"clean.moveUp")}
           ?disabled=${!r.focus||r.picked.indexOf(r.focus)<=0}>${se("mdi:arrow-up","\u2191")}</button>
-        <button class="rpc-btn rpc-clean-move" data-clean-move="1" aria-label=${s(a,"clean.moveDown")}
+        <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="1" aria-label=${s(a,"clean.moveDown")}
           ?disabled=${!r.focus||r.picked.indexOf(r.focus)>=r.picked.length-1}>${se("mdi:arrow-down","\u2193")}</button>
       </div>`:C}
     ${ss(e)}`}function Qt(e,t,a,o,r){return z`
@@ -665,7 +665,7 @@ var _r="roomba_plus",kr=[[/^prime_phase$/,"phase","sensor"],[/^prime_readiness$/
       ${a.length?z`
         <button class="rpc-btn rpc-btn-primary${i("overdue-clean")?" rpc-btn-loading":""}" data-reset="overdue-clean" data-service="clean_overdue_rooms"
           ?disabled=${n.pending("reset:overdue-clean")} aria-busy=${i("overdue-clean")?"true":"false"}>${s(t,"health.cleanOverdueBtn")}</button>
-        <button class="rpc-btn" data-clean-take="overdue">${s(t,"clean.takeOver")}</button>`:C}
+        <button class="rpc-btn rpc-btn-quiet" data-clean-take="overdue">${s(t,"clean.takeOver")}</button>`:C}
     </div>
     <div class="rpc-clean-suggestion">
       <div class="rpc-clean-suggestion-title">${s(t,"clean.dirtyTitle")}</div>
@@ -697,7 +697,7 @@ var _r="roomba_plus",kr=[[/^prime_phase$/,"phase","sensor"],[/^prime_readiness$/
           </div>`:C}
           ${d&&d.key===Ke?z`<div class="rpc-send-error" role="alert">${d.message}</div>`:r.slow(Ke)?z`<div class="rpc-send-waiting">${s(t,"card.stillWaiting")}</div>`:C}
           <div class="rpc-clean-actions">
-            ${n.length?z`<button class="rpc-btn" data-clean-clear>${s(t,"clean.clear")}</button>`:C}
+            ${n.length?z`<button class="rpc-btn rpc-btn-quiet" data-clean-clear>${s(t,"clean.clear")}</button>`:C}
             <button class="rpc-btn rpc-btn-primary${c?" rpc-btn-loading":""}" data-clean-start
               ?disabled=${!i||!!l.block||p} aria-busy=${c?"true":"false"}>
               ${se("mdi:play","\u25B6")}<span>${ns(i?.names??[],t)}</span>
@@ -1316,7 +1316,8 @@ var _r="roomba_plus",kr=[[/^prime_phase$/,"phase","sensor"],[/^prime_readiness$/
   .rpc-map-robot {
     position: absolute; width: 16px; height: 16px; transform: translate(-50%, -50%);
     border-radius: 50%; background: #111; border: 3px solid #fff;
-    box-shadow: 0 0 0 2px #111, 0 0 10px 3px rgba(0,0,0,.45); pointer-events: none; z-index: 2;
+    box-shadow: 0 0 0 2px #111, 0 0 10px 3px rgba(0,0,0,.45); pointer-events: none;
+    z-index: 2;   /* above the labels: where the robot is matters more than a name it covers for a moment */
   }
   /* v3.2 (U11): while rooms are picked the heatmap steps back. */
   .rpc-map-wrap--picking .rpc-map-coverage { opacity: 0.3; }
@@ -1420,7 +1421,9 @@ var _r="roomba_plus",kr=[[/^prime_phase$/,"phase","sensor"],[/^prime_readiness$/
     width: 22px; height: 22px; border-radius: 50%; font-size: var(--rpc-fs-s); font-weight: 700;
     background: var(--rpc-pill-badge, var(--primary-color, #2563eb)); color: var(--rpc-pill-badge-text, #fff);
   }
-  .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--divider-color, rgba(0,0,0,.25)); }
+  .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--secondary-text-color, #727272); opacity: .55; }
+  /* v3.2: the dialog's secondary actions (keep, \u2191/\u2193, clear, take over) */
+  .rpc-btn.rpc-btn-quiet { background: transparent; color: var(--primary-text-color); border: 1px solid var(--divider-color, rgba(0,0,0,.2)); }
   .rpc-clean-group { margin: 10px 0 4px; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-stale, .rpc-clean-empty { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
   .rpc-clean-switch {
