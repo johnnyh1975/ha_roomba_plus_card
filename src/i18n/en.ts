@@ -59,6 +59,12 @@ export const en = {
   'header.startAnyway': 'Start anyway',
   'header.durationWithRecharge': '{duration} min ({recharge} min charging)',
   'header.targeting': 'Targeting: {room}',
+  'header.runSent': 'Sent:',
+  'header.runOrder': 'Order:',
+  'header.runCompleted': 'done',
+  'header.runOperating': 'now',
+  'header.runPending': 'next',
+  'header.runSkipped': 'skipped',
 
   // ── room-selector-zone.ts ────────────────────────────────────────────────
   'settings.edgeClean': 'Edge clean',
@@ -380,7 +386,7 @@ export const en = {
   'map.layerDetails': 'Doors & furniture',
   'map.layerRobot': 'Robot',
   'map.robotPosition': 'Robot position',
-  'map.tapHint': 'Tap rooms to select them for cleaning',
+  'map.tapHint': 'Tap rooms in the order they should be cleaned',
   'map.notAligned': 'The map is not yet matched to the robot\'s own position data — coverage, doors and the robot\'s position appear after a few more runs.',
   'tabs.history': 'History',
   'tabs.health': 'Care',

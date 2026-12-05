@@ -935,3 +935,47 @@ describe('header — v3.1 honest header', () => {
     expect(html).not.toContain('rpc-spinner');
   });
 });
+
+// ── v3.2 (R4): the run's order ───────────────────────────────────────────────
+describe('header — v3.2 run line (R4)', () => {
+  const steps = [
+    { room: 'Kitchen', state: 'completed' }, { room: 'Hall', state: 'operating' },
+    { room: 'Bath', state: 'pending' }, { room: 'Attic', state: 'skipped' },
+  ];
+
+  it('right after a start: the order as sent, numbered — also while still docked', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { sentRun: ['Kitchen', 'Hall'] });
+    expect(html).toContain('Sent:');
+    expect(html).toMatch(/rpc-run-step--sent"><span class="rpc-room-num" aria-hidden="true">1<\/span>Kitchen/);
+    expect(html).toMatch(/<span class="rpc-room-num" aria-hidden="true">2<\/span>Hall/);
+  });
+
+  it('while it runs: the integration\'s own order wins over what was sent', () => {
+    const html = render({
+      'vacuum.roomba': st('cleaning'),
+      [`sensor.${n}_current_room`]: st('Hall', { room_states: steps }),
+    }, { sentRun: ['Bath', 'Kitchen'] });
+    expect(html).toContain('Order:');
+    expect(html).not.toContain('Sent:');
+    expect(html).toMatch(/rpc-run-step--completed"><span class="rpc-run-glyph" aria-hidden="true">✓<\/span><span class="rpc-visually-hidden">done: <\/span>Kitchen/);
+    expect(html).toContain('rpc-run-step--operating');
+    expect(html).toContain('rpc-run-step--skipped');
+  });
+
+  it('room_states of a finished run are not shown on a docked robot', () => {
+    const html = render({ 'vacuum.roomba': st('docked'), [`sensor.${n}_current_room`]: st('unknown', { room_states: steps }) });
+    expect(html).not.toContain('rpc-run-line');
+  });
+
+  it('malformed entries are left out; an empty list falls back to what was sent', () => {
+    const html = render({
+      'vacuum.roomba': st('cleaning'),
+      [`sensor.${n}_current_room`]: st('Hall', { room_states: [{ room: 'Hall', state: 'weird' }, 'x', { state: 'pending' }] }),
+    }, { sentRun: ['Hall'] });
+    expect(html).toContain('Sent:');
+  });
+
+  it('no run line without a run', () => {
+    expect(render({ 'vacuum.roomba': st('cleaning') })).not.toContain('rpc-run-line');
+  });
+});

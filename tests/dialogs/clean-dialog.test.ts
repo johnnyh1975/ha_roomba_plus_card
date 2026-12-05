@@ -19,7 +19,7 @@ const K = room('Kitchen', '1'), H = room('Hall', '2'), T = zone('Under table', '
 const classic = { segments: [K, T, H, R], zonesWithRooms: true };
 
 const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, maintenanceDue: false, notReady: null };
-const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessNow: null };
+const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessNow: null, smartScrub: false };
 
 function props(over: Partial<CleanDialogProps> = {}): CleanDialogProps {
   return {

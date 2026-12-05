@@ -72,6 +72,16 @@ export interface HeaderProps {
   ops: OpsView;
   /** v3.1: what the Care tab has to say (`collectAlerts`, category health). */
   attentionCount: number;
+  /** v3.2 (R4): the rooms the card sent, in order, while that run lasts
+   *  (active-room-run.ts) — shown until the integration reports its own. */
+  sentRun?: string[] | null;
+}
+
+export type RunStepState = 'sent' | 'completed' | 'operating' | 'pending' | 'skipped';
+export interface RunLine {
+  /** `sent`: the order as sent; `observed`: as the integration follows it. */
+  source: 'sent' | 'observed';
+  steps: { room: string; state: RunStepState }[];
 }
 
 export type Rank = 'unavailable' | 'problem' | 'blocked' | 'offline' | 'active' | 'station' | 'ready';
@@ -100,6 +110,8 @@ export interface HeaderModel {
   /** At most two lines of context (where it cleans, last cleaned, next run). */
   context: string[];
   progressPct: number | null;
+  /** v3.2 (R4): the room order of the run. */
+  run: RunLine | null;
   metrics: string[];
   battery: { level: number; charging: boolean; low: boolean } | null;
   attention: number;
@@ -378,6 +390,23 @@ export function headerModel(props: HeaderProps): HeaderModel {
     if (known(ver)) firmware = ver;
   }
 
+  // ── v3.2 (R4): the run's order — observed (`current_room`'s room_states,
+  // integration ≥ 4.6) while it runs, else what the card sent.
+  let run: RunLine | null = null;
+  const STEP: ReadonlySet<string> = new Set(['completed', 'operating', 'pending', 'skipped']);
+  const observed = rank === 'active' ? R.st('sensor', 'current_room')?.attributes?.room_states : undefined;
+  const steps = Array.isArray(observed)
+    ? (observed as unknown[]).flatMap(x => {
+        const o = x as { room?: unknown; state?: unknown };
+        return typeof o?.room === 'string' && typeof o.state === 'string' && STEP.has(o.state)
+          ? [{ room: o.room, state: o.state as RunStepState }] : [];
+      })
+    : [];
+  if (steps.length) run = { source: 'observed', steps };
+  else if (props.sentRun?.length && rank !== 'problem' && rank !== 'unavailable') {
+    run = { source: 'sent', steps: props.sentRun.map(room => ({ room, state: 'sent' as const })) };
+  }
+
   return {
     name: String(attrs.friendly_name ?? entityId),
     isMop: caps.isMop,
@@ -388,6 +417,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     details: details.filter(Boolean),
     context: context.slice(0, 2),
     progressPct,
+    run,
     metrics,
     battery: battery ? { ...battery, low: battery.level < 20 } : null,
     attention: props.attentionCount,
@@ -395,6 +425,26 @@ export function headerModel(props: HeaderProps): HeaderModel {
     cloudOffline: conn.state === 'cloud_offline',
     actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable }),
   };
+}
+
+const STEP_GLYPH: Record<Exclude<RunStepState, 'sent'>, string> = {
+  completed: '✓', operating: '●', pending: '○', skipped: '⤼',
+};
+const STEP_WORD: Record<Exclude<RunStepState, 'sent'>, Parameters<typeof t>[1]> = {
+  completed: 'header.runCompleted', operating: 'header.runOperating', pending: 'header.runPending', skipped: 'header.runSkipped',
+};
+
+/** "Sent: ① Kitchen → ② Hall" / "Order: ✓ Kitchen → ● Hall → ○ Bath". */
+function renderRunLine(run: RunLine, lang: Lang): TemplateResult {
+  return html`
+    <div class="rpc-run-line">
+      <span class="rpc-run-label" id="rpc-run-label">${t(lang, run.source === 'sent' ? 'header.runSent' : 'header.runOrder')}</span>
+      <ol class="rpc-run" aria-labelledby="rpc-run-label">
+        ${run.steps.map((s, i) => html`<li class="rpc-run-step rpc-run-step--${s.state}">${s.state === 'sent'
+          ? html`<span class="rpc-room-num" aria-hidden="true">${i + 1}</span>`
+          : html`<span class="rpc-run-glyph" aria-hidden="true">${STEP_GLYPH[s.state]}</span><span class="rpc-visually-hidden">${t(lang, STEP_WORD[s.state])}: </span>`}${s.room}</li>`)}
+      </ol>
+    </div>`;
 }
 
 function modesLine(modes: string[], lang: Lang): string {
@@ -501,6 +551,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
       ${m.details.map(d => html`<div class="rpc-state-detail">${d}</div>`)}
       ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
           aria-valuenow=${Math.round(m.progressPct)}><div class="rpc-progress-fill" style="width:${m.progressPct}%"></div></div>` : nothing}
+      ${m.run ? renderRunLine(m.run, lang) : nothing}
       ${m.context.map(c => html`<div class="rpc-context-line">${c}</div>`)}
       ${m.metrics.length ? html`<div class="rpc-context-line rpc-metrics">${m.metrics.join(' · ')}</div>` : nothing}
       ${m.firmware ? html`<div class="rpc-firmware-note" title=${m.firmware}>${t(lang, 'header.firmwareUpdatedTitle')}</div>` : nothing}

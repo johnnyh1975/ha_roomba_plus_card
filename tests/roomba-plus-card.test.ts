@@ -569,3 +569,49 @@ describe('clean dialog in the card (v3.2)', () => {
     expect(el.draft.picked).toEqual([]);
   });
 });
+
+// ── v3.2 (R4): the started run stays visible until the robot is done ───────
+describe('active run in the header (R4)', () => {
+  const runLine = (el: Awaited<ReturnType<typeof mountCard>>) => el.shadowRoot!.querySelector('.rpc-run-line')?.textContent ?? '';
+  const withState = (hass: HomeAssistant, state: string, changed: string): HomeAssistant => ({
+    ...hass, states: { ...hass.states, 'vacuum.a': { ...hass.states['vacuum.a'], state, last_changed: changed } },
+  });
+
+  async function started() {
+    const hass = withRooms(twoRobots({ callService: (async () => undefined) as HomeAssistant['callService'] }));
+    hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], last_changed: 't0' };
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    tapRoom(el, 'Hall'); tapRoom(el, 'Kitchen');
+    await el.runCleanRun();
+    await flush();
+    return { el, hass };
+  }
+
+  it('shows the sent order at once, through cleaning, and ends when the robot is docked again', async () => {
+    const { el, hass } = await started();
+    expect(runLine(el)).toMatch(/Sent:\s*1\s*Hall\s*2\s*Kitchen/);
+    el.hass = withState(hass, 'cleaning', 't1');
+    await flush();
+    expect(runLine(el)).toContain('Hall');
+    el.hass = withState(hass, 'docked', 't2');
+    await flush();
+    expect(runLine(el)).toBe('');
+  });
+
+  it('a run the robot never started goes after the start grace', async () => {
+    vi.useFakeTimers();
+    const { el } = await started();
+    expect(runLine(el)).toContain('Hall');
+    await vi.advanceTimersByTimeAsync(3 * 60 * 1000 + 10);
+    expect(runLine(el)).toBe('');
+  });
+
+  it('a refused start leaves no run behind', async () => {
+    const hass = withRooms(twoRobots({ callService: (async () => { throw new Error('Robot is offline'); }) as HomeAssistant['callService'] }));
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    tapRoom(el, 'Hall');
+    await el.runCleanRun();
+    await flush();
+    expect(runLine(el)).toBe('');
+  });
+});

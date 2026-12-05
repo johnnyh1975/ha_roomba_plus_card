@@ -26,8 +26,8 @@ export interface CardConfig {
   // ── v2.0 ──────────────────────────────────────────────────────────────────
   /** 'standalone' (default): card owns the Map tab and room selection.
    *  'companion': card assumes an external map card (e.g. XVMC) handles the
-   *  spatial view and room selection — Map tab is hidden, header room picker
-   *  is disabled. Cannot be auto-detected; the user opts in explicitly. */
+   *  spatial view and room selection — Map tab is hidden, the header's
+   *  "Choose …" (clean dialog) is hidden. Cannot be auto-detected; the user opts in explicitly. */
   mode?: 'standalone' | 'companion';
   /** Optional override for which tab is shown on first render.
    *  Default: 'map' for standalone SMART/EPHEMERAL, 'history' otherwise.

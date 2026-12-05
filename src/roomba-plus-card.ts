@@ -37,6 +37,7 @@ import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole } from 
 import { favoriteList } from './favorites.js';
 import { callServiceWithResponse } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
+import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
 import { checkMinimums, fetchIntegrationVersion, renderVersionNotice, VersionProblem } from './version-check.js';
 
@@ -105,6 +106,9 @@ class RoombaPlusCard extends HTMLElement {
   private plan: PlanView | null = null;
   private planKey = '';
   private planTimer: ReturnType<typeof setTimeout> | null = null;
+  /** v3.2 (R4): runs the card started, per robot (they outlive a view switch). */
+  private runs = new Map<string, ActiveRoomRun>();
+  private runTimer: ReturnType<typeof setTimeout> | null = null;
   private settingsPanelOpen = false;     // B3: settings panel expanded state
 
   // Zone 3 health popovers
@@ -243,6 +247,7 @@ class RoombaPlusCard extends HTMLElement {
    *  disconnect and robot switch. v3.1: service-call timers belong to
    *  `ops`, which forgets its operations here too. */
   private clearAllTimers(): void {
+    if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
     [this.holdTooltipTimer, this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
     this.holdTooltipTimer = this.alertCollapseTimer = this.confirmTimer = null;
     this.confirmPending = null;
@@ -307,6 +312,7 @@ class RoombaPlusCard extends HTMLElement {
     this._hass = hass;
 
     this.detectMissionEnd(hass);
+    if (this.runs.size) this.advanceRuns();
 
     // Initial history load
     if (this.apiClient === null) {
@@ -540,7 +546,7 @@ class RoombaPlusCard extends HTMLElement {
 
     // The chip and the Care tab's badge agree: the badge also fires on
     // conditions that are no alert (a low health score, rooms overdue).
-    const segs = segmentsRole(this._hass, this.robotName);
+    const segs = this.segs();
     const careAlerts = collectAlerts(this._hass, caps, this.robotName).filter(a => a.category === 'health').length;
     const careBadge = healthTabHasBadge(this._hass, caps, this.robotName);
     const attentionCount = Math.max(careAlerts, careBadge ? 1 : 0);
@@ -553,6 +559,7 @@ class RoombaPlusCard extends HTMLElement {
       activeRobot: this.activeRobot,
       ops: this.ops,
       attentionCount,
+      sentRun: this.runs.get(this.activeRobot)?.names ?? null,
     });
 
     // v3.2: the selection as the map shows it — name → number in the run.
@@ -1138,7 +1145,12 @@ class RoombaPlusCard extends HTMLElement {
 
   // ── v3.2 clean dialog ────────────────────────────────────────────────
 
-  private segs() { return segmentsRole(this._hass, this.robotName); }
+  /** What the dialog offers; `show_rooms: false` keeps rooms and zones out
+   *  (favourites and suggestions stay). */
+  private segs(): ReturnType<typeof segmentsRole> {
+    const r = segmentsRole(this._hass, this.robotName);
+    return this.config.show_rooms === false ? { ...r, segments: [] } : r;
+  }
 
   private updateDraft(f: (d: CleanDraft) => CleanDraft): void {
     this.draft = f(this.draft);
@@ -1257,14 +1269,45 @@ class RoombaPlusCard extends HTMLElement {
     const segs = this.segs();
     const req = draftRequest(this.draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
     if (!req) return;
+    // R4: the state shown when the call goes out — that report predates it.
+    const entity = this.activeRobot;
+    const before = this._hass.states[entity];
+    const startedAt = Date.now();
     const ok = await this.ops.run(CLEAN_RUN_OP, async () => {
       await callService(this._hass, 'roomba_plus', req.service, req.data);
       return true;
     }, { describeError: e => describeServiceError(this._hass, e) });
     if (ok) {
+      this.runs.set(entity, {
+        entity, names: req.names, startedAt, seenActive: false,
+        reportedState: before?.state, reportedChangedAt: before?.last_changed,
+      });
+      this.advanceRuns();
       this.draft = draftClear(this.draft);
       this.closeDialog(false);
       this.requestUpdate();
+    }
+  }
+
+  /**
+   * R4: move every started run on with its robot's state (active-room-run.ts):
+   * it shows from the start until the robot is done, and goes when the robot
+   * never started. A quiet Home Assistant sends no update at the deadline, so
+   * a timer re-checks then.
+   */
+  private advanceRuns(): void {
+    if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
+    const now = Date.now();
+    let next = Infinity;
+    for (const [entity, run] of [...this.runs]) {
+      const s = this._hass?.states[entity];
+      const r = advanceActiveRoomRun(run, s?.state, now, s?.last_changed);
+      if (r) { this.runs.set(entity, r); next = Math.min(next, nextActiveRoomRunDeadline(r)); }
+      else this.runs.delete(entity);
+    }
+    if (next !== Infinity) {
+      this.runTimer = setTimeout(() => { this.runTimer = null; this.advanceRuns(); this.requestUpdate(); },
+        Math.max(0, Math.min(next - now, 2 ** 31 - 1)));
     }
   }
 

@@ -629,6 +629,17 @@ export const STYLES = `
     background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
     box-shadow: 0 0 0 2px var(--rpc-primary-fg, #fff), 0 1px 3px rgba(0,0,0,.3);
   }
+  /* v3.2 (R4): the run's order in the header */
+  .rpc-run-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 4px; font-size: var(--rpc-fs-m); }
+  .rpc-run-label { color: var(--secondary-text-color); }
+  .rpc-run { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; list-style: none; margin: 0; padding: 0; }
+  .rpc-run-step { display: inline-flex; align-items: center; white-space: nowrap; }
+  .rpc-run-step + .rpc-run-step::before { content: '→'; margin: 0 6px; color: var(--secondary-text-color); }
+  .rpc-run-glyph { margin-right: 3px; }
+  .rpc-run-step--completed { color: var(--secondary-text-color); }
+  .rpc-run-step--operating { font-weight: 600; }
+  .rpc-run-step--skipped { color: var(--secondary-text-color); text-decoration: line-through; }
+  .rpc-run-step .rpc-room-num { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, #fff); }
   /* v3.2 (X2): the place of a picked room in the run */
   .rpc-room-num {
     display: inline-flex; align-items: center; justify-content: center;

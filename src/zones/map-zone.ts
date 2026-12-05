@@ -248,7 +248,7 @@ export function renderMapZone(
   // role: rooms, never zones; Prime: this account's room names).
   const rr = roomsRole(hass, n, R);
   const cleanable = new Set(rr.rooms);
-  const selectable = (name: string) => caps.hasSmartZones && config.mode !== 'companion' && cleanable.has(name);
+  const selectable = (name: string) => caps.hasSmartZones && config.mode !== 'companion' && config.show_rooms !== false && cleanable.has(name);
   const polys = model.rooms.map(room => {
     const pts = room.outline.map(([x, y]) => { const p = pct(x, y); return `${fmt(p.x)},${fmt(p.y)}`; }).join(' ');
     const sel = state.mapOrder.has(room.name);
@@ -379,7 +379,7 @@ export function renderMapZone(
 
   const notAligned = model.generation === 'classic' && !model.poseSpace
     ? `<div class="rpc-coverage-note">${t(lang, 'map.notAligned')}</div>` : '';
-  const hint = caps.hasSmartZones && config.mode !== 'companion' && state.mapOrder.size === 0
+  const hint = caps.hasSmartZones && config.mode !== 'companion' && config.show_rooms !== false && state.mapOrder.size === 0
     ? `<div class="rpc-coverage-updated">${t(lang, 'map.tapHint')}</div>` : '';
 
   // Prime: which floor this is ("follow the robot" or a named map).
