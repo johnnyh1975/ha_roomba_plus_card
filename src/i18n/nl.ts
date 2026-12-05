@@ -118,7 +118,7 @@ export const nl: TranslationDict = {
   'diag.mapTab_none': 'geen',
   'diag.onlyFor': 'alleen bij {what}',
   'diag.need_smartCloud': 'Smart Map-robot met iRobot-account',
-  'diag.need_roomsMap': 'Smart Map-robot of 900-serie met afgestemde cloudkaart',
+  'diag.need_roomsMap': 'Smart Map-robot of 900-serie met afgestemde cloudkaart of geleerde kamers (integratie 4.8)',
   'diag.need_autoEmpty': 'station met afzuiging',
   'diag.need_cloud': 'ingesteld iRobot-account',
   'diag.need_station': 'Prime-station',

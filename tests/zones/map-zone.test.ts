@@ -492,6 +492,17 @@ describe('renderMapZone — v3.0.1 map_room_labels', () => {
     expect(h).toContain('data-room-label="Kitchen"');
     expect(h).not.toMatch(/Kitchen \/ /);
   });
+  it('v3.3 (K1): a room\'s area from the map itself where there is no room select (a 900\'s learned rooms)', () => {
+    const h = classicMap(true, { layout_source: 'local', rooms: {
+      Kitchen: { outline: KITCHEN, name: 'Kitchen', room_id: 'r1', icon: 'mdi:fridge', x: 2000, y: 1500, area_m2: 12.4 },
+      Hall: { outline: HALL, name: 'Hall', room_id: 'r2', icon: 'mdi:door', x: 6000, y: 1500 },
+    } });
+    delete h.states['select.i7_cloud_zone_abc'];
+    if (h.entities) delete (h.entities as Record<string, unknown>)['select.i7_cloud_zone_abc'];
+    const out = renderMapZone(h, baseConfig, { ...caps, hasSmartZones: false }, 'i7', state());
+    expect(out).toContain('Kitchen / 133 ft²');   // 12.4 m² in the fixture's imperial units
+    expect(out).not.toMatch(/Hall \/ /);
+  });
   it('none: no labels; rooms stay tappable and named on hover', () => {
     const h = renderMapZone(hass(), { ...baseConfig, map_room_labels: 'none' }, caps, 'i7', state());
     expect(h).not.toContain('rpc-room-label');

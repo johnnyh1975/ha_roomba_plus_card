@@ -122,7 +122,7 @@ export const de: TranslationDict = {
   'diag.mapTab_none': 'keine',
   'diag.onlyFor': 'nur bei {what}',
   'diag.need_smartCloud': 'Smart-Map-Roboter mit iRobot-Konto',
-  'diag.need_roomsMap': 'Smart-Map-Roboter oder 900er mit abgeglichener Cloud-Karte',
+  'diag.need_roomsMap': 'Smart-Map-Roboter oder 900er mit abgeglichener Cloud-Karte oder erkannten Räumen (Integration 4.8)',
   'diag.need_autoEmpty': 'Station mit Absaugung',
   'diag.need_cloud': 'eingerichtetem iRobot-Konto',
   'diag.need_station': 'Prime-Station',

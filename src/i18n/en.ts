@@ -124,7 +124,7 @@ export const en = {
   'diag.mapTab_none': 'none',
   'diag.onlyFor': 'only with {what}',
   'diag.need_smartCloud': 'Smart Map robot and iRobot account',
-  'diag.need_roomsMap': 'Smart Map robot, or 900 series with a matched cloud map',
+  'diag.need_roomsMap': 'Smart Map robot, or 900 series with a matched cloud map or learned rooms (integration 4.8)',
   'diag.need_autoEmpty': 'dock with auto-empty',
   'diag.need_cloud': 'iRobot account configured',
   'diag.need_station': 'Prime dock',

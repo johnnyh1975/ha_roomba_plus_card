@@ -94,7 +94,7 @@ export type MapTabSource = 'roomsMap' | 'coverageMap' | 'none';
 const MAP_TAB_LABEL: Record<MapTabSource, string> = { roomsMap: 'rooms map', coverageMap: 'coverage map', none: 'none' };
 const NEED_LABEL: Record<Need, string> = {
   smartCloud: 'Smart Map robot with iRobot account',
-  roomsMap: 'Smart Map robot, or 900 series with a matched cloud map',
+  roomsMap: 'Smart Map robot, or 900 series with a matched cloud map or learned rooms (integration 4.8)',
   autoEmpty: 'dock with auto-empty',
   cloud: 'iRobot account configured',
   station: 'Prime dock',
@@ -136,7 +136,10 @@ export function diagnosticsData(hass: HomeAssistant, n: string, integrationVersi
   ];
   if (gen !== 'prime') derived.push({ id: 'cloudSelects', value: String(R.ids('select', 'cloud_smart_zone_select').length) });
   derived.push({ id: 'favourites', value: String(favoriteList(hass, n).length) });
-  derived.push({ id: 'mapTab', value: mapTab });
+  // v3.3 (K1): where the rooms map comes from — the iRobot cloud's map or a
+  // 900's learned rooms (integration 4.8 I24, `layout_source`).
+  const layoutSource = R.st('image', 'rooms_map')?.attributes?.layout_source;
+  derived.push({ id: 'mapTab', value: mapTab, extra: mapTab === 'roomsMap' && typeof layoutSource === 'string' ? layoutSource : undefined });
   if (gen === 'prime') derived.push({ id: 'parts', value: String(primePartsRole(hass, n, R).length) });
   return {
     cardVersion: CARD_VERSION,

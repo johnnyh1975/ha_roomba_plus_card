@@ -119,7 +119,7 @@ export const it: TranslationDict = {
   'diag.mapTab_none': 'nessuna',
   'diag.onlyFor': 'solo con {what}',
   'diag.need_smartCloud': 'robot Smart Map e account iRobot',
-  'diag.need_roomsMap': 'robot Smart Map o serie 900 con mappa cloud allineata',
+  'diag.need_roomsMap': 'robot Smart Map o serie 900 con mappa cloud allineata o stanze apprese (integrazione 4.8)',
   'diag.need_autoEmpty': 'base di svuotamento',
   'diag.need_cloud': 'account iRobot configurato',
   'diag.need_station': 'base Prime',

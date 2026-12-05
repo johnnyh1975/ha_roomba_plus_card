@@ -65,6 +65,10 @@ interface RoomGeom {
   /** Label anchor in map coordinates. */
   cx: number; cy: number;
   icon: string | null;
+  /** v3.3 (K1): the room's floor area from the map itself, where the
+   *  integration sends it (a 900's learned rooms, integration 4.8 I24) —
+   *  such a robot has no room select carrying `region_areas_m2`. */
+  areaM2: number | null;
 }
 
 /** Pixel box of the map content (600 px canvas units). */
@@ -100,7 +104,7 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
   const rawRooms = attrs.rooms && typeof attrs.rooms === 'object' ? attrs.rooms as Record<string, unknown> : {};
   const rooms: RoomGeom[] = [];
   for (const v of Object.values(rawRooms)) {
-    const r = v as { outline?: unknown; name?: unknown; x?: unknown; y?: unknown; icon?: unknown };
+    const r = v as { outline?: unknown; name?: unknown; x?: unknown; y?: unknown; icon?: unknown; area_m2?: unknown };
     if (!Array.isArray(r.outline) || r.outline.length < 3 || typeof r.name !== 'string') continue;
     const outline = (r.outline as unknown[]).filter((p): p is [number, number] =>
       Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -109,7 +113,8 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
     // what the Classic integration computes too (image.py rooms[...]).
     const cx = typeof r.x === 'number' ? r.x : outline.reduce((a, p) => a + p[0], 0) / outline.length;
     const cy = typeof r.y === 'number' ? r.y : outline.reduce((a, p) => a + p[1], 0) / outline.length;
-    rooms.push({ name: r.name, outline, cx, cy, icon: typeof r.icon === 'string' ? r.icon : null });
+    rooms.push({ name: r.name, outline, cx, cy, icon: typeof r.icon === 'string' ? r.icon : null,
+      areaM2: typeof r.area_m2 === 'number' && Number.isFinite(r.area_m2) ? r.area_m2 : null });
   }
   if (rooms.length === 0) return null;
   // Degenerate outlines (no area on the canvas): not usable — decided here
@@ -285,7 +290,7 @@ export function renderMapZone(
     return [{
       name: room.name, x: p.x, y: p.y,
       roomW: Math.max(...xs) - Math.min(...xs), roomH: Math.max(...ys) - Math.min(...ys),
-      full: roomLabelText(room.name, rr.areasM2[room.name], config, isMetric), short: room.name,
+      full: roomLabelText(room.name, rr.areasM2[room.name] ?? room.areaM2 ?? undefined, config, isMetric), short: room.name,
       hasIcon: !!roomIconHtml(room.icon ?? rr.icons[room.name]), picked: state.mapOrder.has(room.name),
     }];
   });
