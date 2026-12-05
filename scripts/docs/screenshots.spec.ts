@@ -44,7 +44,20 @@ const DARK = `--primary-color:#03a9f4; --primary-text-color:#e1e1e1; --secondary
   --card-background-color:#1c1c1c; --secondary-background-color:#282828; --divider-color:rgba(225,225,225,.12);
   --text-primary-color:#ffffff; --primary-background-color:#111111;`;
 
+/** Example themes for the Themes guide — invented, in the manner of what
+ *  Bubble Card and Mushroom themes set, and a theme whose secondary text is
+ *  too light (as on a user's dashboard: #bdbfc3 on white). */
+const THEMES: Record<string, string> = {
+  bubble: `--primary-color:#5b6ee1; --bubble-border-radius:32px; --bubble-secondary-background-color:#eceef8;
+    --ha-card-border-radius:32px; --primary-background-color:#e9ebf4;`,
+  mushroom: `--primary-color:#ff9800; --mush-chip-border-radius:19px; --mush-control-border-radius:12px;
+    --mush-chip-background:#f1f1f1; --ha-card-border-radius:12px; --primary-background-color:#f5f5f5;`,
+  pale: `--primary-color:#d4bf8f; --text-primary-color:#000000; --primary-text-color:#565a5f; --secondary-text-color:#bdbfc3;`,
+};
+
 interface Scene extends DemoOptions {
+  /** One of THEMES, on top of the light default. */
+  theme?: keyof typeof THEMES;
   dark?: boolean;
   /** Card width in px. */
   width?: number;
@@ -58,10 +71,10 @@ async function open(page: Page, sc: Scene): Promise<void> {
   const width = sc.width ?? 420;
   await page.setViewportSize({ width: width + 32, height: 1200 });
   await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
-    html { ${sc.dark ? DARK : LIGHT} }
+    html { ${sc.dark ? DARK : LIGHT} ${sc.theme ? THEMES[sc.theme] : ''} }
     body { margin:0; padding:16px; background: var(--primary-background-color); font-family: Roboto, "Segoe UI", Arial, sans-serif; }
     #host { width: ${width}px }
-    ha-card { display:block; background: var(--card-background-color); border-radius: 12px;
+    ha-card { display:block; background: var(--card-background-color); border-radius: var(--ha-card-border-radius, 12px);
       box-shadow: 0 2px 6px rgba(0,0,0,${sc.dark ? '.5' : '.12'}); color: var(--primary-text-color); padding: 4px 0; }
   </style></head><body><div id="host"></div></body></html>`);
   await page.addScriptTag({ content: HA_ICON });
@@ -207,3 +220,17 @@ for (const variant of ['no-position', 'coverage', 'room-map'] as const) {
     await shotCard(page, `robot-900-${variant}`);
   });
 }
+
+for (const theme of ['bubble', 'mushroom'] as const) {
+  test(`theme: ${theme}`, async ({ page }) => {
+    await open(page, { theme });
+    await card(page).locator('[data-room-label="Kitchen"]').click();
+    await page.waitForTimeout(150);
+    await shotCard(page, `theme-${theme}`);
+  });
+}
+
+test('theme: secondary text too light, made readable', async ({ page }) => {
+  await open(page, { theme: 'pale', config: { default_tab: 'health' } });
+  await page.locator('roomba-plus-card .rpc-header').screenshot({ path: join(OUT, 'theme-pale-header.png') });
+});

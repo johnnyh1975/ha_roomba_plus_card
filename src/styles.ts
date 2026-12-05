@@ -59,6 +59,16 @@ export const STYLES = `
     --rpc-cell-gap:       3px;
   }
 
+  /* v3.3 (T1): the card's shapes follow the theme. Its own variables first
+     (--roomba-plus-*), then Bubble Card's, then Mushroom's, then the card's
+     defaults. Declared on the card and on its dialog — not on :host — so a
+     variable set on ha-card itself is seen too. */
+  .rpc-card, .rpc-clean-dialog {
+    --rpc-btn-radius: var(--roomba-plus-button-radius, var(--bubble-button-border-radius, var(--bubble-border-radius, var(--mush-control-border-radius, 8px))));
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, var(--bubble-sub-button-border-radius, var(--bubble-border-radius, var(--mush-chip-border-radius, 16px))));
+    --rpc-chip-bg: var(--roomba-plus-chip-background, var(--bubble-secondary-background-color, var(--mush-chip-background, var(--secondary-background-color, #f3f4f6))));
+    --rpc-panel-radius: var(--roomba-plus-radius, 10px);
+  }
   .rpc-card {
     container-type: inline-size; container-name: rpc;
     background: var(--ha-card-background, var(--card-background-color, #fff));
@@ -126,7 +136,7 @@ export const STYLES = `
   .rpc-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .rpc-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 8px 14px; border-radius: 8px; border: none;
+    padding: 8px 14px; border-radius: var(--rpc-btn-radius); border: none;
     font-size: var(--rpc-fs-m); font-weight: 500; cursor: pointer;
     transition: opacity 0.15s; background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
     min-height: 36px; font-family: inherit;
@@ -162,12 +172,12 @@ export const STYLES = `
 
   /* Option chips (map layers, clean dialog options) */
   .rpc-pass-chip {
-    padding: 3px 10px; border-radius: 12px;
+    padding: 3px 10px; border-radius: var(--rpc-chip-radius);
     border: 1px solid var(--divider-color, rgba(0,0,0,.2));
     background: transparent; color: var(--primary-text-color);
     font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit; transition: background 0.12s;
   }
-  .rpc-pass-chip--selected { background: var(--secondary-background-color, #f3f4f6); font-weight: 600; border-color: var(--primary-color, #2563eb); }
+  .rpc-pass-chip--selected { background: var(--rpc-chip-bg); font-weight: 600; border-color: var(--primary-color, #2563eb); }
 
   /* ─── Zone 3 — Health ─── */
   .rpc-bar-row {
@@ -419,7 +429,7 @@ export const STYLES = `
   .rpc-schedule-label { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   .rpc-schedule-time  { font-size: var(--rpc-fs-m); font-weight: 600; }
   .rpc-hold-badge {
-    padding: 4px 10px; border-radius: 12px; font-size: var(--rpc-fs-m); font-weight: 500;
+    padding: 4px 10px; border-radius: var(--rpc-chip-radius); font-size: var(--rpc-fs-m); font-weight: 500;
     border: none; cursor: pointer; font-family: inherit;
     display: inline-flex; align-items: center; gap: 4px;
     transition: opacity 0.15s; white-space: nowrap;
@@ -495,7 +505,7 @@ export const STYLES = `
   .rpc-select {
     background: var(--secondary-background-color, #f3f4f6);
     border: 1px solid var(--divider-color, rgba(0,0,0,.15));
-    border-radius: 6px; padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
+    border-radius: var(--rpc-btn-radius); padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
     cursor: pointer; font-family: inherit; color: var(--primary-text-color); max-width: 100%;
   }
   .rpc-select:disabled { opacity: .6; cursor: default; }
@@ -548,7 +558,7 @@ export const STYLES = `
   /* ── v1.5 — History tab toggle (Calendar / Coverage) ─────────────────────── */
   .rpc-history-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
   .rpc-tab {
-    padding: 3px 12px; border-radius: 12px;
+    padding: 3px 12px; border-radius: var(--rpc-chip-radius);
     border: 1px solid var(--divider-color, rgba(0,0,0,.2));
     background: transparent; color: var(--secondary-text-color);
     font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
@@ -605,7 +615,7 @@ export const STYLES = `
   /* v3.1 (U35): a label button gets a 32 px hit area without growing. */
   button.rpc-room-label::after { content: ''; position: absolute; inset: -8px -2px; }
   /* v3.0 C — Map tab on the rooms map */
-  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: 8px; background: var(--rpc-map-bg); }
+  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: var(--rpc-panel-radius); background: var(--rpc-map-bg); }
   .rpc-map-base { display: block; }
   /* v3.2: drawn normally — "screen" lightened it on the old dark map and
      washes it out to nothing on a light surface. */
@@ -673,7 +683,7 @@ export const STYLES = `
   }
   .rpc-map-selbar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px;
-    padding: 6px 8px; border-radius: 10px; background: var(--secondary-background-color, #f3f4f6);
+    padding: 6px 8px; border-radius: var(--rpc-panel-radius); background: var(--rpc-chip-bg);
     font-size: var(--rpc-fs-m);
   }
   .rpc-map-selbar-label { color: var(--secondary-text-color); }
@@ -736,7 +746,7 @@ export const STYLES = `
   .rpc-clean-order-list { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; flex: 1 1 auto; }
   .rpc-clean-chip {
     display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 3px;
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2)); border-radius: 16px; background: none;
+    border: 1px solid var(--divider-color, rgba(0,0,0,.2)); border-radius: var(--rpc-chip-radius); background: none;
     font: inherit; font-size: var(--rpc-fs-m); color: var(--primary-text-color); cursor: pointer;
   }
   .rpc-clean-chip--focus { border-color: var(--primary-color, #2563eb); box-shadow: 0 0 0 1px var(--primary-color, #2563eb); }
@@ -944,7 +954,7 @@ export const STYLES = `
   /* ─── v3.3 Care on the integration's maintenance model ─── */
   .rpc-care section { margin-top: 14px; }
   .rpc-care section:first-child { margin-top: 0; }
-  .rpc-care-todo { border: 1px solid var(--divider-color); border-radius: 10px; padding: 10px 12px; }
+  .rpc-care-todo { border: 1px solid var(--divider-color); border-radius: var(--rpc-panel-radius); padding: 10px 12px; }
   .rpc-care-item + .rpc-care-item { border-top: 1px solid var(--divider-color); margin-top: 10px; padding-top: 10px; }
   .rpc-care-item-head, .rpc-care-row-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .rpc-care-title { font-weight: 600; font-size: var(--rpc-fs-l); flex: 1 1 auto; }
@@ -959,7 +969,7 @@ export const STYLES = `
   .rpc-care-track { flex: none; margin-top: 6px; }
   .rpc-care-row-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .rpc-care-row-foot .rpc-care-sub { margin-top: 0; }
-  .rpc-care-mini { background: none; border: 1px solid transparent; border-radius: 8px; color: var(--rpc-blue-text);
+  .rpc-care-mini { background: none; border: 1px solid transparent; border-radius: var(--rpc-btn-radius); color: var(--rpc-blue-text);
     font: inherit; font-size: var(--rpc-fs-s); font-weight: 500; min-height: var(--rpc-target); padding: 0 8px; cursor: pointer; white-space: nowrap; }
   .rpc-care-mini:hover:not(:disabled) { border-color: var(--divider-color); }
   .rpc-care-mini.rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }

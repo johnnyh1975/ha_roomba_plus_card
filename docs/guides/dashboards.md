@@ -24,11 +24,29 @@ The card works inside pop-ups such as [Bubble Card](https://github.com/Clooos/Bu
 
 **Applies to:** all robots.
 
-The card follows your Home Assistant theme through the theme's standard variables: primary colour, text colours, card background, card corner radius and shadow, divider colour, warning and error colours, font sizes. Light and dark themes both work, and the maps lie on the card's background.
+The card follows your Home Assistant theme: primary colour, text colours, card background, corner radius and shadow, dividers, warning and error colours, font sizes. Light and dark themes both work, and the maps lie on the card's background.
 
-Themes made for Bubble Card or Mushroom work the same way. They set these standard variables too, and the card follows them. The card does not read Bubble Card's or Mushroom's own variables, so its buttons and chips keep their own shape. The colours for the parts in Care (green, amber, red) stay fixed on purpose, because some themes redefine the "active" colour.
+**Bubble Card and Mushroom themes** shape the card too. Their corner radii and chip background carry over to the card's buttons, chips, menus and panels. The colours for parts in Care (green, amber, orange, red) stay fixed on purpose: some themes redefine the "active" colour.
 
-Where a theme's secondary text colour is too light to read on the card's background (below a contrast of 4.5 : 1), the card darkens it toward the theme's main text colour just enough, or lightens it on a dark theme. Themes that read keep their colours.
+<p>
+  <img src="../images/theme-bubble.png" alt="The card in a theme with Bubble Card's rounded buttons and chips" width="260">
+  <img src="../images/theme-mushroom.png" alt="The card in a theme with Mushroom's chip and control radii, orange primary colour" width="260">
+</p>
+
+**Text that reads.** If a theme's secondary text or its primary colour is too light to read on the card's background (contrast below 4.5 : 1), the card darkens it toward the theme's text colour just enough. On a dark theme it lightens it instead. Themes that read keep their colours.
+
+<img src="../images/theme-pale-header.png" alt="A theme with light grey secondary text and a beige primary colour: the lines under Docked and the Choose button are darkened enough to read" width="420">
+
+**Your own values.** Set these in your theme, before Bubble Card's and Mushroom's values:
+
+| Variable | Shapes | Falls back to |
+|---|---|---|
+| `--roomba-plus-button-radius` | buttons, menus | `--bubble-button-border-radius`, `--bubble-border-radius`, `--mush-control-border-radius`, 8px |
+| `--roomba-plus-chip-radius` | chips (map layers, the run's order, history tabs) | `--bubble-sub-button-border-radius`, `--bubble-border-radius`, `--mush-chip-border-radius`, 16px |
+| `--roomba-plus-chip-background` | selected chips, the bar under the map | `--bubble-secondary-background-color`, `--mush-chip-background`, `--secondary-background-color` |
+| `--roomba-plus-radius` | panels (the map, To do) | 10px |
+
+card-mod has not been tested with this card.
 
 In a sections view the card takes the full width (12 columns, at least 6).
 

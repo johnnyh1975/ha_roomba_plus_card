@@ -77,6 +77,15 @@ export function applyPrimarySurface(host: HTMLElement, content?: HTMLElement): v
       cs.getPropertyValue('--secondary-text-color'), cs.getPropertyValue('--primary-text-color'));
     if (secondary === null) content.style.removeProperty('--secondary-text-color');
     else if (content.style.getPropertyValue('--secondary-text-color') !== secondary) content.style.setProperty('--secondary-text-color', secondary);
+    // v3.3 (T1): text in the theme's primary colour (links, the outlined
+    // "Choose …", the care buttons) under the same rule — a beige primary on
+    // white read at about 3:1. Where the primary itself reads, the card's own
+    // mix (--rpc-blue-text in styles.ts) stays.
+    const accent = readableSecondaryText(
+      cs.getPropertyValue('--ha-card-background') || cs.getPropertyValue('--card-background-color'),
+      cs.getPropertyValue('--primary-color'), cs.getPropertyValue('--primary-text-color'));
+    if (accent === null) content.style.removeProperty('--rpc-blue-text');
+    else if (content.style.getPropertyValue('--rpc-blue-text') !== accent) content.style.setProperty('--rpc-blue-text', accent);
   }
   const { bg, fg } = primarySurface(cs.getPropertyValue('--primary-color'), cs.getPropertyValue('--text-primary-color'));
   const vars: Record<string, string> = {

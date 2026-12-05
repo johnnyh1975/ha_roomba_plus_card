@@ -49,3 +49,22 @@ describe('applyPrimarySurface — the secondary text on the content, not the hos
     expect(content.style.getPropertyValue('--secondary-text-color')).toBe('');
   });
 });
+
+describe('applyPrimarySurface — text in the primary colour (3.3, T1)', () => {
+  it('a beige primary on white (about 3:1) is darkened toward the text for text; a primary that reads is left to the card\'s mix', () => {
+    const host = document.createElement('div');
+    const content = document.createElement('div');
+    host.appendChild(content);
+    document.body.appendChild(host);
+    host.style.setProperty('--card-background-color', '#ffffff');
+    host.style.setProperty('--primary-text-color', '#565a5f');
+    host.style.setProperty('--secondary-text-color', '#727272');
+    host.style.setProperty('--primary-color', '#d4bf8f');
+    applyPrimarySurface(host, content);
+    const accent = content.style.getPropertyValue('--rpc-blue-text');
+    expect(ratio(accent, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    host.style.setProperty('--primary-color', '#1565c0');
+    applyPrimarySurface(host, content);
+    expect(content.style.getPropertyValue('--rpc-blue-text')).toBe('');
+  });
+});
