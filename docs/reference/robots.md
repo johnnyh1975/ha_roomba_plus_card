@@ -39,6 +39,19 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 
 Which options a run offers — mode, two passes, pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 
+## A 900 series robot (980) on the map
+
+**Applies to:** 900 series.
+
+A 900 has no rooms of its own: it cleans the whole floor, so the clean dialog has no rooms and the map names rooms without letting you pick them. What the Map tab shows depends on whether the robot reports its own position and whether the integration has matched the iRobot cloud's map to it.
+
+| Firmware 3.20 or later | Own position, no cloud map matched | Own position, cloud map matched |
+|---|---|---|
+| <img src="../images/robot-900-no-position.png" alt="A 900 that reports no position: no Map tab, the card opens on History" width="260"> | <img src="../images/robot-900-coverage.png" alt="A 900 with its own position: the Map tab shows the coverage map with a stuck hotspot, no rooms" width="260"> | <img src="../images/robot-900-room-map.png" alt="A 900 with the cloud map matched: the room map with named rooms, coverage, a stuck spot, a door and the robot" width="260"> |
+| No position, so the integration draws no map: **no Map tab**, the card opens on History | **The coverage map**: where the robot has been, brighter blue more often, red where it got stuck at least three times, with a 📍 to hover | **The room map**, with room names (not tappable), coverage, stuck spots, doors and the robot |
+
+Which firmware a 980 has is shown on its device page in Home Assistant. The middle and right pictures need **Enable live map** in the integration's options (on by default). The right one also needs the iRobot cloud set up in the integration, a map of the home in the cloud, and the integration matching that map to the robot's position, which can take a few missions.
+
 ## Integration versions
 
 The card needs Roomba+ **4.2** and says so at the top of the card if it finds an older one. Newer versions bring more:

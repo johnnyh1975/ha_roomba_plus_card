@@ -11,7 +11,7 @@ import { test, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as mdi from '@mdi/js';
-import { classicRows, primeRows, missionDays, HAZARDS, Row, DemoOptions } from './demo-home';
+import { classicRows, classic900Rows, Variant900, primeRows, missionDays, HAZARDS, Row, DemoOptions } from './demo-home';
 
 const ROOT = join(__dirname, '..', '..');
 const BUNDLE = join(ROOT, 'dist', 'roomba-plus-card.js');
@@ -50,6 +50,8 @@ interface Scene extends DemoOptions {
   width?: number;
   robots?: 'one' | 'two';
   config?: Record<string, unknown>;
+  /** A 900-series robot instead of the Smart Map one. */
+  robot900?: Variant900;
 }
 
 async function open(page: Page, sc: Scene): Promise<void> {
@@ -65,7 +67,8 @@ async function open(page: Page, sc: Scene): Promise<void> {
   await page.addScriptTag({ content: HA_ICON });
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
-  const rows: Row[] = [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
+  const rows: Row[] = sc.robot900 ? classic900Rows(sc.robot900)
+    : [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
   await page.evaluate(({ rows, days, hazards, config }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
@@ -96,7 +99,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
     };
     const el = document.createElement('roomba-plus-card') as any;
     document.getElementById('host')!.appendChild(el);
-    el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.downstairs', default_tab: 'map', ...config });
+    el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.downstairs', ...config });
     el.hass = hass;
   }, { rows, days: missionDays(), hazards: HAZARDS, config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
   await page.locator('roomba-plus-card .rpc-header').waitFor();
@@ -197,3 +200,10 @@ test('two robots: the robot switcher', async ({ page }) => {
   await page.locator('roomba-plus-card ha-card').evaluate(() => undefined);
   await shotCard(page, 'two-robots');
 });
+
+for (const variant of ['no-position', 'coverage', 'room-map'] as const) {
+  test(`900 series: ${variant}`, async ({ page }) => {
+    await open(page, { robot900: variant });
+    await shotCard(page, `robot-900-${variant}`);
+  });
+}

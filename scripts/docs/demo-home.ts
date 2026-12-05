@@ -64,22 +64,29 @@ export function calibration() {
   });
 }
 
-/** Coverage heatmap in the integration's frame (render_extent_mm). */
-export const COVERAGE = { xMin: 0, xMax: 11000, yMin: 0, yMax: 8000, cell: 250 };
+/** Coverage heatmap in the integration's frame (render_extent_mm), drawn
+ *  as GridStore.render_heatmap draws it: 150 mm cells, (30·(1−w), 100·(1−w),
+ *  255·w) at alpha 200, stuck hotspots red. */
+export const COVERAGE = { xMin: 0, xMax: 11000, yMin: 0, yMax: 8000, cell: 150 };
+const HOTSPOT_MM: [number, number] = [9800, 2900];
 export function coverageSvg(): string {
   const side = COVERAGE.xMax - COVERAGE.xMin;
   const cells: string[] = [];
   let seed = 7;
   const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   for (let x = 250; x < 11000; x += COVERAGE.cell) for (let y = 250; y < 8000; y += COVERAGE.cell) {
+    const hot = Math.abs(x - HOTSPOT_MM[0]) < 200 && Math.abs(y - HOTSPOT_MM[1]) < 200;
     if (x > 1000 && x < 3600 && y > 2600 && y < 3500) continue;            // under the sofa
-    const room = Object.keys(ROOMS).find(k => { const o = ROOMS[k]; return x > o[0][0] && x < o[1][0] && y > o[0][1] && y < o[2][1]; });
+    // The robot keeps its body's half-width from the walls.
+    const m = 160;
+    const room = Object.keys(ROOMS).find(k => { const o = ROOMS[k]; return x > o[0][0] + m && x < o[1][0] - m && y > o[0][1] + m && y < o[2][1] - m; });
     if (!room) continue;
     const base = room === 'Kitchen' || room === 'Hallway' ? 0.85 : room === 'Bathroom' ? 0.35 : 0.6;
     const w = Math.max(0.05, Math.min(1, base + (rnd() - 0.5) * 0.5));
     const p = (x - COVERAGE.xMin) / side, q = (COVERAGE.yMax - y) / side, s = COVERAGE.cell / side;
-    const r = Math.round(30 * (1 - w)), g = Math.round(100 * (1 - w)), b = Math.round(255 * w);
-    cells.push(`<rect x="${(p * 1000).toFixed(1)}" y="${(q * 1000).toFixed(1)}" width="${(s * 1000).toFixed(1)}" height="${(s * 1000).toFixed(1)}" fill="rgb(${r},${g},${b})" fill-opacity="0.78"/>`);
+    const [r, g, b, a] = hot ? [220, 50, 50, 220]
+      : [Math.round(30 * (1 - w)), Math.round(100 * (1 - w)), Math.round(255 * w), 200];
+    cells.push(`<rect x="${(p * 1000).toFixed(1)}" y="${(q * 1000).toFixed(1)}" width="${(s * 1000).toFixed(1)}" height="${(s * 1000).toFixed(1)}" fill="rgb(${r},${g},${b})" fill-opacity="${(a / 255).toFixed(2)}"/>`);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">${cells.join('')}</svg>`;
 }
@@ -168,6 +175,30 @@ export function classicRows(o: DemoOptions = {}): Row[] {
   ];
 }
 
+/**
+ * A 900-series robot (980) in its three states the card can meet:
+ *  - `no-position`: firmware that reports no position of its own (3.20 and
+ *    later) — the integration draws no map, the card has no Map tab;
+ *  - `coverage`: its own position, no cloud map matched — the coverage view;
+ *  - `room-map`: its own position and the iRobot cloud's map matched to it —
+ *    the room map, rooms named but not tappable (a 900 cleans no rooms).
+ * No mop, no room select, no overdue rooms; carpet boost and favorites
+ * (with the cloud) as on the real robot.
+ */
+export type Variant900 = 'no-position' | 'coverage' | 'room-map';
+export function classic900Rows(variant: Variant900): Row[] {
+  const drop = new Set(['mop_pad', 'reusable_pad_wetness', 'cloud_smart_zone_select', 'rooms_overdue', 'mission_progress']);
+  if (variant !== 'room-map') drop.add('rooms_map');
+  if (variant === 'no-position') drop.add('coverage_map');
+  return classicRows().filter(r => !drop.has(String(r[1]))).map(r => {
+    if (r[1] !== 'position') return r;
+    // The tracker: the pose in the robot's frame, nothing without a position.
+    return variant === 'no-position'
+      ? [r[0], r[1], 'home', {}] as Row
+      : [r[0], r[1], 'home', { x_mm: 500, y_mm: 700 }] as Row;
+  });
+}
+
 export function primeRows(): Row[] {
   return [
     ['vacuum.upstairs', null, 'docked', { friendly_name: 'Upstairs', supported_features: 16383, favorites: [{ id: '42', name: 'Weekly deep clean' }] }],
@@ -197,6 +228,6 @@ export function missionDays(): Record<string, unknown>[] {
 }
 
 export const HAZARDS = [{
-  gx: null, gy: null, x_mm: 9800, y_mm: 2900, space: 'pose', stuck_count: 4, room_name: 'Kitchen',
+  gx: null, gy: null, x_mm: HOTSPOT_MM[0], y_mm: HOTSPOT_MM[1], space: 'pose', stuck_count: 4, room_name: 'Kitchen',
   bearing_deg: 30, distance_mm: 2100, source: 'stuck_events', last_seen: new Date(Date.now() - 2 * 86400e3).toISOString(),
 }];
