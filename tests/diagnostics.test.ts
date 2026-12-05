@@ -111,3 +111,17 @@ describe('diagnostics — where the rooms map comes from (3.3, K1)', () => {
     expect(diagnosticsData(hass, 'i7', '4.7.1').derived.find(x => x.id === 'mapTab')?.extra).toBeUndefined();
   });
 });
+
+// ── v3.3 (M7): the REST API version ─────────────────────────────────────
+describe('diagnostics — REST API version (M7)', () => {
+  it('shows the version the integration answered with, ? before any answer', () => {
+    expect(renderDiagnostics(diagnosticsData(primeCombo(), 'combo', '4.8.0b1', 2), true, false, 'en')).toContain('REST API 2');
+    expect(renderDiagnostics(diagnosticsData(primeCombo(), 'combo', '4.8.0b1'), true, false, 'en')).toContain('REST API ?');
+    expect(renderDiagnostics(diagnosticsData(primeCombo(), 'combo', '4.8.0b1', 2), true, false, 'en')).not.toContain('rpc-diag-warn');
+  });
+  it('warns when the integration answers with a newer API than the card reads', () => {
+    const d = diagnosticsData(primeCombo(), 'combo', '5.0.0', 3);
+    expect(renderDiagnostics(d, true, false, 'en')).toContain('this card reads up to 2');
+    expect(diagnosticsMarkdown(d)).toContain('REST API 3 (card knows 2)');
+  });
+});

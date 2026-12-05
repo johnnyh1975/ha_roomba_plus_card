@@ -652,6 +652,7 @@ export const STYLES = `
   .rpc-diag-table code { font-size: var(--rpc-fs-s); overflow-wrap: anywhere; }
   .rpc-diag-missing td { color: var(--secondary-text-color); }
   .rpc-diag-need { font-style: italic; font-size: var(--rpc-fs-s); }
+  .rpc-diag-warn { color: var(--rpc-orange-text, var(--warning-color, #b45309)); margin: 4px 0 6px; line-height: 1.4; }
   .rpc-diag-derived { color: var(--secondary-text-color); margin-bottom: 8px; }
   .rpc-map-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .rpc-map-floor { margin-bottom: 8px; }

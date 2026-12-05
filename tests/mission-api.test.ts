@@ -236,3 +236,29 @@ describe('MissionApiClient.fetchHousehold — shape check (C7)', () => {
     expect(await new MissionApiClient(answer(body), baseConfig).fetchHousehold(7)).toEqual(body);
   });
 });
+
+// ── v3.3 (M7): the REST API version every answer carries ─────────────────
+import { beforeEach } from 'vitest';
+import { apiVersionSeen, _resetApiVersionSeen, API_VERSION_HEADER } from '../src/mission-api';
+
+describe('MissionApiClient — REST API version (M7)', () => {
+  beforeEach(() => _resetApiVersionSeen());
+  const answer = (headers: Record<string, string>) =>
+    ({ ok: true, status: 200, headers: new Headers(headers), json: async () => ({}) }) as unknown as Response;
+
+  it('is unknown before the first answer', () => {
+    expect(apiVersionSeen()).toBeUndefined();
+  });
+
+  it('comes from every answer, not only the history ones', async () => {
+    const hass = makeHass({ fetchWithAuth: vi.fn().mockResolvedValue(answer({ [API_VERSION_HEADER]: '2' })) });
+    await new MissionApiClient(hass, baseConfig).fetchExplain('m1');
+    expect(apiVersionSeen()).toBe(2);
+  });
+
+  it('is null for an answer without the header (integration before 4.6)', async () => {
+    const hass = makeHass({ fetchWithAuth: vi.fn().mockResolvedValue(answer({})) });
+    await new MissionApiClient(hass, baseConfig).fetchPath(7);
+    expect(apiVersionSeen()).toBeNull();
+  });
+});

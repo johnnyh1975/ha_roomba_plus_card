@@ -75,6 +75,8 @@ export const nl: TranslationDict = {
   'settings.settingsLabel': 'Instellingen',
   'diag.title': 'Kaartdiagnose',
   'diag.versions': 'Kaart {card} · Home Assistant {ha} · integratie {integration}',
+  'diag.apiVersion': 'REST-API {version}',
+  'diag.apiNewer': 'De integratie antwoordt met REST-API {have}; deze kaart leest tot {known}. Geschiedenis en kaartdetails kunnen ontbreken of onjuist zijn tot je de kaart bijwerkt.',
   'diag.sourceRegistry': 'gevonden via het entiteitenregister',
   'diag.sourceStates': 'gevonden op entiteit-id (geen register)',
   'diag.copy': 'Kopiëren voor issue',

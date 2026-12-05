@@ -24,6 +24,10 @@ export const MIN_INTEGRATION_VERSION = '4.5.0';
 /** v3.3: integration 4.8 takes Prime zones in `clean_room` and names each
  *  Prime zone's room (card plan I19, I20). */
 export const PRIME_MIXED_RUNS_FROM = '4.8.0b1';
+/** v3.3 (M7): the newest Roomba+ REST API version this card reads
+ *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
+ *  A higher one changed something a reader can trip over. */
+export const KNOWN_API_VERSION = 2;
 
 interface ParsedVersion { nums: number[]; pre: boolean }
 

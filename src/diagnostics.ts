@@ -24,6 +24,7 @@ import { primePartsRole } from './robot-model.js';
 import { roomsMapUsable } from './zones/map-zone.js';
 import { esc } from './utils.js';
 import { CARD_VERSION } from './const.js';
+import { KNOWN_API_VERSION } from './version-check.js';
 import { t } from './i18n/index.js';
 
 type Gen = 'classic' | 'prime' | 'both';
@@ -104,6 +105,9 @@ export interface DiagData {
   cardVersion: string;
   haVersion: string | null;
   integrationVersion: string | null;
+  /** v3.3 (M7): the REST API version the integration answered with; null
+   *  for an answer without one (before 4.6), undefined before any answer. */
+  apiVersion: number | null | undefined;
   vacuumId: string;
   generation: string;
   source: string;
@@ -115,7 +119,8 @@ export interface DiagData {
   derived: Array<{ id: DerivedId; value: string; extra?: string }>;
 }
 
-export function diagnosticsData(hass: HomeAssistant, n: string, integrationVersion: string | null): DiagData {
+export function diagnosticsData(hass: HomeAssistant, n: string, integrationVersion: string | null,
+  apiVersion: number | null | undefined = undefined): DiagData {
   const R: RobotEntities = robot(hass, n);
   const gen = R.generation;
   const rows: DiagRow[] = DIAG_ROLES
@@ -145,6 +150,7 @@ export function diagnosticsData(hass: HomeAssistant, n: string, integrationVersi
     cardVersion: CARD_VERSION,
     haVersion: typeof hass.config?.version === 'string' ? hass.config.version : null,
     integrationVersion,
+    apiVersion,
     vacuumId: R.vacuumId,
     generation: gen,
     source: R.index.source,
@@ -155,12 +161,17 @@ export function diagnosticsData(hass: HomeAssistant, n: string, integrationVersi
   };
 }
 
+/** The integration answers with a REST API newer than this card reads. */
+export function apiNewer(d: Pick<DiagData, 'apiVersion'>): boolean {
+  return typeof d.apiVersion === 'number' && d.apiVersion > KNOWN_API_VERSION;
+}
+
 /** Markdown for an issue report. */
 export function diagnosticsMarkdown(d: DiagData): string {
   const lines = [
     '### Roomba+ card diagnostics',
     '',
-    `- Card ${d.cardVersion} · Home Assistant ${d.haVersion ?? '?'} · roomba_plus ${d.integrationVersion ?? '?'}`,
+    `- Card ${d.cardVersion} · Home Assistant ${d.haVersion ?? '?'} · roomba_plus ${d.integrationVersion ?? '?'} · REST API ${d.apiVersion ?? '?'}${apiNewer(d) ? ` (card knows ${KNOWN_API_VERSION})` : ''}`,
     `- Robot \`${d.vacuumId}\` · ${d.generation} · entities found via ${d.source === 'registry' ? 'entity registry' : 'entity ids (no registry)'} · ${d.entityCount} entities`,
     '',
     '| Role | Entity | Found via |',
@@ -195,9 +206,11 @@ export function renderDiagnostics(d: DiagData | null, open: boolean, copied: boo
     ${toggle}
     <div class="rpc-diag">
       <div class="rpc-diag-head">
-        ${esc(t(lang, 'diag.versions', { card: d.cardVersion, ha: d.haVersion ?? '?', integration: d.integrationVersion ?? '?' }))}<br>
+        ${esc(t(lang, 'diag.versions', { card: d.cardVersion, ha: d.haVersion ?? '?', integration: d.integrationVersion ?? '?' }))}
+        · ${esc(t(lang, 'diag.apiVersion', { version: d.apiVersion ?? '?' }))}<br>
         <code>${esc(d.vacuumId)}</code> · ${esc(d.generation)} · ${esc(d.source === 'registry' ? t(lang, 'diag.sourceRegistry') : t(lang, 'diag.sourceStates'))} · ${d.entityCount}
       </div>
+      ${apiNewer(d) ? `<div class="rpc-diag-warn" role="status">⚠ ${esc(t(lang, 'diag.apiNewer', { have: String(d.apiVersion), known: KNOWN_API_VERSION }))}</div>` : ''}
       <table class="rpc-diag-table"><tbody>${rows}</tbody></table>
       <div class="rpc-diag-derived">${derivedText}</div>
       <button class="rpc-btn rpc-btn-secondary" data-diag-copy>${copied ? '✓ ' + t(lang, 'diag.copied') : t(lang, 'diag.copy')}</button>

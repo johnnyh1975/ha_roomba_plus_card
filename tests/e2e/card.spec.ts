@@ -131,3 +131,32 @@ test('room labels with areas do not overlap on a 200 px card', async ({ page }) 
   const wrap = await page.locator('roomba-plus-card .rpc-map-wrap').boundingBox();
   for (const b of boxes) expect(b.x1).toBeLessThanOrEqual(wrap!.x + wrap!.width + 1);
 });
+
+// v3.3 (T1, D5): card-mod, inside a hui-card as on a dashboard. Its styles
+// reach the card, stay through a state update and a tab change, and the
+// card's own variables can be set with it — in the clean dialog too.
+test('card-mod styles the card and sets its variables', async ({ page }) => {
+  const errors = await openCard(page, { cardMod: { style: `
+    ha-card { border: 3px solid rgb(255, 0, 0); }
+    :host { --roomba-plus-button-radius: 0px; }` } });
+  const card = page.locator('roomba-plus-card');
+  const border = () => card.locator('ha-card.rpc-card').evaluate(e => getComputedStyle(e).borderTopColor);
+  const radius = (sel: string) => card.locator(sel).first().evaluate(e => getComputedStyle(e).borderTopLeftRadius);
+  await expect.poll(border).toBe('rgb(255, 0, 0)');
+  expect(await radius('[data-action="open-clean"]')).toBe('0px');
+
+  // A state update re-renders the card; a tab change replaces its content.
+  await page.evaluate(() => {
+    const el = document.querySelector('roomba-plus-card') as any;
+    const h = (window as any).__hass;
+    el.hass = { ...h, states: { ...h.states, 'sensor.i7_battery': { ...h.states['sensor.i7_battery'], state: '87' } } };
+  });
+  await card.locator('[role="tab"]').nth(1).click();
+  expect(await border()).toBe('rgb(255, 0, 0)');
+
+  await card.locator('[data-action="open-clean"]').click();
+  const dialog = card.locator('dialog.rpc-clean-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await radius('dialog.rpc-clean-dialog .rpc-btn')).toBe('0px');
+  expect(errors).toEqual([]);
+});

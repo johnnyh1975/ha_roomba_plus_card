@@ -1,5 +1,30 @@
 import { HomeAssistant, CardConfig, DaySummary, MissionRecord, HazardRecord, HouseholdSummary, MissionExplain, MissionPath, MissionMapResult } from './types.js';
 
+/** v3.3 (M7): the header every Roomba+ REST answer carries since
+ *  integration 4.6 (api_views.py `API_VERSION_HEADER`). */
+export const API_VERSION_HEADER = 'X-Roomba-Plus-Api-Version';
+
+/** The REST API version the integration last answered with: a number, null
+ *  for an answer without the header (integration before 4.6), undefined
+ *  before the first answer. One integration per Home Assistant, so one
+ *  value for every card on the page. */
+let seenApiVersion: number | null | undefined;
+
+export function apiVersionSeen(): number | null | undefined {
+  return seenApiVersion;
+}
+
+/** Test hook. */
+export function _resetApiVersionSeen(): void {
+  seenApiVersion = undefined;
+}
+
+function noteApiVersion(resp: Response): void {
+  const raw = resp.headers?.get?.(API_VERSION_HEADER);
+  const v = raw != null ? Number.parseInt(raw, 10) : NaN;
+  seenApiVersion = Number.isFinite(v) ? v : null;
+}
+
 export class MissionApiClient {
   private entryId: string | null = null;
   /** The vacuum entity ID this client resolves against (F3: may differ from config.entity) */
@@ -13,9 +38,12 @@ export class MissionApiClient {
     this.entityId = entityId ?? config.entity;
   }
 
-  /** v3.1 (B3): a history load can be cancelled (robot switch, time-out). */
-  private get(url: string, signal?: AbortSignal): Promise<Response> {
-    return signal ? this.hass.fetchWithAuth(url, { signal }) : this.hass.fetchWithAuth(url);
+  /** v3.1 (B3): a history load can be cancelled (robot switch, time-out).
+   *  Every request goes through here, so each answer tells its API version. */
+  private async get(url: string, signal?: AbortSignal): Promise<Response> {
+    const resp = await (signal ? this.hass.fetchWithAuth(url, { signal }) : this.hass.fetchWithAuth(url));
+    noteApiVersion(resp);
+    return resp;
   }
 
   /** Update the hass reference without discarding cached entryId */
@@ -54,7 +82,7 @@ export class MissionApiClient {
   async fetchExplain(missionId: string): Promise<MissionExplain | null> {
     const entryId = await this.resolveEntryId();
     const url = `/api/roomba_plus/${entryId}/mission/${encodeURIComponent(missionId)}/explain`;
-    const resp = await this.hass.fetchWithAuth(url);
+    const resp = await this.get(url);
     if (!resp.ok) return null;
     return resp.json();
   }
@@ -67,7 +95,7 @@ export class MissionApiClient {
   async fetchPath(nMssn: number): Promise<MissionPath | null> {
     const entryId = await this.resolveEntryId();
     const url = `/api/roomba_plus/${entryId}/mission/${nMssn}/path`;
-    const resp = await this.hass.fetchWithAuth(url);
+    const resp = await this.get(url);
     if (!resp.ok) return null;
     return resp.json();
   }
@@ -87,7 +115,7 @@ export class MissionApiClient {
     const url = `/api/roomba_plus/${entryId}/missions/${encodeURIComponent(recordId)}/map.json`;
     let resp: Response;
     try {
-      resp = await this.hass.fetchWithAuth(url);
+      resp = await this.get(url);
     } catch {
       return { status: 'error' };
     }

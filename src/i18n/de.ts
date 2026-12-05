@@ -79,6 +79,8 @@ export const de: TranslationDict = {
   'settings.settingsLabel': 'Einstellungen',
   'diag.title': 'Card-Diagnose',
   'diag.versions': 'Card {card} · Home Assistant {ha} · Integration {integration}',
+  'diag.apiVersion': 'REST-API {version}',
+  'diag.apiNewer': 'Die Integration antwortet mit REST-API {have}; diese Card liest bis {known}. Verlauf und Kartendetails können fehlen oder falsch sein, bis du die Card aktualisierst.',
   'diag.sourceRegistry': 'über die Entitätsregistrierung gefunden',
   'diag.sourceStates': 'über Entitäts-IDs gefunden (keine Registrierung)',
   'diag.copy': 'Für Issue kopieren',

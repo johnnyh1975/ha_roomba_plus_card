@@ -701,3 +701,21 @@ describe('Care counts in the header (3.3, M1)', () => {
     expect(chip?.textContent).toMatch(/\b3\b/);
   });
 });
+
+// ── v3.3 (M7): diagnostics ask for the REST API version ──────────────────
+describe('diagnostics — REST API version (M7)', () => {
+  it('opening them asks for one day of summary when no answer came yet, and shows the version', async () => {
+    const { _resetApiVersionSeen, API_VERSION_HEADER } = await import('../src/mission-api');
+    const hass = twoRobots();
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    hass.fetchWithAuth = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ [API_VERSION_HEADER]: '2' }), json: async () => [] }) as unknown as HomeAssistant['fetchWithAuth'];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'settings' }, hass);
+    await flush();
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockClear();
+    _resetApiVersionSeen();          // as on a page where nothing was loaded yet
+    el.dispatchClick('diag-toggle', document.createElement('button'));
+    await flush();
+    expect(hass.fetchWithAuth).toHaveBeenCalledWith(expect.stringContaining('format=summary&days=1'));
+    expect(el.shadowRoot!.innerHTML).toContain('REST API 2');
+  });
+});

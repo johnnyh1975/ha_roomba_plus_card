@@ -46,7 +46,20 @@ The card follows your Home Assistant theme: primary colour, text colours, card b
 | `--roomba-plus-chip-background` | selected chips, the bar under the map | `--bubble-secondary-background-color`, `--mush-chip-background`, `--secondary-background-color` |
 | `--roomba-plus-radius` | panels (the map, To do) | 10px |
 
-card-mod has not been tested with this card.
+**card-mod.** Styles from [card-mod](https://github.com/thomasloven/lovelace-card-mod) reach the card. They stay after a state update and a tab change, and they reach the **Choose …** dialog. Set the variables above under `:host` so the dialog gets them too; under `ha-card` they reach the card only. Tested with card-mod 4.2.1:
+
+```yaml
+type: custom:roomba-plus-card
+entity: vacuum.roomba
+card_mod:
+  style: |
+    :host {
+      --roomba-plus-button-radius: 0px;
+      --roomba-plus-chip-radius: 4px;
+    }
+```
+
+Other selectors depend on the card's inner structure, which can change between versions.
 
 In a sections view the card takes the full width (12 columns, at least 6).
 

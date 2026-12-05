@@ -38,6 +38,11 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
+          # card-mod as released, loaded by the browser tests only
+          # (THIRD_PARTY_NOTICES); not our code and not in the built card.
+          config: |
+            paths-ignore:
+              - tests/e2e/vendor
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4

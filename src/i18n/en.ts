@@ -81,6 +81,8 @@ export const en = {
   'settings.settingsLabel': 'Settings',
   'diag.title': 'Card diagnostics',
   'diag.versions': 'Card {card} · Home Assistant {ha} · integration {integration}',
+  'diag.apiVersion': 'REST API {version}',
+  'diag.apiNewer': 'The integration answers with REST API {have}; this card reads up to {known}. History and map details can be missing or wrong until you update the card.',
   'diag.sourceRegistry': 'found via the entity registry',
   'diag.sourceStates': 'found by entity id (no registry)',
   'diag.copy': 'Copy for issue',

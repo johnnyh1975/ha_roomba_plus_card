@@ -8,7 +8,7 @@ import { html, nothing, render as litRender, TemplateResult } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
 import { detectCapabilities } from './capabilities.js';
-import { MissionApiClient } from './mission-api.js';
+import { MissionApiClient, apiVersionSeen } from './mission-api.js';
 import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
@@ -627,7 +627,7 @@ class RoombaPlusCard extends HTMLElement {
       settingsPanelOpen: this.settingsPanelOpen,
       care: { items: maintItems, armed: this.maintArmed, pending: (k: string) => this.ops.pending(k) },
       diagnosticsHtml: panelTab === 'settings' && !this.tabCollapsed
-        ? renderDiagnostics(this.diagOpen ? diagnosticsData(this._hass, this.robotName, this.integrationVersion) : null,
+        ? renderDiagnostics(this.diagOpen ? diagnosticsData(this._hass, this.robotName, this.integrationVersion, apiVersionSeen()) : null,
             this.diagOpen, this.diagCopied, lang)
         : '',
       alertZoneHtml,
@@ -1008,13 +1008,18 @@ class RoombaPlusCard extends HTMLElement {
         this.diagOpen = !this.diagOpen;
         this.diagCopied = false;
         this.requestUpdate();
+        // v3.3 (M7): the REST API version comes with any answer; before the
+        // first one (History not opened yet) ask for one day of summary.
+        if (this.diagOpen && apiVersionSeen() === undefined && this.apiClient) {
+          this.apiClient.fetchSummary(1).catch(() => undefined).finally(() => this.requestUpdate());
+        }
         return;
 
       case 'diag-copy': {
         // v3.0 A4: Markdown for an issue. Clipboard needs a secure context
         // (https or localhost); without it the text is selected in a dialog
         // so it can be copied by hand.
-        const md = diagnosticsMarkdown(diagnosticsData(this._hass, this.robotName, this.integrationVersion));
+        const md = diagnosticsMarkdown(diagnosticsData(this._hass, this.robotName, this.integrationVersion, apiVersionSeen()));
         const done = () => { this.diagCopied = true; this.requestUpdate(); };
         const clip = (navigator as Navigator | undefined)?.clipboard;
         if (clip?.writeText) clip.writeText(md).then(done, () => window.prompt('', md));

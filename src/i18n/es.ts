@@ -75,6 +75,8 @@ export const es: TranslationDict = {
   'settings.settingsLabel': 'Ajustes',
   'diag.title': 'Diagnóstico de la tarjeta',
   'diag.versions': 'Tarjeta {card} · Home Assistant {ha} · integración {integration}',
+  'diag.apiVersion': 'API REST {version}',
+  'diag.apiNewer': 'La integración responde con la API REST {have}; esta tarjeta lee hasta la {known}. El historial y los detalles del mapa pueden faltar o ser erróneos hasta que actualices la tarjeta.',
   'diag.sourceRegistry': 'encontradas en el registro de entidades',
   'diag.sourceStates': 'encontradas por id (sin registro)',
   'diag.copy': 'Copiar para un issue',

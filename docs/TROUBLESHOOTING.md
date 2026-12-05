@@ -16,6 +16,8 @@
 | id fallback | By the default entity id, because the registry was not available to the card |
 | missing | Not found — what depends on it is not shown |
 
+**REST API** is the version of the integration's interface for history and map details, as the integration last answered (Roomba+ 4.6 and later; `?` before). If it is newer than the card reads, a warning says so: history and map details can then be missing or wrong until you update the card.
+
 **Copy for issue** puts all of this on your clipboard, without addresses or passwords, ready to paste into an issue.
 
 ## A tab, a section or a button is missing
