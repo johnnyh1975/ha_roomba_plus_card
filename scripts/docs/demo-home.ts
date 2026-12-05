@@ -211,6 +211,13 @@ export function classic900Rows(variant: Variant900): Row[] {
   if (variant !== 'room-map') drop.add('rooms_map');
   if (variant === 'no-position') drop.add('coverage_map');
   return classicRows().filter(r => !drop.has(String(r[1]))).map(r => {
+    if (r[1] === 'rooms_map') {
+      // Integration 4.8 (I24): the 900's own layout — areas on the map, its source said.
+      const a = r[3] as Record<string, unknown>;
+      const rooms = Object.fromEntries(Object.entries(a.rooms as Record<string, Record<string, unknown>>)
+        .map(([k, v]) => [k, { ...v, area_m2: AREAS[String(v.name)] }]));
+      return [r[0], r[1], r[2], { ...a, rooms, layout_source: 'local', frame: 'pose' }] as Row;
+    }
     if (r[1] !== 'position') return r;
     // The tracker: the pose in the robot's frame, nothing without a position.
     return variant === 'no-position'
