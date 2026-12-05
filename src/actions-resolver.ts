@@ -23,7 +23,7 @@ export type ClickActionKey =
   | 'household-back'
   | 'room-overlay'
   | 'close'
-  | 'health-details-toggle'  | 'maint'
+  | 'health-details-toggle'  | 'maint' | 'maint-done'
   | 'nav-details-toggle'
   | 'close-maint'
   | 'reset'
@@ -76,6 +76,7 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-close]', 'close'],
   ['[data-health-details-toggle]', 'health-details-toggle'],
   ['[data-nav-details-toggle]', 'nav-details-toggle'],
+  ['[data-maint-done]', 'maint-done'], // v3.3 — Replaced / Cleaned (second tap sends)
   ['[data-maint]', 'maint'],
   ['[data-close-maint]', 'close-maint'],
   ['[data-reset]', 'reset'],
@@ -122,6 +123,7 @@ export function resolveClick(start: Element | null): ResolvedClick | null {
 /** Keydown-activatable roving-focus rows (Enter/Space → same as click). */
 export const KEYDOWN_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = [
   ['[data-bar]', 'bar'],
+  ['[data-maint-done]', 'maint-done'], // v3.3 — Replaced / Cleaned (second tap sends)
   ['[data-maint]', 'maint'],
   // v3.1 (U31): calendar days (SVG cells, roving tabindex) and room labels
   // on the map open by keyboard too.

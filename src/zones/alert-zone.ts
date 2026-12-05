@@ -2,9 +2,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
 import { errorRole, readinessRole } from '../robot-model.js';
 import { normalisedWifiFloor } from '../heatmap.js';
-import { esc, formatState } from '../utils.js';
-import { READINESS } from '../slugs.js';
-import { consumableReferenceHours } from './health-zone.js';
+import { esc } from '../utils.js';
 import { t, resolveLang } from '../i18n/index.js';
 
 /**
@@ -90,57 +88,10 @@ export function collectAlerts(
   if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health' });
   else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health' });
 
-  // Priority 2 — maintenance due (Wave A A5: readiness-specific text). Health.
-  // Pushed after the bin alert: same priority, and the sort is stable, so a
-  // full bin — the thing to do right now — shows first.
-  const maintenanceSensor = robot(hass, n).st('binary_sensor', 'maintenance_due');
-  if (maintenanceSensor && maintenanceSensor.state === 'on') {
-    // v2.5.0 F1 (#17): readiness is a SLUG since integration 4.1.8 —
-    // `ready`, `bin_full`, `lid_open`, … or `not_ready_<n>` for a state the
-    // integration cannot name yet. The old comparison against 'Ready' never
-    // matched, so every ready robot with maintenance due read "Robot not
-    // ready — check the app". Compared against slugs (slugs.ts, guarded by
-    // tests/slugs.test.ts); the reason is shown in the integration's own
-    // words via HA's formatter.
-    const readinessId = (robot(hass, n).id('sensor', 'readiness') ?? '');
-    const readiness = hass.states[readinessId]?.state ?? '';
-    let alertText = t(lang, 'alert.maintenanceDue');
-    // Bin full / missing have their own alert above (v3.0.1, #33).
-    if (readiness === READINESS.BIN_FULL || readiness === READINESS.NO_BIN) {
-      alertText = t(lang, 'alert.maintenanceDue');
-    } else if (readiness
-               && readiness !== READINESS.READY
-               && readiness !== READINESS.NONE
-               && readiness !== 'unknown'
-               && readiness !== 'unavailable') {
-      alertText = t(lang, 'alert.notReadyReason', { reason: esc(formatState(hass, readinessId)) });
-    }
-    alerts.push({ priority: 2, text: alertText, category: 'health' });
-  }
-
-  // Priority 3/4 — filter/brush wear rate (L4). Health.
-  if (caps.hasWearRate) {
-    const filterWear = robot(hass, n).st('sensor', 'filter_wear_rate');
-    const filterThr  = robot(hass, n).st('sensor', 'filter_remaining_hours');
-    if (filterWear && filterWear.state !== 'unknown' && filterWear.state !== 'unavailable' && filterThr) {
-      // v2.5.0 F7: same reference life the Health bar uses (max_hours first).
-      const thr     = consumableReferenceHours(filterThr);
-      const ratio   = thr ? parseFloat(filterWear.state) / (thr / 90) : NaN;
-      if (ratio > 1.5) {
-        alerts.push({ priority: 3, text: t(lang, 'alert.filterWearing', { ratio: ratio.toFixed(1) }), subtext: t(lang, 'alert.filterWearingSub'), category: 'health' });
-      }
-    }
-
-    const brushWear = robot(hass, n).st('sensor', 'brush_wear_rate');
-    const brushThr  = robot(hass, n).st('sensor', 'brush_remaining_hours');
-    if (brushWear && brushWear.state !== 'unknown' && brushWear.state !== 'unavailable' && brushThr) {
-      const thr   = consumableReferenceHours(brushThr);
-      const ratio = thr ? parseFloat(brushWear.state) / (thr / 90) : NaN;
-      if (ratio > 1.5) {
-        alerts.push({ priority: 4, text: t(lang, 'alert.brushWearing', { ratio: ratio.toFixed(1) }), subtext: t(lang, 'alert.brushWearingSub'), category: 'health' });
-      }
-    }
-  }
+  // v3.3: maintenance (the old `maintenance_due` alert and the card's own
+  // filter/brush wear-rate alerts) is the Care tab's "To do" now, from the
+  // integration's maintenance model (care-zone.ts) — one place, no
+  // second opinion.
 
   // Priority 5 — navigation quality (Wave B4, v1.9+ robots with VSLAM). Health
   // — grouped with performance/anomaly signals already in the v2.0 Health tab

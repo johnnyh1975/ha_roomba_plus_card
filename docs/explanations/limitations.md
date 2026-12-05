@@ -14,8 +14,6 @@ What the card does not do yet, or cannot do, and why. Each item says which robot
 
 **Doors and furniture on a 900.** **Applies to:** 900 series. Only once the integration has matched the robot's map to its position data, which does not happen on every 900.
 
-**A room with an alias cannot be tapped on the map.** **Applies to:** Classic robots with integration older than 4.2.20, which names such a room differently on the map and in the room select. Choose it in the clean dialog, or update the integration.
-
 ## Cleaning
 
 **Smart scrub on Prime is unconfirmed.** **Applies to:** Prime robots that mop. The card offers it where the integration does; the integration has not yet seen it confirmed on a robot.

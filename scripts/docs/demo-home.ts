@@ -107,6 +107,24 @@ const tomorrowAt = (h: number, m: number) => {
   return d.toISOString();
 };
 
+/** Maintenance entries (maintenance_model.py MaintenanceItem): the wheels due
+ *  for cleaning, the filter soon, the rest fine, the battery without an
+ *  interval. Guides are relative links of the integration (here: none). */
+export function maintenanceItems(): Record<string, unknown>[] {
+  const base = { interval_source: 'profile', wear_rate: null, part_id: null, guide_url: null, buy_url: null, help_url: null,
+    done: 'local', snoozed_until: null, error: null, reason: null };
+  const days = (d: number) => iso(d * 86400e3);
+  return [
+    { ...base, id: 'replace.filter', action: 'replace', part: 'filter', level: 'soon', used: 0.83, remaining: 9, unit: 'hours', due: days(6), interval: 52, interval_unit: 'hours', last_done: days(-41) },
+    { ...base, id: 'replace.main_brush', action: 'replace', part: 'main_brush', level: 'ok', used: 0.29, remaining: 212, unit: 'hours', due: null, interval: 300, interval_unit: 'hours', last_done: days(-58) },
+    { ...base, id: 'replace.side_brush', action: 'replace', part: 'side_brush', level: 'ok', used: 0.55, remaining: 90, unit: 'hours', due: null, interval: 200, interval_unit: 'hours', last_done: days(-77) },
+    { ...base, id: 'replace.battery', action: 'replace', part: 'battery', level: 'ok', used: null, remaining: null, unit: null, due: null, interval: null, interval_unit: null, last_done: days(-210) },
+    { ...base, id: 'clean.wheel', action: 'clean', part: 'wheel', level: 'due', used: 1, remaining: 0, unit: 'days', due: days(-2), interval: 14, interval_unit: 'days', last_done: days(-16) },
+    { ...base, id: 'clean.brushes', action: 'clean', part: 'brushes', level: 'ok', used: 0.57, remaining: 3, unit: 'days', due: days(3), interval: 7, interval_unit: 'days', last_done: days(-4) },
+    { ...base, id: 'clean.contact', action: 'clean', part: 'contact', level: 'ok', used: 0.2, remaining: 24, unit: 'days', due: days(24), interval: 30, interval_unit: 'days', last_done: days(-6) },
+  ];
+}
+
 export function classicRows(o: DemoOptions = {}): Row[] {
   const names = [...Object.keys(ROOMS), 'Under the table'];
   const rooms = Object.fromEntries(Object.entries(ROOMS).map(([name, outline], i) => {
@@ -129,6 +147,8 @@ export function classicRows(o: DemoOptions = {}): Row[] {
     ['binary_sensor.downstairs_bin_full', 'bin_full', 'off'],
     ['sensor.downstairs_filter_remaining_hours', 'filter_remaining_hours', '38', { threshold_hours: 150, max_hours: 150 }],
     ['sensor.downstairs_brush_remaining_hours', 'brush_remaining_hours', '212', { threshold_hours: 300, max_hours: 300 }],
+    // v3.3: the integration's maintenance model, as sensor.*_maintenance_status carries it.
+    ['sensor.downstairs_maintenance_status', 'maintenance_status', 'due', { items: maintenanceItems() }],
     ['sensor.downstairs_mop_pad', 'mop_pad', 'reusable'],
     ['select.downstairs_reusable_pad_wetness', 'reusable_pad_wetness', '2', { options: ['1', '2', '3'] }],
     ['select.downstairs_cleaning_passes', 'cleaning_passes', 'Auto', { options: ['Auto', 'One pass', 'Two passes'] }],

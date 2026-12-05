@@ -29,7 +29,6 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
     openPopover: null, resetting: null, resetError: null,
     legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
     holdTooltipVisible: false, holdToggling: false, settingsPanelOpen: false,
-    maintenanceLinksHtml: '<!--MAINT-LINKS-->',
     alertZoneHtml: '<!--ALERT-ZONE-->',
     ...overrides,
   };
@@ -51,13 +50,30 @@ describe('renderTabContent — dispatch', () => {
   });
 
   it('health tab includes the injected alert zone', () => {
-    const html = renderTabContent('health', ctx());
-    expect(html).toContain('<!--ALERT-ZONE-->');
+    const r = renderTabContent('health', ctx({ alertZoneHtml: '<div id="ALERT-ZONE"></div>' }));
+    expect(typeof r === 'string' ? r : toHtml(r)).toContain('id="ALERT-ZONE"');
   });
 
-  it('settings tab includes the injected maintenance links', () => {
-    const html = renderTabContent('settings', ctx());
-    expect(html).toContain('<!--MAINT-LINKS-->');
+  it('v3.3: the Care tab says how to get the maintenance status when there is none', () => {
+    const r = renderTabContent('health', ctx());
+    expect(toHtml(r as never)).toContain('rpc-care-missing');
+  });
+
+  it('v3.3: the Care tab lists what is due, from the maintenance status', () => {
+    const r = renderTabContent('health', ctx({ care: { armed: null, pending: () => false, items: [
+      { id: 'replace.filter', action: 'replace', part: 'filter', level: 'overdue', used: 1.1, remaining: 0, unit: 'hours',
+        due: '2026-11-20T08:00:00+00:00', interval: 52, interval_unit: 'hours', last_done: null, wear_rate: null, part_id: null,
+        guide_url: null, help_url: null, done: 'local', snoozed_until: null, error: null, reason: null },
+    ] } }));
+    const out = toHtml(r as never);
+    expect(out).toContain('rpc-care-todo');
+    expect(out).toContain('Replace filter');
+    expect(out).not.toContain('rpc-care-missing');
+  });
+
+  it('v3.3: the ⚙ tab has no Developer Tools maintenance rows any more', () => {
+    const html = renderTabContent('settings', ctx()) as string;
+    expect(html).not.toContain('roomba_plus.reset_');
   });
 
   it('settings tab includes the settings divider', () => {

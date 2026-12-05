@@ -1,5 +1,5 @@
 {
- "integration_version": "4.6.13",
+ "integration_version": "4.7.1",
  "services": {
   "advance_room": [],
   "auto_clean_dirty_rooms": [
@@ -54,6 +54,11 @@
   "delete_schedule": [
    "entity_id"
   ],
+  "exclude_mission_from_learning": [
+   "entity_id",
+   "excluded",
+   "mission_id"
+  ],
   "explain_mission": [
    "entity_id",
    "mission_id"
@@ -81,6 +86,11 @@
    "days",
    "item"
   ],
+  "mission_recording_get": [],
+  "mission_recording_start": [
+   "minutes"
+  ],
+  "mission_recording_stop": [],
   "plan_clean": [
    "end_by",
    "entity_id",

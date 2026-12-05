@@ -37,6 +37,9 @@ export const STYLES = `
     --rpc-blue-text:  #0b5cad;
     --rpc-green-text: color-mix(in srgb, #2e9d57 55%, var(--primary-text-color, #212121));
     --rpc-amber-text: color-mix(in srgb, var(--rpc-amber) 55%, var(--primary-text-color, #212121));
+    /* v3.3: "due" between "soon" (amber) and "overdue" (red). */
+    --rpc-orange: #e8710a;
+    --rpc-orange-text: color-mix(in srgb, var(--rpc-orange) 60%, var(--primary-text-color, #212121));
     --rpc-red-text:   color-mix(in srgb, var(--rpc-red) 70%, var(--primary-text-color, #212121));
     --rpc-blue-text:  color-mix(in srgb, var(--rpc-blue) 60%, var(--primary-text-color, #212121));
     /* v3.1 (U38): four text sizes, from the theme where it has them. */
@@ -937,6 +940,36 @@ export const STYLES = `
   }
   g[tabindex]:focus-visible { outline: none; }
   g[tabindex]:focus-visible rect { stroke: var(--primary-text-color); stroke-width: 2px; }
+
+  /* ─── v3.3 Care on the integration's maintenance model ─── */
+  .rpc-care section { margin-top: 14px; }
+  .rpc-care section:first-child { margin-top: 0; }
+  .rpc-care-todo { border: 1px solid var(--divider-color); border-radius: 10px; padding: 10px 12px; }
+  .rpc-care-item + .rpc-care-item { border-top: 1px solid var(--divider-color); margin-top: 10px; padding-top: 10px; }
+  .rpc-care-item-head, .rpc-care-row-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .rpc-care-title { font-weight: 600; font-size: var(--rpc-fs-l); flex: 1 1 auto; }
+  .rpc-care-name { flex: 1 1 auto; font-size: var(--rpc-fs-m); color: var(--primary-text-color); }
+  .rpc-care-level { display: inline-flex; align-items: center; gap: 5px; font-size: var(--rpc-fs-s); font-weight: 600; white-space: nowrap; }
+  .rpc-care-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .rpc-care-pct { font-size: var(--rpc-fs-m); font-weight: 600; min-width: 3.2em; text-align: right; }
+  .rpc-care-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 3px; }
+  .rpc-care-row { padding: 8px 0; }
+  .rpc-care-row + .rpc-care-row { border-top: 1px solid var(--divider-color); }
+  .rpc-care-row--snoozed .rpc-care-name { color: var(--secondary-text-color); }
+  .rpc-care-track { flex: none; margin-top: 6px; }
+  .rpc-care-row-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rpc-care-row-foot .rpc-care-sub { margin-top: 0; }
+  .rpc-care-mini { background: none; border: 1px solid transparent; border-radius: 8px; color: var(--rpc-blue-text);
+    font: inherit; font-size: var(--rpc-fs-s); font-weight: 500; min-height: var(--rpc-target); padding: 0 8px; cursor: pointer; white-space: nowrap; }
+  .rpc-care-mini:hover:not(:disabled) { border-color: var(--divider-color); }
+  .rpc-care-mini.rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
+  .rpc-care-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .rpc-care-actions .rpc-btn { width: auto; flex: 0 0 auto; margin: 0; padding: 6px 14px; min-height: var(--rpc-target); font-size: var(--rpc-fs-m); }
+  .rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
+  .rpc-care-later { min-height: var(--rpc-target); }
+  .rpc-care-link { font-size: var(--rpc-fs-m); color: var(--rpc-blue-text); padding: 10px 4px; }
+  .rpc-care-missing, .rpc-care-note { font-size: var(--rpc-fs-m); color: var(--primary-text-color); background: var(--secondary-background-color); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .rpc-care-details { margin-top: 6px; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -683,3 +683,21 @@ describe('secondary text that reads (3.2.1)', () => {
     expect(el.style.getPropertyValue('--secondary-text-color')).toBe('#bdbfc3');
   });
 });
+
+describe('Care counts in the header (3.3, M1)', () => {
+  it('the ⚠ chip shows how many maintenance entries are to do', async () => {
+    const { ITEMS } = await import('./fixtures/maintenance');
+    // The card reads "put off" against the real clock: keep it put off.
+    const items = ITEMS.map(i => i.id === 'clean.filter' ? { ...i, snoozed_until: '2100-01-01T00:00:00Z' } : i);
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'sensor.a_maintenance_status': st('overdue', { items }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false }, hass);
+    await flush(10);
+    const chip = el.shadowRoot!.querySelector('[data-attention]');
+    // filter overdue, wheels due, brushes check — the put-off filter clean is not counted.
+    expect(chip?.textContent).toMatch(/\b3\b/);
+  });
+});

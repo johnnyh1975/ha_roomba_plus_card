@@ -1,30 +1,21 @@
-import { HomeAssistant, CardConfig, RobotCapabilities, HAState } from '../types.js';
+/**
+ * health-zone.ts — the Care tab's blocks that are not maintenance: the last
+ * error, the anomaly banner, the health score, overdue rooms and the details
+ * (battery health, coverage, energy, mop settings, dock counters, dirt
+ * correlation, navigation).
+ *
+ * v3.3: parts, care tasks and the station moved to care-zone.ts, on the
+ * integration's maintenance model. Gone with it: the card's own traffic light
+ * for consumables, its Prime parts list, the wheel/contact/bin "calendar"
+ * with its Developer Tools hint, and the battery charge bar (the header shows
+ * the charge).
+ */
+import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
 import { esc, timeSince, formatState } from '../utils.js';
-import { CLEAN_BASE_PROBLEMS } from '../slugs.js';
-import { batterySensorId, roomsOverdueId } from '../entity-ids.js';
+import { roomsOverdueId } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
-import { primePartsRole, primeDockRole, errorRole } from '../robot-model.js';
-
-interface Bar {
-  key: string;
-  label: string;
-  sensorId: string;
-  /** Consumables only: whether the bar needs a reference life (hours).
-   *  v2.5.0 F7: the reference is read by consumableReferenceHours() —
-   *  `max_hours` first, `threshold_hours` second — not from a fixed attr. */
-  needsReference: boolean;
-  /** 'days' (v2.5.0 F6): a remaining-days value with no reference life —
-   *  sensor.*_pad_days_until_due. Shown as a coloured value, not a bar. */
-  type: 'consumable' | 'tank' | 'battery' | 'cleanbase' | 'days';
-  wearSensorId?: string;
-  resetService?: string;
-  lastReplacedId?: string;
-  /** Display unit for remaining value in popover. Defaults to 'h'. */
-  unit?: string;
-  /** When set, use this percentage directly — bypasses entity lookup */
-  rawPct?: number;
-}
+import { errorRole } from '../robot-model.js';
 
 export interface HealthZoneState {
   openPopover: string | null;
@@ -41,85 +32,6 @@ export interface HealthZoneState {
   openMaintPopover: string | null;
   /** A1 (v2.1.0): navigation health detail expanded. Session-only. */
   navDetailsExpanded: boolean;
-}
-
-function pct(remaining: number, threshold: number): number {
-  return Math.min(100, Math.max(0, Math.round((remaining / threshold) * 100)));
-}
-
-function barColour(p: number, type: string): string {
-  if (type === 'battery') {
-    if (p > 20) return 'var(--rpc-green)';
-    if (p > 10) return 'var(--rpc-amber)';
-    return 'var(--rpc-red)';
-  }
-  if (type === 'tank') {
-    if (p > 40) return 'var(--rpc-green)';
-    if (p > 20) return 'var(--rpc-amber)';
-    return 'var(--rpc-red)';
-  }
-  // consumable
-  if (p > 50) return 'var(--rpc-green)';
-  if (p > 10) return 'var(--rpc-amber)';
-  return 'var(--rpc-red)';
-}
-
-function trendArrow(wearRate: number, threshold: number): string {
-  const baseline = threshold / 90;
-  if (!baseline) return '';
-  const ratio = wearRate / baseline;
-  if (ratio > 1.2) return '↑';
-  if (ratio < 0.8) return '↓';
-  return '→';
-}
-
-
-/**
- * v2.5.0 F7 — the reference life a consumable's remaining hours are measured
- * against. Integration ≥ 4.2 reads remaining hours from iRobot's own counter
- * when the cloud has one, and publishes the matching full life as
- * `max_hours`; `threshold_hours` stays the LOCAL option. Dividing the cloud
- * remainder by the local threshold could pin the bar at 100% or misstate
- * wear, so `max_hours` wins when present. Exported for the wear alerts.
- */
-export function consumableReferenceHours(entity: HAState | undefined): number | null {
-  const attrs = entity?.attributes ?? {};
-  for (const key of ['max_hours', 'threshold_hours']) {
-    const v = attrs[key];
-    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
-  }
-  return null;
-}
-
-/** Remaining hours of a DURATION consumable sensor, honouring a display
- *  unit the user may have changed in HA (the reference life attributes stay
- *  in hours). NaN when not numeric. */
-export function remainingHoursFromEntity(entity: HAState | undefined): number {
-  const v = parseFloat(entity?.state ?? '');
-  if (isNaN(v)) return NaN;
-  switch (String(entity?.attributes?.unit_of_measurement ?? 'h')) {
-    case 'min': return v / 60;
-    case 's':   return v / 3600;
-    case 'd':   return v * 24;
-    case 'w':   return v * 24 * 7;
-    case 'ms':  return v / 3_600_000;
-    case 'μs':  return v / 3_600_000_000;
-    case 'h':   return v;
-    default:    return NaN;   // unknown unit: hide rather than mis-scale
-  }
-}
-
-/**
- * Clean Base status text. v2.5.0 F6: the sensor reports slugs (`ready`,
- * `empty`, `bag_full`, …) since integration 4.x; the old comparison against
- * 'Empty' never matched (and mapped it to "Bag full", the opposite of what
- * `empty` — 302/303, "bin emptied" — means). Display text is now the
- * integration's own, via HA's formatter. A numeric state (very old
- * integrations reported remaining uses) keeps its "~N uses" text.
- */
-function cleanBaseDisplay(hass: HomeAssistant, entityId: string, state: string, lang: string): string {
-  if (/^\d+$/.test(state)) return t(lang, 'health.cleanBaseUses', { count: parseInt(state, 10) });
-  return esc(formatState(hass, entityId, state));
 }
 
 // ── v2.0 C1-HEALTH — robot health score ──────────────────────────────────────
@@ -346,70 +258,13 @@ function renderNavHealth(
     </div>
   `;
 }
-// "Never recorded" when a sensor is unavailable (no reset_* service call
-// yet) — distinct from the entity being entirely absent (which is handled
-// by hasMaintenanceCalendar gating the whole section).
-function renderMaintenanceCalendar(
-  hass: HomeAssistant,
-  caps: RobotCapabilities,
-  n: string,
-  state: HealthZoneState,
-): string {
-  if (!caps.hasMaintenanceCalendar) return '';
-  const lang = resolveLang(hass.language);
-
-  const rows: { key: string; label: string; entityId: string; service: string }[] = [
-    { key: 'wheel',   label: t(lang, 'health.maintWheels'),   entityId: (robot(hass, n).id('sensor', 'wheel_last_cleaned') ?? ''),   service: 'roomba_plus.reset_wheel_cleaning' },
-    { key: 'contact', label: t(lang, 'health.maintContacts'), entityId: (robot(hass, n).id('sensor', 'contact_last_cleaned') ?? ''), service: 'roomba_plus.reset_contact_cleaning' },
-    { key: 'bin',     label: t(lang, 'health.maintBin'),      entityId: (robot(hass, n).id('sensor', 'bin_last_cleaned') ?? ''),     service: 'roomba_plus.reset_bin_cleaning' },
-  ].filter(r => !!hass.states[r.entityId]);
-
-  if (rows.length === 0) return '';
-
-  const rowsHtml = rows.map(r => {
-    const entity = hass.states[r.entityId];
-    const isOpen = state.openMaintPopover === r.key;
-    const recorded = entity.state !== 'unavailable' && entity.state !== 'unknown';
-    const displayVal = recorded
-      ? t(lang, 'health.maintCleaned', { time: timeSince(entity.state, hass.language) })
-      : t(lang, 'health.maintNeverRecorded');
-
-    return `
-      <div class="rpc-maint-row" data-maint="${r.key}" role="button" aria-expanded="${isOpen}" tabindex="0"
-           aria-label="${r.label} — ${displayVal}">
-        <span class="rpc-maint-label">${r.label}</span>
-        <span class="rpc-maint-val">${displayVal}</span>
-      </div>
-      ${isOpen ? `
-        <div class="rpc-popover">
-          <div class="rpc-popover-header">
-            <span>${r.label}</span>
-            <button class="rpc-popover-close" data-close-maint="${r.key}" aria-label="${t(lang, 'history.close')}">×</button>
-          </div>
-          <div class="rpc-popover-divider"></div>
-          <div class="rpc-popover-sub">${t(lang, 'health.resetViaDevTools')}</div>
-          <div class="rpc-maint-service">${r.service}</div>
-        </div>
-      ` : ''}
-    `;
-  }).join('');
-
-  return `
-    <div class="rpc-maint-divider"></div>
-    <div class="rpc-maint-header">${t(lang, 'health.otherMaintenance')}</div>
-    ${rowsHtml}
-  `;
-}
-
-// ── v2.2.0 A3 — dock health rollup (Clean Base / charging dock) ──────────────
+// ── v2.2.0 A3 — dock counters ───────────────────────────────────────────────
 //
-// Four sensors, mixed gating: dock_tank_level is enabled by default
-// (filter_fn: dock.tankLvl present — Clean Base with water tank only);
 // dock_knockoffs / dock_charge_aborts / dock_contact_chatters are
 // entity_registry_enabled_default=False diagnostics (bbchg counters,
-// integration DOCK-HEALTH v2.8.0). Presence-gated per C5 precedent — the
-// section renders whatever subset exists, and renders nothing at all
-// (including for the 980, which has no Clean Base) when none do.
+// integration DOCK-HEALTH v2.8.0); whatever subset exists is shown, nothing
+// when none does. v3.3: the tank level and the Prime station moved to the
+// Station block (care-zone.ts).
 function renderDockHealth(hass: HomeAssistant, n: string): string {
   const lang = resolveLang(hass.language);
   const read = (id: string): number | null => {
@@ -418,104 +273,21 @@ function renderDockHealth(hass: HomeAssistant, n: string): string {
     const v = parseFloat(e.state);
     return isNaN(v) ? null : v;
   };
-  const tank      = read((robot(hass, n).id('sensor', 'dock_tank_level') ?? ''));
   const knockoffs = read((robot(hass, n).id('sensor', 'dock_knockoffs') ?? ''));
   const aborts    = read((robot(hass, n).id('sensor', 'dock_charge_aborts') ?? ''));
   const chatters  = read((robot(hass, n).id('sensor', 'dock_contact_chatters') ?? ''));
-
-  // v3.0 B7/dock: Prime station — status lines in the integration's words
-  // and the station's own actions (empty bin, wash pad, pad drying).
-  const primeDockHtml = renderPrimeDock(hass, n, lang);
-
-  if (tank === null && knockoffs === null && aborts === null && chatters === null && !primeDockHtml) return '';
-
-  const tankHtml = tank !== null
-    ? `<div class="rpc-dock-tank">${t(lang, 'health.dockTankLevel', { pct: Math.round(tank) })}</div>`
-    : '';
   const counterParts = [
     knockoffs !== null ? t(lang, 'health.dockKnockoffs', { count: knockoffs.toLocaleString() }) : '',
     aborts    !== null ? t(lang, 'health.dockChargeAborts', { count: aborts.toLocaleString() }) : '',
     chatters  !== null ? t(lang, 'health.dockContactChatters', { count: chatters.toLocaleString() }) : '',
   ].filter(Boolean);
-  const countersHtml = counterParts.length
-    ? `<div class="rpc-dock-counters">${counterParts.join(' · ')} <span class="rpc-dock-lifetime-note">${t(lang, 'health.dockLifetimeNote')}</span></div>`
-    : '';
-
+  if (counterParts.length === 0) return '';
   return `
     <div class="rpc-health-divider"></div>
     <div class="rpc-dock-health">
       <div class="rpc-dock-label">${t(lang, 'health.dockLabel')}</div>
-      ${tankHtml}
-      ${primeDockHtml}
-      ${countersHtml}
+      <div class="rpc-dock-counters">${counterParts.join(' · ')} <span class="rpc-dock-lifetime-note">${t(lang, 'health.dockLifetimeNote')}</span></div>
     </div>
-  `;
-}
-
-function renderPrimeDock(hass: HomeAssistant, n: string, lang: string): string {
-  const dock = primeDockRole(hass, n);
-  if (!dock) return '';
-  const line = (id: string | null): string => {
-    if (!id) return '';
-    const s = hass.states[id];
-    if (!s || s.state === 'unknown') return '';
-    const name = String(s.attributes?.friendly_name ?? '');
-    const dev  = String(hass.states[robot(hass, n).vacuumId]?.attributes?.friendly_name ?? '');
-    const label = dev && name.startsWith(dev + ' ') ? name.slice(dev.length + 1) : name;
-    return `<div class="rpc-dock-line">${label ? `${esc(label)}: ` : ''}${esc(formatState(hass, id))}</div>`;
-  };
-  const dockError = dock.errorId && hass.states[dock.errorId]?.state === 'on'
-    ? `<div class="rpc-dock-line rpc-dock-line--warn">⚠ ${t(lang, 'health.dockProblem')}</div>` : '';
-  const btn = (id: string | null, label: string): string => id
-    ? `<button class="rpc-btn rpc-btn-secondary" data-press-entity="${esc(id)}">${label}</button>` : '';
-  const dryOn = dock.padDrySwitch ? hass.states[dock.padDrySwitch]?.state === 'on' : false;
-  const dry = dock.padDrySwitch ? `
-    <div class="rpc-setting-item">
-      <span class="rpc-setting-label">${t(lang, 'health.dockPadDrying')}</span>
-      <button class="rpc-setting-toggle${dryOn ? ' rpc-setting-on' : ''}"
-              data-switch-entity="${esc(dock.padDrySwitch)}" aria-pressed="${dryOn}">${dryOn ? '●' : '○'}</button>
-    </div>` : '';
-  const actions = btn(dock.emptyBinButton, t(lang, 'health.dockEmptyBin')) + btn(dock.washPadButton, t(lang, 'health.dockWashPad'));
-  return `
-    ${dockError}
-    ${line(dock.statusId)}
-    ${line(dock.padWashId)}
-    ${line(dock.padDryId)}
-    ${dry}
-    ${actions ? `<div class="rpc-dock-actions">${actions}</div>` : ''}
-  `;
-}
-
-// ── v3.0 B7 — Prime parts ─────────────────────────────────────────────────
-// One row per prime_part_* sensor, in its own unit (hours, runs, emptyings)
-// as HA formats it. Replacement parts get a bar (share of life left);
-// maintenance parts count since the job was last done, so they get the
-// value only (prime_parts.py needs_attention). No reset button: the
-// integration's reset_* actions record locally and do not reset the
-// robot's own part counter, which is what these rows show (P8).
-function renderPrimeParts(hass: HomeAssistant, n: string, lang: string): string {
-  const parts = primePartsRole(hass, n);
-  if (parts.length === 0) return '';
-  const rows = parts.map(p => {
-    const value = esc(formatState(hass, p.entityId));
-    if (p.pct === null) {
-      return `<div class="rpc-bar-row rpc-bar-row--static">
-        <span class="rpc-bar-label">${esc(p.label)}</span>
-        <span class="rpc-part-value">${value}</span>
-      </div>`;
-    }
-    const colour = p.remaining <= 0 ? 'var(--rpc-red)' : barColour(p.pct, 'consumable');
-    return `<div class="rpc-bar-row rpc-bar-row--static" aria-label="${esc(p.label)} — ${p.pct}%">
-        <span class="rpc-bar-label">${esc(p.label)}</span>
-        <div class="rpc-bar-track"><div class="rpc-bar-fill" style="width:${p.pct}%;background:${colour}"></div></div>
-        <span class="rpc-bar-pct" style="color:${colour}">${p.pct}%</span>
-        <span class="rpc-part-value">${value}</span>
-      </div>`;
-  }).join('');
-  return `
-    <div class="rpc-health-divider"></div>
-    <div class="rpc-dock-label">${t(lang, 'health.partsLabel')}</div>
-    ${rows}
   `;
 }
 
@@ -683,121 +455,14 @@ function renderDirtCorrelation(hass: HomeAssistant, caps: RobotCapabilities, n: 
   `;
 }
 
-export function renderHealthZone(
-  hass: HomeAssistant,
-  config: CardConfig,
-  caps: RobotCapabilities,
-  robotName: string,
-  state: HealthZoneState
+/** The last error (resolved), the anomaly banner and the health score line
+ *  with its details toggle — the top of the Care tab. */
+export function renderHealthTop(
+  hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
 ): string {
   if (config.show_health === false) return '';
-
   const n = robotName;
   const lang = resolveLang(hass.language);
-  const bars: Bar[] = [];
-
-  // Filter — all robots
-  if (robot(hass, n).st('sensor', 'filter_remaining_hours')) {
-    bars.push({
-      key: 'filter', label: t(lang, 'health.barFilter'),
-      sensorId:     (robot(hass, n).id('sensor', 'filter_remaining_hours') ?? ''),
-      needsReference: true,
-      type: 'consumable',
-      wearSensorId:  caps.hasWearRate ? (robot(hass, n).id('sensor', 'filter_wear_rate') ?? '') : undefined,
-      resetService:  'reset_filter',
-      lastReplacedId:(robot(hass, n).id('sensor', 'filter_last_replaced') ?? ''),
-    });
-  }
-
-  // Brush — vacuums only
-  if (caps.hasBrush && robot(hass, n).st('sensor', 'brush_remaining_hours')) {
-    bars.push({
-      key: 'brush', label: t(lang, 'health.barBrush'),
-      sensorId:     (robot(hass, n).id('sensor', 'brush_remaining_hours') ?? ''),
-      needsReference: true,
-      type: 'consumable',
-      wearSensorId:  caps.hasWearRate ? (robot(hass, n).id('sensor', 'brush_wear_rate') ?? '') : undefined,
-      resetService:  'reset_brush',
-      lastReplacedId:(robot(hass, n).id('sensor', 'brush_last_replaced') ?? ''),
-    });
-  }
-
-  // Pad — Braava / Combo. v2.5.0 F6: rendered as days remaining. The bar
-  // expected a `threshold_days` attribute the integration never had, so it
-  // never rendered at all; the sensor is a forecast in days with no
-  // reference life to draw a percentage against.
-  if (caps.hasPad && robot(hass, n).st('sensor', 'pad_days_until_due')) {
-    bars.push({
-      key: 'pad', label: t(lang, 'health.barPad'),
-      sensorId:      (robot(hass, n).id('sensor', 'pad_days_until_due') ?? ''),
-      needsReference: false,
-      type: 'days',
-      unit: 'd',
-      wearSensorId:  caps.hasWearRate ? (robot(hass, n).id('sensor', 'pad_wear_rate') ?? '') : undefined,
-      resetService:  'reset_pad',
-      lastReplacedId:(robot(hass, n).id('sensor', 'pad_last_replaced') ?? ''),
-    });
-  }
-
-  // Tank — Braava only
-  if (caps.hasWater && robot(hass, n).st('sensor', 'mop_tank_level')) {
-    bars.push({
-      key: 'tank', label: t(lang, 'health.barTank'),
-      sensorId:     (robot(hass, n).id('sensor', 'mop_tank_level') ?? ''),
-      needsReference: false,
-      type: 'tank',
-    });
-  }
-
-  // Battery — dedicated sensor preferred, vacuum attribute fallback.
-  // v2.5.0 F8: _battery (fresh) or _battery_level (schema-21 migrated).
-  const batSensorId = batterySensorId(hass, n);
-  const vacBatPct = !batSensorId
-    ? (hass.states[robot(hass, n).vacuumId]?.attributes?.battery_level as number | undefined)
-    : undefined;
-
-  if (batSensorId || vacBatPct !== undefined) {
-    bars.push({
-      key: 'battery', label: t(lang, 'health.barBattery'),
-      sensorId:     batSensorId ?? '',
-      needsReference: false,
-      type: 'battery',
-      rawPct: vacBatPct,
-    });
-  }
-
-  // Clean Base — s9+ only
-  if (caps.hasCleanBase && robot(hass, n).st('sensor', 'clean_base_status')) {
-    bars.push({
-      key: 'cleanbase', label: t(lang, 'health.barCleanBase'),
-      sensorId:     (robot(hass, n).id('sensor', 'clean_base_status') ?? ''),
-      needsReference: false,
-      type: 'cleanbase',
-    });
-  }
-
-  // v2.0: do NOT early-return when bars are empty — the health score (C1)
-  // and maintenance calendar (C2) are independent of the consumable bars
-  // and must still render if either capability is present, even on a robot
-  // with zero filter/brush/battery sensors detected.
-  // v2.0: compute anomaly banner early so its presence is accounted for in
-  // the early-return guard below — it's independent of bars/score/maintenance.
-  const anomalyHtml = renderAnomalyBanner(hass, n);
-
-  // A1 (v2.1.0): navigation health detail — independent of bars/score, like the
-  // anomaly banner. Must be accounted for in the empty-tab guard below.
-  const navHealthHtml = renderNavHealth(hass, caps, n, state.navDetailsExpanded);
-
-  // v2.0: do NOT early-return when bars are empty — the health score (C1),
-  // maintenance calendar (C2), and anomaly banner (C5) are independent of
-  // the consumable bars and must still render if any is present, even on a
-  // robot with zero filter/brush/battery sensors detected.
-  // v2.2.0 B1 — resolved-error info line. The persistent
-  // sensor.*_last_error_code keeps its value after an error is cleared (by
-  // design, paired with last_error_at). The Health tab's alert banner is now
-  // gated on the vacuum entity's ACTIVE error (alert-zone.ts); a resolved
-  // error renders here as a single muted line instead, so the history stays
-  // visible without alarm styling.
   let lastErrorHtml = '';
   {
     // v3.0: live-error test shared with header and alert (robot-model.ts).
@@ -822,36 +487,30 @@ export function renderHealthZone(
       `;
     }
   }
-  // v2.0.2 bug fix: this guard already accounted for the health score,
-  // maintenance calendar, and anomaly banner (v2.0 additions, fixed
-  // earlier) but never accounted for the battery retention bar or
-  // coverage percentage bar — both independent sections computed further
-  // below, unrelated to the `bars` array. A robot with only one of those
-  // two (no consumable bars, no health score, no maintenance calendar, no
-  // anomaly) would see an entirely empty Health tab despite having real
-  // content to show. Found while adding a "Mark as replaced" button to
-  // the retention bar and writing a minimal test fixture for it — the
-  // fixture exposed that retention-only data already produced an empty
-  // render even before today's changes.
-  // v2.2.0 A3 — computed before the guard: a dock section alone is real content.
-  const dockHealthHtml = renderDockHealth(hass, n);
-  // v2.3.0 — same reasoning: rooms-overdue alone is real content too.
-  const roomsOverdueHtml = renderRoomsOverdue(hass, caps, n, state);
-  // v2.3.0 — same reasoning: dirt-correlation alone is real content too.
-  const dirtCorrelationHtml = renderDirtCorrelation(hass, caps, n);
-  // v3.0 B7 — Prime parts are real content on their own too.
-  const primePartsHtml = renderPrimeParts(hass, n, lang);
+  return `${renderAnomalyBanner(hass, n)}${lastErrorHtml}${renderHealthScore(hass, caps, n, state.healthDetailsExpanded)}`;
+}
 
-  // v2.2.0 B1: lastErrorHtml added — a resolved-error line is real content.
-  // v2.2.0 A3: dockHealthHtml likewise.
-  if (bars.length === 0 && !caps.hasRobotHealthScore && !caps.hasMaintenanceCalendar
-      && !anomalyHtml && !navHealthHtml && !caps.hasBatteryRetention && !caps.hasCoveragePct
-      && !lastErrorHtml && !dockHealthHtml && !roomsOverdueHtml && !dirtCorrelationHtml && !primePartsHtml
-      // v2.5.0: the mop pad / intensity line is real content on its own too.
-      && !(caps.isMop && (robot(hass, n).st('sensor', 'mop_pad') || robot(hass, n).st('sensor', 'mop_behavior')))) return '';
+/** Overdue rooms, with the way into the clean dialog. */
+export function renderHealthRooms(
+  hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
+): string {
+  if (config.show_health === false) return '';
+  return renderRoomsOverdue(hass, caps, robotName, state);
+}
 
-  const barsHtml = bars.map(bar => renderBar(bar, hass, n, state)).join('');
-
+/**
+ * The details: battery health, coverage, energy, mop settings, dock
+ * counters, dirt correlation, navigation. Behind "Show details" where the
+ * robot has a health score (decision D6: one line over the parts), shown
+ * as they are where it has none.
+ */
+export function renderHealthDetails(
+  hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
+): string {
+  if (config.show_health === false) return '';
+  if (caps.hasRobotHealthScore && robot(hass, robotName).st('sensor', 'robot_health_score') && !state.healthDetailsExpanded) return '';
+  const n = robotName;
+  const lang = resolveLang(hass.language);
   // F6a — Battery capacity retention bar (v2.1+, no reset button — it's a health indicator)
   // Separated from the consumable/battery bars above by a thin divider.
   // Separator is only emitted if at least one of the two new bars actually renders.
@@ -1034,211 +693,17 @@ export function renderHealthZone(
     }
   }
 
-  return `
-    <div class="rpc-zone rpc-zone3">
-      <div class="rpc-zone-header">${t(lang, 'health.zoneHeader')}</div>
-      ${anomalyHtml}
-      ${lastErrorHtml}
-      ${renderHealthScore(hass, caps, n, state.healthDetailsExpanded)}
-      ${caps.hasRobotHealthScore && !state.healthDetailsExpanded ? '' : `
-        ${barsHtml}
-        ${primePartsHtml}
-        ${retentionHtml}
-        ${energyHtml}
-        ${mopConfigHtml}
-        ${dockHealthHtml}
-        ${roomsOverdueHtml}
-        ${dirtCorrelationHtml}
-      `}
-      ${renderMaintenanceCalendar(hass, caps, n, state)}
-      ${navHealthHtml}
-    </div>
-  `;
+  const parts = [retentionHtml, energyHtml, mopConfigHtml, renderDockHealth(hass, n),
+    renderDirtCorrelation(hass, caps, n), renderNavHealth(hass, caps, n, state.navDetailsExpanded)].filter(Boolean);
+  return parts.length ? `<div class="rpc-care-details">${parts.join('')}</div>` : '';
 }
 
-function renderBar(bar: Bar, hass: HomeAssistant, _n: string, state: HealthZoneState): string {
-  const isOpen = state.openPopover === bar.key;
-
-  // Clean Base — text-only row
-  if (bar.type === 'cleanbase') {
-    const entity = hass.states[bar.sensorId];
-    if (!entity) return '';
-    const lang = resolveLang(hass.language);
-    const text = cleanBaseDisplay(hass, bar.sensorId, entity.state, lang);
-    const warn = CLEAN_BASE_PROBLEMS.has(entity.state);
-    return `
-      <div class="rpc-bar-row" data-bar="${bar.key}" role="button" aria-expanded="${isOpen}" tabindex="0"
-           aria-label="${bar.label}">
-        <span class="rpc-bar-label">${bar.label}</span>
-        <span class="rpc-bar-cleanbase-state${warn ? ' rpc-bar-cleanbase-state--warn' : ''}">${text}</span>
-      </div>
-      ${isOpen ? renderCleanBasePopover(bar.label, text, lang) : ''}
-    `;
-  }
-
-  // v2.5.0 F6 — days-remaining row (pad): coloured value, no percentage.
-  if (bar.type === 'days') {
-    const entity = hass.states[bar.sensorId];
-    if (!entity) return '';
-    const days = parseFloat(entity.state);
-    if (isNaN(days)) return '';
-    const lang = resolveLang(hass.language);
-    const d = Math.max(0, Math.round(days));
-    const colour = d <= 3 ? 'var(--rpc-red)' : d <= 10 ? 'var(--rpc-amber)' : 'var(--rpc-green)';
-    const text = d === 0 ? t(lang, 'health.dueNow') : t(lang, 'health.daysLeft', { count: d });
-    return `
-      <div class="rpc-bar-row" data-bar="${bar.key}" role="button" aria-expanded="${isOpen}" tabindex="0"
-           aria-label="${bar.label} — ${text}">
-        <span class="rpc-bar-label">${bar.label}</span>
-        <span class="rpc-bar-days" style="color:${colour}">${text}</span>
-      </div>
-      ${isOpen ? renderConsumablePopover(bar, entity, null, hass, state) : ''}
-    `;
-  }
-
-  // Determine percentage
-  let barPct   = 0;
-  let displayVal  = '';
-  let displayRight = '';
-  let threshold: number | null = null;
-
-  if (bar.rawPct !== undefined) {
-    // Battery from vacuum attribute
-    barPct     = Math.min(100, Math.max(0, bar.rawPct));
-    displayVal = `${Math.round(barPct)}%`;
-  } else {
-    const entity = hass.states[bar.sensorId];
-    if (!entity) return '';
-    const raw = bar.needsReference ? remainingHoursFromEntity(entity) : parseFloat(entity.state);
-    if (isNaN(raw)) return '';
-
-    if (bar.type === 'tank' || bar.type === 'battery') {
-      barPct     = Math.min(100, Math.max(0, raw));
-      displayVal = `${Math.round(barPct)}%`;
-    } else {
-      // consumable — needs a reference life (v2.5.0 F7: max_hours first)
-      threshold  = bar.needsReference ? consumableReferenceHours(entity) : null;
-      if (!threshold) return '';
-      barPct       = pct(raw, threshold);
-      displayVal   = `${barPct}%`;
-      displayRight = `${Math.round(raw)}h`;
-    }
-  }
-
-  const colour = barColour(barPct, bar.type);
-
-  let arrow = '';
-  if (bar.wearSensorId && threshold) {
-    const wearEntity = hass.states[bar.wearSensorId];
-    if (wearEntity && wearEntity.state !== 'unknown' && wearEntity.state !== 'unavailable') {
-      arrow = trendArrow(parseFloat(wearEntity.state), threshold);
-    }
-  }
-
-  // For the popover, we need an entity-like object regardless of source.
-  // When rawPct is used (vacuum attribute fallback), synthesise a minimal state object.
-  const entity = bar.rawPct !== undefined
-    ? { state: String(Math.round(bar.rawPct)), attributes: {} as Record<string, unknown> }
-    : hass.states[bar.sensorId];
-
-  return `
-    <div class="rpc-bar-row" data-bar="${bar.key}" role="button" aria-expanded="${isOpen}" tabindex="0"
-         aria-label="${bar.label} — ${displayVal}">
-      <span class="rpc-bar-label">${bar.label}</span>
-      <div class="rpc-bar-track">
-        <div class="rpc-bar-fill" style="width:${barPct}%;background:${colour}"></div>
-      </div>
-      <span class="rpc-bar-pct" style="color:${colour}">${displayVal}</span>
-      ${displayRight ? `<span class="rpc-bar-hours">${displayRight}</span>` : ''}
-      ${arrow ? `<span class="rpc-bar-arrow" style="color:${colour}">${arrow}</span>` : ''}
-    </div>
-    ${isOpen && entity ? renderConsumablePopover(bar, entity, threshold, hass, state) : ''}
-  `;
-}
-
-function renderConsumablePopover(
-  bar: Bar,
-  entity: { state: string; attributes: Record<string, unknown> },
-  threshold: number | null,
-  hass: HomeAssistant,
-  state: HealthZoneState
+/** Everything of this file in the Care tab's order, as one string — for
+ *  tests and for a reader that wants the non-maintenance part at once. */
+export function renderHealthZone(
+  hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
 ): string {
-  const lang = resolveLang(hass.language);
-  const remaining = bar.needsReference
-    ? remainingHoursFromEntity(entity as HAState)
-    : parseFloat(entity.state);
-  const barPct    = threshold ? pct(remaining, threshold) : Math.min(100, Math.max(0, remaining));
-  const isDays    = bar.type === 'days';
-  const colour    = barColour(barPct, bar.type);
-  const isResetting = state.resetting === bar.key;
-
-  const lastReplacedEntity = bar.lastReplacedId ? hass.states[bar.lastReplacedId] : null;
-  let lastReplacedHtml = '';
-  if (lastReplacedEntity
-      && lastReplacedEntity.state !== 'unavailable'
-      && lastReplacedEntity.state !== 'unknown') {
-    const d = new Date(lastReplacedEntity.state);
-    lastReplacedHtml = `
-      <div class="rpc-popover-row">
-        <span>${t(lang, 'health.lastReplaced')}</span>
-        <span>${d.toLocaleDateString(hass.language)} (${timeSince(lastReplacedEntity.state, hass.language)})</span>
-      </div>`;
-  }
-
-  // Wear legend — shown once per session in the first popover that has a wear arrow
-  let wearLegendHtml = '';
-  if (bar.wearSensorId && !state.legendShown) {
-    const wearEntity = hass.states[bar.wearSensorId];
-    if (wearEntity && wearEntity.state !== 'unknown' && wearEntity.state !== 'unavailable') {
-      wearLegendHtml = `
-        <div class="rpc-wear-legend" data-wear-legend>
-          <span class="rpc-wear-legend-title">${t(lang, 'health.wearTrendTitle')}</span>
-          <span>${t(lang, 'health.wearFaster')}</span>
-          <span>${t(lang, 'health.wearNormal')}</span>
-          <span>${t(lang, 'health.wearSlower')}</span>
-        </div>`;
-    }
-  }
-
-  const spinnerSvg = `<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>`;
-
-  return `
-    <div class="rpc-popover">
-      <div class="rpc-popover-header">
-        <span>${esc(bar.label)}</span>
-        <button class="rpc-popover-close" data-close="${bar.key}" aria-label="${t(lang, 'history.close')}">×</button>
-      </div>
-      <div class="rpc-popover-divider"></div>
-      ${lastReplacedHtml}
-      ${threshold ? `<div class="rpc-popover-row"><span>${t(lang, 'health.thresholdLabel')}</span><span>${threshold} ${bar.unit ?? 'h'}</span></div>` : ''}
-      ${threshold ? `<div class="rpc-popover-row"><span>${t(lang, 'health.remainingLabel')}</span><span>${Math.round(remaining)} ${bar.unit ?? 'h'} (${barPct}%)</span></div>` : ''}
-      ${isDays ? `<div class="rpc-popover-row"><span>${t(lang, 'health.remainingLabel')}</span><span>${isNaN(remaining) ? '—' : t(lang, 'health.daysLeft', { count: Math.max(0, Math.round(remaining)) })}</span></div>` : `
-      <div class="rpc-popover-bar-track">
-        <div class="rpc-popover-bar-fill" style="width:${barPct}%;background:${colour}"></div>
-      </div>`}
-      ${wearLegendHtml}
-      ${bar.resetService ? `
-        <button class="rpc-btn rpc-btn-secondary${isResetting ? ' rpc-btn-loading' : ''}"
-                data-reset="${bar.key}" data-service="${bar.resetService}"
-                ${isResetting ? 'disabled' : ''}>
-          ${isResetting ? spinnerSvg : t(lang, 'health.markAsReplaced')}
-        </button>
-        ${state.resetError === bar.key ? `<div class="rpc-send-error">${t(lang, 'health.resetFailed')}</div>` : ''}
-      ` : ''}
-    </div>
-  `;
-}
-
-function renderCleanBasePopover(label: string, statusText: string, lang: string): string {
-  return `
-    <div class="rpc-popover">
-      <div class="rpc-popover-header">
-        <span>${esc(label)}</span>
-        <button class="rpc-popover-close" data-close="cleanbase" aria-label="${t(lang, 'history.close')}">×</button>
-      </div>
-      <div class="rpc-popover-divider"></div>
-      <div class="rpc-popover-row"><span>${t(lang, 'health.statusLabel')}</span><span>${statusText}</span></div>
-      <div class="rpc-popover-row"><span>${t(lang, 'health.functionLabel')}</span><span>${t(lang, 'health.cleanBaseFunction')}</span></div>
-    </div>
-  `;
+  return renderHealthTop(hass, config, caps, robotName, state)
+    + renderHealthRooms(hass, config, caps, robotName, state)
+    + renderHealthDetails(hass, config, caps, robotName, state);
 }

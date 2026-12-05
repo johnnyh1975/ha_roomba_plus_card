@@ -17,7 +17,7 @@ A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ inte
 - **Cleans rooms in your order** — tap rooms on the map or in the clean dialog; they are cleaned in that order, with options for this run only and an estimate of how long it takes. Favorites and the integration's suggestions are in the same place. → [Clean rooms](docs/guides/clean-rooms.md)
 - **Shows the home** — the integration's room map with coverage, stuck spots, doors and the robot, on your theme's colours, with labels that fit. → [The map](docs/guides/map.md)
 - **Keeps track** — four weeks of missions in a calendar, each day with its runs, routes and coverage. → [History](docs/guides/history.md)
-- **Keeps the robot in shape** — parts, station, overdue rooms and what to do about them. → [Care](docs/guides/care.md)
+- **Keeps the robot in shape** — what is due, from the integration's maintenance model, marked done with two taps; parts, care tasks, the station. → [Care](docs/guides/care.md)
 - **Several robots** — one card with a robot switcher and a household summary. → [Several robots](docs/guides/several-robots.md)
 
 Every iRobot robot the integration supports: Classic robots (600, 900, i, s, j series, Braava jet m6) and Prime robots (Combo 205/405/505, Max 705 and others). The card finds out what your robot can do; there is nothing to set per model. It speaks the language of your Home Assistant profile (eight languages).
@@ -25,7 +25,7 @@ Every iRobot robot the integration supports: Classic robots (600, 900, i, s, j s
 ## Requirements
 
 - Home Assistant **2025.5** or later
-- [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) **4.2** or later — **4.6** for the time estimate and the room order while cleaning, **4.7** for maps that take your theme's background
+- [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) **4.5** or later (its maintenance model feeds the Care tab) — **4.6** for the time estimate and the room order while cleaning, **4.7** for maps that take your theme's background
 
 The card checks both when it loads and says so at the top if one is older.
 

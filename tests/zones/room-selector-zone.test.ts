@@ -78,4 +78,16 @@ describe('renderSettingsPanel()', () => {
     expect(html).toContain(`data-select-entity="select.${n}_cleaning_passes"`);
     expect(html).toContain('data-current="Auto"');
   });
+
+  // v3.3 (K2): the options are English display texts Home Assistant cannot
+  // translate; the card does, and still sends the integration's value.
+  it('the passes options in the card\'s language, the values the integration\'s', () => {
+    const hass = makeHass({
+      [`select.${n}_cleaning_passes`]: st('Auto', { options: ['Auto', 'One pass', 'Two passes'] }),
+    });
+    hass.language = 'de';
+    const html = renderSettingsPanel(hass, cfg, n, true);
+    expect(html).toContain('<option value="Auto" selected>Automatisch</option>');
+    expect(html).toContain('<option value="Two passes">Zwei Durchgänge</option>');
+  });
 });

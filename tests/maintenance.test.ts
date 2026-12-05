@@ -1,0 +1,82 @@
+/**
+ * maintenance.ts — v3.3: the integration's maintenance model, read.
+ */
+import { describe, it, expect } from 'vitest';
+import { makeHass, st } from './helpers';
+import {
+  maintenanceItems, todoItems, partItems, taskItems, itemTitle, partName, doneAction, remainingText, dueText, levelWord, isSnoozed, parseItem,
+} from '../src/maintenance';
+import { ITEMS, NOW, entry } from './fixtures/maintenance';
+
+const n = 'roomba';
+const hassWith = (items: unknown[] | undefined, state = 'overdue') =>
+  makeHass({ [`sensor.${n}_maintenance_status`]: st(state, items ? { items } : {}) });
+
+describe('maintenanceItems', () => {
+  it('reads the entries from sensor.*_maintenance_status', () => {
+    const items = maintenanceItems(hassWith(ITEMS), n)!;
+    expect(items.map(i => i.id)).toEqual(ITEMS.map(i => i.id));
+    expect(items[0]).toMatchObject({ action: 'replace', part: 'filter', level: 'overdue', guide_url: '/api/roomba_plus/guide/abc?sig=x' });
+  });
+  it('null without the sensor (integration before 4.5, or the entity disabled), and when it is unavailable', () => {
+    expect(maintenanceItems(makeHass(), n)).toBeNull();
+    expect(maintenanceItems(hassWith(ITEMS, 'unavailable'), n)).toBeNull();
+  });
+  it('an entry that is not one is skipped, an unknown level reads ok', () => {
+    expect(parseItem({ id: 'x' })).toBeNull();
+    expect(parseItem({ id: 'x.y', action: 'polish', part: 'y' })).toBeNull();
+    expect(parseItem(entry({ level: 'weird' }))?.level).toBe('ok');
+  });
+});
+
+describe('todoItems — what needs doing now', () => {
+  const items = maintenanceItems(hassWith(ITEMS), n);
+  it('due and overdue, not put off, overdue first', () =>
+    expect(todoItems(items, NOW).map(i => i.id)).toEqual(['replace.filter', 'clean.wheel', 'check.brushes']));
+  it('"soon" is not to do yet; a snoozed entry comes back when its time is up', () => {
+    expect(todoItems(items, NOW).some(i => i.id === 'replace.main_brush')).toBe(false);
+    expect(todoItems(items, NOW + 2 * 86_400_000).some(i => i.id === 'clean.filter')).toBe(true);
+    expect(isSnoozed(items!.find(i => i.id === 'clean.filter')!, NOW)).toBe(true);
+  });
+  it('the card has no thresholds of its own: 48 % left with level ok is not to do', () =>
+    expect(todoItems([parseItem(entry({ used: 0.52, level: 'ok' }))!], NOW)).toEqual([]));
+});
+
+describe('parts and tasks', () => {
+  const items = maintenanceItems(hassWith(ITEMS), n);
+  it('parts: every entry to replace, the battery last', () =>
+    expect(partItems(items).map(i => i.part)).toEqual(['filter', 'main_brush', 'side_brush', 'battery']));
+  it('tasks: cleaning and checks', () =>
+    expect(taskItems(items).map(i => i.id)).toEqual(['clean.wheel', 'clean.contact', 'clean.filter', 'check.brushes']));
+});
+
+describe('words', () => {
+  const items = maintenanceItems(hassWith(ITEMS), n)!;
+  const byId = (id: string) => items.find(i => i.id === id)!;
+  it('titles in the language\'s order', () => {
+    expect(itemTitle(byId('replace.filter'), 'en')).toBe('Replace filter');
+    expect(itemTitle(byId('replace.filter'), 'de')).toBe('Filter ersetzen');
+    expect(itemTitle(byId('clean.wheel'), 'en')).toBe('Clean wheels');
+    expect(itemTitle(byId('check.brushes'), 'de')).toBe('Bürsten prüfen');
+  });
+  it('a Prime part the integration could not name keeps its id', () =>
+    expect(partName('part_202', 'en')).toBe('Part 202'));
+  it('done: replace for parts, clean for care tasks and checks, none where the robot ends it', () => {
+    expect(doneAction(byId('replace.filter'))).toBe('replace');
+    expect(doneAction(byId('check.brushes'))).toBe('clean');
+    expect(doneAction(parseItem(entry({ id: 'check.cliff', action: 'check', part: 'cliff_sensors', done: 'none' }))!)).toBeNull();
+  });
+  it('what is left, in its unit', () => {
+    expect(remainingText(byId('replace.main_brush'), 'en')).toBe('30 h left');
+    expect(remainingText(byId('clean.contact'), 'de')).toBe('noch 24 Tage');
+    expect(remainingText(parseItem(entry({ remaining: 1, unit: 'missions' }))!, 'en')).toBe('1 mission left');
+  });
+  it('how long it has been due', () => {
+    expect(dueText(byId('replace.filter'), 'en', NOW)).toBe('due for 9 days');
+    expect(dueText(parseItem(entry({ due: new Date(NOW - 3600e3).toISOString() }))!, 'en', NOW)).toBe('due today');
+  });
+  it('a level is a word too, except ok', () => {
+    expect(levelWord('overdue', 'de')).toBe('überfällig');
+    expect(levelWord('ok', 'en')).toBe('');
+  });
+});

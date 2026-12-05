@@ -26,16 +26,15 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 | Favorites | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
 | Room map | — | — | ✅ ¹ | — | ✅ |
 | Coverage on the map | — | ✅ ² | ✅ ³ | — | in the picture |
-| Parts in Care | filter | ✅ | ✅ | pad and tank | ✅ |
-| Station in Care | — | — | where it has one | — | ✅ |
-| History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ ⁴ |
-| Overdue rooms | — | — | ✅ ¹ | — | ✅ ⁴ |
+| Parts and care tasks in Care | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Station in Care | — | — | where it has one | tank | ✅ |
+| History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Overdue rooms | — | — | ✅ ¹ | — | ✅ |
 | Several floors | — | — | — | — | ✅ |
 
 ¹ With the iRobot cloud set up in the integration.
 ² From the robot's own position data; a 980 on firmware 3.20 or later reports none.
 ³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
-⁴ Integration 4.2.19 or later.
 
 Which options a run offers — mode, two passes, pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 
@@ -54,12 +53,10 @@ Which firmware a 980 has is shown on its device page in Home Assistant. The midd
 
 ## Integration versions
 
-The card needs Roomba+ **4.2** and says so at the top of the card if it finds an older one. Newer versions bring more:
+The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — and says so at the top of the card if it finds an older one. Newer versions bring more:
 
 | Version | What the card does with it |
 |---|---|
-| 4.2.19 | History, household summary and overdue rooms for installations with only Prime robots |
-| 4.2.20 | Robot position on the room map; a room with an alias can be tapped on the map |
 | 4.6 | How long a run will take, before the start; the room order while the robot cleans |
 | 4.7 | The room map lies on your theme's card colour |
 

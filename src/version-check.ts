@@ -20,7 +20,7 @@ import { esc } from './utils.js';
 import { t } from './i18n/index.js';
 
 export const MIN_HA_VERSION = '2025.5.0';
-export const MIN_INTEGRATION_VERSION = '4.2.0';
+export const MIN_INTEGRATION_VERSION = '4.5.0';
 
 interface ParsedVersion { nums: number[]; pre: boolean }
 

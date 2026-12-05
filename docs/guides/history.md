@@ -2,7 +2,7 @@
 
 # Look back
 
-**Applies to:** all robots; Prime robots with Roomba+ 4.2.19 or later. Hidden with `show_history: false`.
+**Applies to:** all robots. Hidden with `show_history: false`.
 
 <img src="../images/history.png" alt="The History tab: Last 28 days as a calendar, weeks starting on Sunday, green days, two dots on days with two missions, a red ✕ on a day the robot got stuck" width="420">
 

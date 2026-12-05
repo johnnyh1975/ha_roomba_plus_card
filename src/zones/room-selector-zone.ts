@@ -4,6 +4,16 @@ import { cleanOptionsRole, CleanSwitchKey } from '../robot-model.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { entitySelectHtml } from '../entity-select.js';
 
+/** v3.3 (K2): the passes select's options are English display texts
+ *  ("Auto", "One pass", "Two passes"), which Home Assistant cannot
+ *  translate — "Auto" stood beside a translated "Automatisch". Translated
+ *  here until the integration sends keys (card plan I26). */
+export function passesLabel(option: string, lang: string): string | null {
+  return option === 'Auto' ? t(lang, 'settings.passesAuto')
+    : option === 'One pass' ? t(lang, 'settings.passesOne')
+    : option === 'Two passes' ? t(lang, 'settings.passesTwo') : null;
+}
+
 /**
  * F3b: Render the settings panel (edge clean, always finish, carpet boost,
  * and since v3.2 the standing number of passes — the per-run choice moved
@@ -59,7 +69,7 @@ export function renderSettingsPanel(
         ${opts.passes && passList.length > 1 ? `
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="rpc-setting-passes">${t(lang, 'settings.passes')}</span>
-            ${entitySelectHtml(hass, opts.passes.id, passList, { labelledBy: 'rpc-setting-passes' })}
+            ${entitySelectHtml(hass, opts.passes.id, passList, { labelledBy: 'rpc-setting-passes', optionLabel: o => passesLabel(o, lang) })}
           </div>` : ''}
       </div>
     `;

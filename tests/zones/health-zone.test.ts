@@ -29,145 +29,6 @@ describe('renderHealthZone() — visibility', () => {
     expect(render()).toBe(''));
 });
 
-describe('renderHealthZone() — filter bar', () => {
-  it('filter bar renders at 50% remaining', () => {
-    const html = render({
-      [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-    });
-    expect(html).toContain('Filter');
-    expect(html).toContain('50%');
-  });
-
-  it('filter bar renders at 22% remaining', () => {
-    const html = render({
-      [`sensor.${n}_filter_remaining_hours`]: st('43', { threshold_hours: 200 }),
-    });
-    expect(html).toContain('22%');
-  });
-
-  it('filter reset service rendered in popover', () => {
-    const html = render(
-      { [`sensor.${n}_filter_remaining_hours`]: st('43', { threshold_hours: 200 }) },
-      defaultCaps,
-      { openPopover: 'filter', resetting: null, resetError: null, legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false },
-    );
-    expect(html).toContain('Mark as replaced');
-    expect(html).toContain('reset_filter');
-  });
-});
-
-describe('renderHealthZone() — bar colours', () => {
-  it('>50% → green colour', () => {
-    const html = render({ [`sensor.${n}_filter_remaining_hours`]: st('120', { threshold_hours: 200 }) });
-    expect(html).toContain('var(--rpc-green)');
-  });
-
-  it('10-50% → amber colour', () => {
-    const html = render({ [`sensor.${n}_filter_remaining_hours`]: st('40', { threshold_hours: 200 }) });
-    expect(html).toContain('var(--rpc-amber)');
-  });
-
-  it('<10% → red colour', () => {
-    const html = render({ [`sensor.${n}_filter_remaining_hours`]: st('5', { threshold_hours: 200 }) });
-    expect(html).toContain('var(--rpc-red)');
-  });
-});
-
-describe('renderHealthZone() — battery', () => {
-  it('battery bar from dedicated sensor', () => {
-    const html = render({ [`sensor.${n}_battery`]: st('84') });
-    expect(html).toContain('Battery');
-    expect(html).toContain('84%');
-  });
-
-  it('battery bar from vacuum attribute fallback', () => {
-    // No battery sensor, but vacuum entity has battery_level attribute
-    const hass = makeHass({ 'vacuum.roomba': st('docked', { battery_level: 72 }) });
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps }, n,
-      { openPopover: null, resetting: null, resetError: null, legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false });
-    expect(html).toContain('Battery');
-    expect(html).toContain('72%');
-  });
-
-  it('battery fallback popover renders (entity not null)', () => {
-    const hass = makeHass({ 'vacuum.roomba': st('docked', { battery_level: 72 }) });
-    const html = renderHealthZone(hass, baseConfig, defaultCaps, n,
-      { openPopover: 'battery', resetting: null, resetError: null, legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false });
-    expect(html).toContain('rpc-popover');
-  });
-});
-
-describe('renderHealthZone() — Clean Base', () => {
-  it('numeric state → "~N uses remaining"', () => {
-    const html = render(
-      { [`sensor.${n}_clean_base_status`]: st('3') },
-      { ...defaultCaps, hasCleanBase: true },
-    );
-    expect(html).toContain('~3 uses remaining');
-  });
-
-  // v2.5.0 F6: slugs since integration 4.x; display text is the
-  // integration's (HA formatter), humanised slug in the test harness.
-  // The old 'Empty' → "Bag full" mapping was backwards: `empty` (302/303)
-  // means the dock just emptied the bin.
-  it('`empty` slug → integration text, no "Bag full" claim', () => {
-    const html = render(
-      { [`sensor.${n}_clean_base_status`]: st('empty') },
-      { ...defaultCaps, hasCleanBase: true },
-    );
-    expect(html).toContain('>Empty<');
-    expect(html).not.toContain('Bag full');
-    expect(html).not.toContain('rpc-bar-cleanbase-state--warn');
-  });
-
-  it('`bag_full` slug → integration text, highlighted as needing attention', () => {
-    const hass = makeHass({ [`sensor.${n}_clean_base_status`]: st('bag_full') });
-    hass.formatEntityState = (obj) => obj.state === 'bag_full' ? 'Beutel voll' : obj.state;
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCleanBase: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).toContain('Beutel voll');
-    expect(html).toContain('rpc-bar-cleanbase-state--warn');
-  });
-
-  it('never prints a raw slug (formatter fallback humanises)', () => {
-    const html = render(
-      { [`sensor.${n}_clean_base_status`]: st('bin_full_sensors_not_cleared') },
-      { ...defaultCaps, hasCleanBase: true },
-    );
-    expect(html).not.toContain('bin_full_sensors_not_cleared');
-    expect(html).toContain('Bin full sensors not cleared');
-  });
-});
-
-describe('renderHealthZone() — wear legend', () => {
-  it('wear legend shown when legendShown=false and bar has wear sensor', () => {
-    const html = render(
-      {
-        [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-        [`sensor.${n}_filter_wear_rate`]:       st('2.0'),
-      },
-      { ...defaultCaps, hasWearRate: true },
-      { openPopover: 'filter', legendShown: false, resetting: null, resetError: null },
-    );
-    expect(html).toContain('Wear trend');
-    expect(html).toContain('faster than normal');
-  });
-
-  it('wear legend hidden when legendShown=true', () => {
-    const html = render(
-      {
-        [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-        [`sensor.${n}_filter_wear_rate`]:       st('2.0'),
-      },
-      { ...defaultCaps, hasWearRate: true },
-      { openPopover: 'filter', legendShown: true, resetting: null, resetError: null },
-    );
-    expect(html).not.toContain('Wear trend');
-  });
-});
-
 describe('renderHealthZone() — Wave A4 mop config', () => {
   it('mop config row shown for Braava', () => {
     // Health zone requires at least one bar to render; add filter bar alongside mop sensors
@@ -195,48 +56,6 @@ describe('renderHealthZone() — Wave A4 mop config', () => {
   });
 });
 
-describe('renderHealthZone() — popover', () => {
-  it('popover renders when openPopover matches bar key', () => {
-    const html = render(
-      { [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }) },
-      defaultCaps,
-      { openPopover: 'filter', legendShown: false, resetting: null, resetError: null },
-    );
-    expect(html).toContain('rpc-popover');
-    expect(html).toContain('Rated life');
-  });
-
-  it('popover not rendered when openPopover is null', () => {
-    const html = render(
-      { [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }) },
-    );
-    expect(html).not.toContain('Rated life');
-  });
-
-  it('last-replaced date shown in popover', () => {
-    const html = render(
-      {
-        [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-        [`sensor.${n}_filter_last_replaced`]:   st('2025-04-01T00:00:00Z'),
-      },
-      defaultCaps,
-      { openPopover: 'filter', legendShown: false, resetting: null, resetError: null },
-    );
-    expect(html).toContain('Last replaced');
-  });
-
-  it('reset button disabled while resetting', () => {
-    const html = render(
-      { [`sensor.${n}_filter_remaining_hours`]: st('50', { threshold_hours: 200 }) },
-      defaultCaps,
-      { openPopover: 'filter', resetting: 'filter', resetError: null, legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false },
-    );
-    expect(html).toContain('disabled');
-    expect(html).toContain('rpc-spinner');
-  });
-});
-
-// ── v1.3 F6a: Battery retention bar ──────────────────────────────────────────
 describe('renderHealthZone() — F6a battery retention bar', () => {
   const n = 'roomba';
 
@@ -415,63 +234,6 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
 });
 
 // ── A6: mop pad bar uses pad_days_until_due ───────────────────────────────────
-describe('renderHealthZone() — A6 mop pad bar', () => {
-  const n = 'roomba';
-
-  // v2.5.0 F6: the bar used to wait for a `threshold_days` attribute the
-  // integration never had, so it NEVER rendered. The sensor is a forecast in
-  // days, shown as such.
-  it('renders the pad row as days remaining from sensor.*_pad_days_until_due', () => {
-    const hass = makeHass({
-      [`sensor.${n}_pad_days_until_due`]: st('18'),
-      [`sensor.${n}_mop_pad`]: st('reusable_wet'),
-    });
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasPad: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).toContain('data-bar="pad"');
-    expect(html).toContain('~18 days left');
-    expect(html).toContain('var(--rpc-green)');
-  });
-
-  it('pad row: ≤ 3 days red, 0 → "Due now"', () => {
-    const mk = (days: string) => renderHealthZone(
-      makeHass({ [`sensor.${n}_pad_days_until_due`]: st(days) }),
-      baseConfig, { ...defaultCaps, hasPad: true }, n, {
-        openPopover: null, resetting: null, resetError: null, legendShown: false,
-        healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-      });
-    expect(mk('2')).toContain('var(--rpc-red)');
-    expect(mk('0')).toContain('Due now');
-    expect(mk('unknown')).not.toContain('data-bar="pad"');
-  });
-
-  it('pad popover keeps the reset action and shows days, not a bogus percentage', () => {
-    const hass = makeHass({ [`sensor.${n}_pad_days_until_due`]: st('9') });
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasPad: true }, n, {
-      openPopover: 'pad', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).toContain('data-service="reset_pad"');
-    expect(html).toContain('~9 days left');
-    expect(html).not.toContain('rpc-popover-bar-track');
-  });
-
-  it('pad bar absent when only stale _mop_pad_remaining_hours present', () => {
-    const hass = makeHass({
-      [`sensor.${n}_mop_pad_remaining_hours`]: st('18', { threshold_hours: 30 }),
-      [`sensor.${n}_mop_pad`]: st('Wet (reusable)'),
-    });
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasPad: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).not.toContain('data-bar="pad"');
-  });
-});
-
-// ── v1.3 F6a: Coverage percentage bar ────────────────────────────────────────
 describe('renderHealthZone() — F6a coverage pct bar', () => {
   const n = 'roomba';
 
@@ -719,29 +481,25 @@ describe('renderHealthZone() — v2.0 C1-HEALTH robot health score', () => {
     expect(html).not.toContain('rpc-health-score');
   });
 
-  it('component bars hidden by default (collapsed) when score present', () => {
-    const html = render({
-      [`sensor.${n}_robot_health_score`]: st('82'),
-      [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-    }, capsWithScore);
+  // v3.3 (D6): the score is one line; "Show details" opens the details
+  // (battery health, energy, …). Parts are no longer behind it (care-zone.ts).
+  const energy = { [`sensor.${n}_total_energy_consumed`]: st('6.2') };
+  const capsEnergy = { ...capsWithScore, hasEnergyConsumption: true };
+  it('details hidden by default (collapsed) when score present', () => {
+    const html = render({ [`sensor.${n}_robot_health_score`]: st('82'), ...energy }, capsEnergy);
     expect(html).toContain('Show details');
-    expect(html).not.toContain('rpc-bar-row" data-bar="filter"');
+    expect(html).not.toContain('data-bar="energy"');
   });
 
-  it('component bars shown when healthDetailsExpanded is true', () => {
-    const html = render({
-      [`sensor.${n}_robot_health_score`]: st('82'),
-      [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-    }, capsWithScore, { healthDetailsExpanded: true });
+  it('details shown when healthDetailsExpanded is true', () => {
+    const html = render({ [`sensor.${n}_robot_health_score`]: st('82'), ...energy }, capsEnergy, { healthDetailsExpanded: true });
     expect(html).toContain('Hide details');
-    expect(html).toContain('data-bar="filter"');
+    expect(html).toContain('data-bar="energy"');
   });
 
-  it('component bars always shown when hasRobotHealthScore is false, regardless of expand state', () => {
-    const html = render({
-      [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-    }, defaultCaps, { healthDetailsExpanded: false });
-    expect(html).toContain('data-bar="filter"');
+  it('details always shown when hasRobotHealthScore is false, regardless of expand state', () => {
+    const html = render(energy, { ...defaultCaps, hasEnergyConsumption: true }, { healthDetailsExpanded: false });
+    expect(html).toContain('data-bar="energy"');
   });
 
   it('zone still renders score when robot has zero consumable bars', () => {
@@ -754,54 +512,6 @@ describe('renderHealthZone() — v2.0 C1-HEALTH robot health score', () => {
 });
 
 // ── v2.0 C2-MAINT: maintenance calendar ──────────────────────────────────────
-describe('renderHealthZone() — v2.0 C2-MAINT maintenance calendar', () => {
-  const capsWithMaint = { ...defaultCaps, hasMaintenanceCalendar: true };
-
-  it('shows "Cleaned X ago" when sensor has a real timestamp', () => {
-    const html = render({
-      [`sensor.${n}_wheel_last_cleaned`]: st('2026-05-01T00:00:00Z'),
-    }, capsWithMaint);
-    expect(html).toContain('Wheels');
-    expect(html).toContain('Cleaned');
-  });
-
-  it('shows "Never recorded" when sensor is unavailable', () => {
-    const html = render({
-      [`sensor.${n}_bin_last_cleaned`]: st('unavailable'),
-    }, capsWithMaint);
-    expect(html).toContain('Bin');
-    expect(html).toContain('Never recorded');
-  });
-
-  it('only renders rows for sensors that are actually present', () => {
-    const html = render({
-      [`sensor.${n}_wheel_last_cleaned`]: st('2026-05-01T00:00:00Z'),
-    }, capsWithMaint);
-    expect(html).toContain('Wheels');
-    expect(html).not.toContain('Contacts');
-    expect(html).not.toContain('Bin');
-  });
-
-  it('absent entirely when hasMaintenanceCalendar is false', () => {
-    const html = render({
-      [`sensor.${n}_wheel_last_cleaned`]: st('2026-05-01T00:00:00Z'),
-    }, defaultCaps);
-    expect(html).not.toContain('rpc-maint-row');
-  });
-
-  it('zone still renders maintenance calendar when robot has zero consumable bars', () => {
-    const html = render({
-      [`sensor.${n}_wheel_last_cleaned`]: st('2026-05-01T00:00:00Z'),
-    }, capsWithMaint);
-    expect(html).toContain('rpc-maint-row');
-  });
-});
-
-// ── v2.0 C5-ANOMALY: mission anomaly banner ──────────────────────────────────
-// Active against integration 3.0.0: dedicated sensor
-// `sensor.*_consecutive_mission_anomalies` whose STATE is the count. Threshold
-// ≥3 per the integration author's intent. Sensor is disabled-by-default, so the
-// entity may be absent — that yields no banner.
 describe('renderHealthZone() — C5-ANOMALY banner (integration 3.0.0)', () => {
   it('shows banner when consecutive count >= 3', () => {
     const html = render({
@@ -1054,7 +764,7 @@ describe('renderHealthZone() — v2.2.0 F3 health score trend (integration ≥ 3
 });
 
 describe('renderHealthZone() — v2.2.0 A3 dock health', () => {
-  it('renders tank level and lifetime counters when sensors present', () => {
+  it('renders the lifetime counters when sensors present (v3.3: the tank is in the Station block)', () => {
     const html = render({
       [`sensor.${n}_dock_tank_level`]:        st('68'),
       [`sensor.${n}_dock_knockoffs`]:         st('3'),
@@ -1062,17 +772,16 @@ describe('renderHealthZone() — v2.2.0 A3 dock health', () => {
       [`sensor.${n}_dock_contact_chatters`]:  st('154'),
     });
     expect(html).toContain('Dock');
-    expect(html).toContain('Tank level 68%');
+    expect(html).not.toContain('Tank level');
     expect(html).toContain('3 knockoffs');
     expect(html).toContain('12 charge aborts');
     expect(html).toContain('154 contact chatters');
     expect(html).toContain('(lifetime)');
   });
 
-  it('renders subset: tank only (default-enabled sensor, diagnostics disabled)', () => {
+  it('tank only: no dock counters block (v3.3: the tank is in the Station block)', () => {
     const html = render({ [`sensor.${n}_dock_tank_level`]: st('40') });
-    expect(html).toContain('Tank level 40%');
-    expect(html).not.toContain('knockoffs');
+    expect(html).not.toContain('rpc-dock-health');
   });
 
   it('renders counters without tank (dock without water tank)', () => {
@@ -1104,7 +813,7 @@ describe('renderHealthZone() — v2.2.0 R1: dock block respects details collapse
   it('dock visible when details expanded', () => {
     const html = render({
       [`sensor.${n}_robot_health_score`]: st('82'),
-      [`sensor.${n}_dock_tank_level`]:    st('68'),
+      [`sensor.${n}_dock_knockoffs`]:     st('3'),
     }, { ...defaultCaps, hasRobotHealthScore: true }, { healthDetailsExpanded: true });
     expect(html).toContain('rpc-dock-health');
   });
@@ -1374,76 +1083,6 @@ describe('renderHealthZone() — v2.5.0 I18N end-to-end', () => {
 });
 
 // ── v2.5.0 F6/F7/F8 ───────────────────────────────────────────────────────────
-describe('renderHealthZone() — v2.5.0 consumables', () => {
-  const n = 'roomba';
-  const st0: HealthZoneState = {
-    openPopover: null, resetting: null, resetError: null, legendShown: false,
-    healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-  };
-
-  it('F7: the filter bar measures against max_hours (cloud full life) when present', () => {
-    // Cloud remainder 150 h of a 300 h life = 50 %. Against the local
-    // threshold_hours (150) alone it would read 100 %.
-    const html = renderHealthZone(makeHass({
-      [`sensor.${n}_filter_remaining_hours`]: st('150', { threshold_hours: 150, max_hours: 300 }),
-    }), baseConfig, defaultCaps, n, st0);
-    expect(html).toContain('>50%<');
-    expect(html).not.toContain('>100%<');
-  });
-
-  it('F7: threshold_hours still works when max_hours is absent (older integrations)', () => {
-    const html = renderHealthZone(makeHass({
-      [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-    }), baseConfig, defaultCaps, n, st0);
-    expect(html).toContain('>50%<');
-  });
-
-  it('F8: battery bar from sensor.*_battery_level (schema-21 migrated install)', () => {
-    const html = renderHealthZone(makeHass({
-      [`sensor.${n}_battery_level`]: st('64'),
-    }), baseConfig, defaultCaps, n, st0);
-    expect(html).toContain('data-bar="battery"');
-    expect(html).toContain('64%');
-  });
-
-  it('F6: mop pad / behaviour are shown in the integration\'s words, never as slugs', () => {
-    const html = renderHealthZone(makeHass({
-      [`sensor.${n}_mop_pad`]: st('reusable_wet'),
-      [`sensor.${n}_mop_behavior`]: st('standard'),
-    }), baseConfig, { ...defaultCaps, isMop: true, hasPad: true, hasMopBehavior: true }, n, st0);
-    expect(html).toContain('Reusable wet');
-    expect(html).toContain('Standard intensity');
-    expect(html).not.toContain('reusable_wet');
-  });
-});
-
-describe('renderHealthZone() — v2.5.0 consumable display units', () => {
-  const n = 'roomba';
-  const st0: HealthZoneState = {
-    openPopover: null, resetting: null, resetError: null, legendShown: false,
-    healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-  };
-  it('a filter sensor displayed in days is converted back to hours before the % (max_hours is hours)', () => {
-    const html = renderHealthZone(makeHass({
-      [`sensor.${n}_filter_remaining_hours`]: st('5', { unit_of_measurement: 'd', max_hours: 240 }),
-    }), baseConfig, defaultCaps, n, st0);
-    expect(html).toContain('>50%<');   // 5 d = 120 h of 240 h
-    expect(html).toContain('120h');
-  });
-});
-
-describe('renderHealthZone() — v2.5.0 unknown duration unit (bug hunt 2)', () => {
-  it('an unrecognised display unit hides the bar instead of mis-scaling it', () => {
-    const html = renderHealthZone(makeHass({
-      'sensor.roomba_filter_remaining_hours': st('5', { unit_of_measurement: 'fortnights', max_hours: 240 }),
-    }), baseConfig, defaultCaps, 'roomba', {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).not.toContain('data-bar="filter"');
-  });
-});
-
 describe('renderHealthZone() — Prime rooms-overdue (integration 4.2.19)', () => {
   it('reads sensor.{n}_prime_rooms_overdue, same attributes as Classic', () => {
     const html = render({
@@ -1454,56 +1093,7 @@ describe('renderHealthZone() — Prime rooms-overdue (integration 4.2.19)', () =
   });
 });
 
-// ── v3.0 B7 + station — Prime parts and dock ─────────────────────────────
-import { primeCombo, classicI7 } from '../fixtures/robots';
 
-describe('renderHealthZone() — v3.0 Prime parts and station', () => {
-  const hs: HealthZoneState = {
-    openPopover: null, resetting: null, resetError: null, legendShown: false,
-    healthDetailsExpanded: true, openMaintPopover: null, navDetailsExpanded: false,
-  };
-  const hass = primeCombo([
-    ['sensor.combo_prime_part_filter', 'prime_part_filter', '30', {
-      friendly_name: 'Combo Filter', unit_of_measurement: 'h', category: 'replacement', count_used: 90, raw_count_remaining: 30,
-    }],
-    ['sensor.combo_prime_part_pad_wash_cleaning', 'prime_part_pad_wash_cleaning', '0', {
-      friendly_name: 'Combo Pad wash', unit_of_measurement: 'washes', category: 'maintenance', count_used: 90, raw_count_remaining: 0,
-    }],
-    ['sensor.combo_prime_dock_status', 'prime_dock_status', 'idle', { friendly_name: 'Combo Dock status' }],
-    ['button.combo_prime_wash_pad', 'prime_wash_pad', 'unknown'],
-    ['switch.combo_prime_pad_dry', 'prime_pad_dry', 'on'],
-  ]);
-  hass.formatEntityState = (s, state) => `«${state ?? s.state}»`;
-  const html = renderHealthZone(hass, { ...baseConfig, entity: 'vacuum.combo' }, defaultCaps, 'combo', hs);
-
-  it('replacement part: bar with share of life and the value in its own unit', () => {
-    expect(html).toContain('Filter');
-    expect(html).toContain('25%');
-    expect(html).toContain('«30»');
-  });
-  it('maintenance part: value only, no bar, never red for a zero', () => {
-    const row = html.slice(html.indexOf('Pad wash'), html.indexOf('Pad wash') + 300);
-    expect(row).toContain('«0»');
-    expect(row).not.toContain('rpc-bar-track');
-  });
-  it('no reset button on Prime parts (reset_* does not reset the robot\'s counter)', () =>
-    expect(html).not.toMatch(/data-reset="[^"]*filter/));
-  it('station: status in the integration\'s words, actions and pad-drying switch', () => {
-    expect(html).toContain('Dock status: «idle»');
-    expect(html).toContain('data-press-entity="button.combo_prime_empty_bin"');
-    expect(html).toContain('data-press-entity="button.combo_prime_wash_pad"');
-    expect(html).toContain('data-switch-entity="switch.combo_prime_pad_dry"');
-    expect(html).toContain('aria-pressed="true"');
-  });
-  it('header says Care', () => expect(html).toContain('Care'));
-  it('negative control: Classic shows no Prime sections', () => {
-    const c = renderHealthZone(classicI7(), { ...baseConfig, entity: 'vacuum.i7' }, defaultCaps, 'i7', hs);
-    expect(c).not.toContain('data-press-entity');
-    expect(c).not.toContain('PARTS');
-  });
-});
-
-// ── v3.0.3 (U29, C18) ─────────────────────────────────────────────────────
 describe('renderHealthZone() — v3.0.3', () => {
   const caps = { ...defaultCaps, hasRoomsOverdue: true };
   it('U29: a room without a number of days is left out, not "NaN"', () => {

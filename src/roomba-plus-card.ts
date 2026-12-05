@@ -9,9 +9,11 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
 import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient } from './mission-api.js';
-import { timeSince, isMetricSystem, localDateKey } from './utils.js';
+import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
+import { maintenanceItems } from './maintenance.js';
+import { careAttentionCount, doneKey, snoozeKey } from './zones/care-zone.js';
 import { renderAlertZone, collectAlerts } from './zones/alert-zone.js';
 import { renderHouseholdZone, renderHouseholdSkeleton } from './zones/household-zone.js';
 import { renderHeader } from './header.js';
@@ -51,7 +53,7 @@ import { STYLES } from './styles.js';
 
 /** Attributes that name a control across re-renders (U30). */
 const FOCUS_KEYS = [
-  'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-reset',
+  'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-maint-done', 'data-maint-snooze', 'data-reset',
   'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
   'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
@@ -127,6 +129,9 @@ class RoombaPlusCard extends HTMLElement {
   private healthDetailsExpanded = false;
   private navDetailsExpanded = false;  // A1 (v2.1.0): navigation health detail expanded
   private openMaintPopover: string | null = null;
+  /** v3.3 (D2): the maintenance entry whose "done" waits for its second tap. */
+  private maintArmed: string | null = null;
+  private maintArmTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Zone 4 schedule
   private holdTooltipVisible = false;
@@ -266,6 +271,8 @@ class RoombaPlusCard extends HTMLElement {
    *  disconnect and robot switch. v3.1: service-call timers belong to
    *  `ops`, which forgets its operations here too. */
   private clearAllTimers(): void {
+    if (this.maintArmTimer !== null) { clearTimeout(this.maintArmTimer); this.maintArmTimer = null; }
+    this.maintArmed = null;
     if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
     [this.holdTooltipTimer, this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
     this.holdTooltipTimer = this.alertCollapseTimer = this.confirmTimer = null;
@@ -566,9 +573,14 @@ class RoombaPlusCard extends HTMLElement {
     // The chip and the Care tab's badge agree: the badge also fires on
     // conditions that are no alert (a low health score, rooms overdue).
     const segs = this.segs();
+    // v3.3 (M1): what Care has to do — the integration's due entries and an
+    // obstacle review waiting — plus the Care alerts that are no
+    // maintenance (bin, navigation, skipped cleans, layout change).
+    const maintItems = maintenanceItems(this._hass, this.robotName);
     const careAlerts = collectAlerts(this._hass, caps, this.robotName).filter(a => a.category === 'health').length;
-    const careBadge = healthTabHasBadge(this._hass, caps, this.robotName);
-    const attentionCount = Math.max(careAlerts, careBadge ? 1 : 0);
+    const careTodo = careAttentionCount(this._hass, this.robotName, maintItems);
+    const careBadge = careTodo > 0 || healthTabHasBadge(this._hass, caps, this.robotName);
+    const attentionCount = Math.max(careAlerts + careTodo, careBadge ? 1 : 0);
     const header = renderHeader({
       hass: this._hass, config: this.config, caps,
       robotName: this.robotName,
@@ -613,7 +625,7 @@ class RoombaPlusCard extends HTMLElement {
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
       holdTooltipVisible: this.holdTooltipVisible, holdToggling: this.ops.pending('hold'),
       settingsPanelOpen: this.settingsPanelOpen,
-      maintenanceLinksHtml: this.renderMaintenanceLinks(caps),
+      care: { items: maintItems, armed: this.maintArmed, pending: (k: string) => this.ops.pending(k) },
       diagnosticsHtml: panelTab === 'settings' && !this.tabCollapsed
         ? renderDiagnostics(this.diagOpen ? diagnosticsData(this._hass, this.robotName, this.integrationVersion) : null,
             this.diagOpen, this.diagCopied, lang)
@@ -663,67 +675,6 @@ class RoombaPlusCard extends HTMLElement {
     }
   }
 
-  /**
-   * v2.0 ⚙ tab — maintenance service links. Displayed as secondary action
-   * rows with the service call name, since these are HA services (not REST
-   * API calls the card can invoke directly) — the card surfaces the
-   * service name for Developer Tools rather than wiring a button to it.
-   *
-   * Only includes services confirmed against integration source:
-   * reset_wheel_cleaning / reset_contact_cleaning / reset_bin_cleaning
-   * (IA74-MAINT, v2.7.0) and reset_battery. A "reset robot profile" service
-   * was referenced in an earlier card plan draft but its existence was
-   * never confirmed against source — deliberately omitted here rather than
-   * guessing at a service name.
-   *
-   * v2.0.1 bug fix (user-reported, traced to source rather than guessed
-   * at): `sensor.*_battery_last_replaced` exists in the integration as a
-   * TIMESTAMP sensor — the exact same IA74-MAINT pattern as
-   * wheel/contact/bin_last_cleaned, just for the battery baseline reset.
-   * The Battery baseline row only showed the service name with no "last
-   * reset" date, while the other three rows already had one — an
-   * inconsistency the card introduced by missing this sensor when the
-   * maintenance links section was first built. Now every row shows the
-   * same "Reset X ago" / "Never recorded" treatment.
-   */
-  private renderMaintenanceLinks(caps: import('./types.js').RobotCapabilities): string {
-    if (!caps.hasMaintenanceCalendar && !robot(this._hass, this.robotName).st('sensor', 'battery_capacity_retention')) return '';
-
-    const lang = resolveLang(this._hass.language);
-    const n = this.robotName;
-    const rows: { label: string; service: string; tsEntityId: string }[] = [];
-    if (robot(this._hass, n).st('sensor', 'wheel_last_cleaned'))
-      rows.push({ label: t(lang, 'card.maintWheelCleaning'),   service: 'roomba_plus.reset_wheel_cleaning',   tsEntityId: (robot(this._hass, n).id('sensor', 'wheel_last_cleaned') ?? '') });
-    if (robot(this._hass, n).st('sensor', 'contact_last_cleaned'))
-      rows.push({ label: t(lang, 'card.maintContactCleaning'), service: 'roomba_plus.reset_contact_cleaning', tsEntityId: (robot(this._hass, n).id('sensor', 'contact_last_cleaned') ?? '') });
-    if (robot(this._hass, n).st('sensor', 'bin_last_cleaned'))
-      rows.push({ label: t(lang, 'card.maintBinCleaning'),     service: 'roomba_plus.reset_bin_cleaning',     tsEntityId: (robot(this._hass, n).id('sensor', 'bin_last_cleaned') ?? '') });
-    if (robot(this._hass, n).st('sensor', 'battery_capacity_retention'))
-      rows.push({ label: t(lang, 'card.maintBatteryBaseline'), service: 'roomba_plus.reset_battery',          tsEntityId: (robot(this._hass, n).id('sensor', 'battery_last_replaced') ?? '') });
-
-    if (rows.length === 0) return '';
-
-    return `
-      <div class="rpc-settings-divider"></div>
-      <div class="rpc-zone-header">${t(lang, 'card.maintenanceLabel')}</div>
-      ${rows.map(r => {
-        const tsEntity = this._hass.states[r.tsEntityId];
-        const recorded = !!tsEntity && tsEntity.state !== 'unavailable' && tsEntity.state !== 'unknown';
-        const lastReset = recorded
-          ? t(lang, 'card.resetTime', { time: timeSince(tsEntity!.state, this._hass.language) })
-          : t(lang, 'health.maintNeverRecorded');
-        return `
-          <div class="rpc-maint-link-row">
-            <span class="rpc-maint-link-label">${r.label}</span>
-            <span class="rpc-maint-link-service">${r.service}</span>
-          </div>
-          <div class="rpc-maint-link-lastreset">${lastReset}</div>
-        `;
-      }).join('')}
-      <div class="rpc-maint-link-hint">${t(lang, 'card.triggerViaDevTools')}</div>
-    `;
-  }
-
   /** F3: Renders the robot selector dropdown bar when entities[] has 2+ entries.
    *  v2.0: also offers a "📊 Household summary" option that switches the
    *  whole card into the combined household view (renderRobotSelectorBar
@@ -771,6 +722,16 @@ class RoombaPlusCard extends HTMLElement {
   };
 
   private readonly handleDelegatedChange = (e: Event): void => {
+    // v3.3 (D3): "Later" puts a maintenance entry off for a day or a week.
+    const later = (e.target as Element | null)?.closest('[data-maint-snooze]') as HTMLSelectElement | null;
+    if (later) {
+      e.stopPropagation();
+      const days = parseInt(later.value, 10);
+      const item = later.dataset.maintSnooze!;
+      later.value = '';
+      if (days > 0) void this.runService(snoozeKey(item), 'roomba_plus', 'maintenance_snooze', { entity_id: this.activeRobot, item, days });
+      return;
+    }
     // v3.2 (U16): a select entity's menu (floor, carpet boost, passes).
     const sel = (e.target as Element | null)?.closest('[data-select-entity]') as HTMLSelectElement | null;
     if (sel) {
@@ -892,12 +853,33 @@ class RoombaPlusCard extends HTMLElement {
         return;
 
       case 'attention':
-        // v3.1 (U1, U21): the header's "⚠ n" opens the Care tab.
+        // v3.1 (U1, U21): the header's "⚠ n" opens the Care tab; v3.3 (M1):
+        // at its "To do".
         this.viewMode = 'robot';
         this.activeTab = 'health';
         this.tabCollapsed = false;
         this.requestUpdate();
+        // The render is queued first; this runs after it.
+        queueMicrotask(() => this.root.getElementById?.('rpc-care-todo')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
         return;
+
+      case 'maint-done': {
+        // v3.3 (D2): the first tap arms, the second sends — maintenance_done
+        // resets counters (on Prime in the iRobot cloud too) and cannot be
+        // undone.
+        const id = ds.maintDone!;
+        const act = ds.maintAction === 'replace' ? 'replace' : 'clean';
+        if (this.maintArmTimer !== null) { clearTimeout(this.maintArmTimer); this.maintArmTimer = null; }
+        if (this.maintArmed !== id) {
+          this.maintArmed = id;
+          this.maintArmTimer = setTimeout(() => { this.maintArmed = null; this.maintArmTimer = null; this.requestUpdate(); }, 5000);
+          this.requestUpdate();
+          return;
+        }
+        this.maintArmed = null;
+        void this.runService(doneKey(id), 'roomba_plus', 'maintenance_done', { entity_id: this.activeRobot, item: id, action: act });
+        return;
+      }
 
       case 'room':
       case 'room-overlay': {

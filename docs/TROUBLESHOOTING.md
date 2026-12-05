@@ -53,7 +53,15 @@ Update the integration to 4.7. Older versions draw their own dark background int
 
 ## "History isn't available for this robot yet"
 
-The integration answered that it has no history for this robot. With **only Prime robots**, integration versions before 4.2.19 have none — update. Any other failure says "History temporarily unavailable" and resolves on its own.
+The integration answered that it has no history for this robot. Restart Home Assistant once after updating the integration; if it stays, open an issue with **Card diagnostics → Copy for issue**. Any other failure says "History temporarily unavailable" and resolves on its own.
+
+## Care says it needs the maintenance status
+
+The Care tab reads the integration's **Maintenance status** sensor (Roomba+ 4.5 or later). If you disabled it, enable it again under *Settings → Devices & services → Roomba+ → your robot*.
+
+## A part shows "soon" earlier or later than I expect
+
+The integration decides that, not the card: by default from 80 % of the part's life. Change it under *Configure → Maintenance → Maintenance settings* in the integration.
 
 ## "Calibrating… (needs more mission history)"
 
