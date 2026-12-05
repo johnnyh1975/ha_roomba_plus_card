@@ -17,6 +17,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A new version waits 7 days before Dependabot proposes it: a hijacked
+    # release is usually caught and pulled within that time (hardening, 5.12.).
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     # vitest and its coverage plugin pin each other's exact version (peer
     # dependency), so one without the other can never install: both PRs of
@@ -41,7 +45,11 @@ updates:
   # The workflow files themselves (actions/checkout, actions/setup-node,
   # github/codeql-action, softprops/action-gh-release, etc.) — same
   # reasoning as above, weekly.
+  # The actions are pinned to commit SHAs with the version as a comment;
+  # Dependabot moves both together.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
