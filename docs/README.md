@@ -1,0 +1,46 @@
+[Roomba+ Card](../README.md) › Documentation
+
+# Roomba+ Card documentation
+
+Everything about the card beyond the [start page](../README.md), by what you want to do. Each section says at the top which robots it applies to — *Classic* (connected locally, 600 to j series and Braava jet m6) or *Prime* (cloud-only, Combo and Max). [Robots](reference/robots.md) explains both.
+
+## Get started
+
+| | |
+|---|---|
+| [Getting started](getting-started.md) | Install, add the card, the first clean |
+
+## Do something
+
+| | |
+|---|---|
+| [Clean rooms](guides/clean-rooms.md) | The clean dialog: rooms in your order, zones, options for one run, favorites, suggestions |
+| [Use the map](guides/map.md) | Pick rooms, layers, floors, what the labels show |
+| [Look after the robot](guides/care.md) | Parts, station, overdue rooms, the ⚙ settings |
+| [Look back](guides/history.md) | The calendar, a day's missions, why a mission ended, its route and coverage |
+| [Several robots](guides/several-robots.md) | Robot switcher, household summary, a helper other cards follow |
+| [Dashboards](guides/dashboards.md) | Wide and narrow cards, pop-ups, a separate map card beside this one |
+
+## Look something up
+
+| | |
+|---|---|
+| [Options](reference/options.md) | Every option, its values and default (generated from the editor) |
+| [The header](reference/header.md) | What the sentence says, in which order, and the buttons |
+| [Robots](reference/robots.md) | Classic and Prime, which robot shows what, which integration version brings what |
+| [Languages](reference/languages.md) | The eight languages and the shared words |
+
+## Understand it
+
+| | |
+|---|---|
+| [How the card works](explanations/how-the-card-works.md) | Where its data comes from, what it sends, what it keeps |
+| [How the map is drawn](explanations/map.md) | Frames, alignment, labels that fit, colours |
+| [Known limitations](explanations/limitations.md) | What does not work, and why |
+
+## Fix something
+
+| | |
+|---|---|
+| [Troubleshooting](TROUBLESHOOTING.md) | Missing tabs and entities, card diagnostics, history and units |
+| [Upgrading](UPGRADING.md) | What you need to know when you update |

@@ -1,0 +1,202 @@
+/**
+ * An invented home for the documentation's screenshots: a Classic robot
+ * ("Downstairs") with six rooms, a zone, coverage, a stuck spot, a schedule
+ * and four weeks of missions, and a Prime robot ("Upstairs") beside it.
+ * Everything here is made up — no real home, no picture from the iRobot
+ * apps. The floor plan is drawn the way integration 4.7 draws its rooms map:
+ * transparent outside the rooms, mid-grey walls.
+ */
+
+export type Row = [entityId: string, translationKey: string | null, state: string, attributes?: Record<string, unknown>];
+
+/** Rooms in robot mm (y up), 11 × 8 m. */
+export const ROOMS: Record<string, [number, number][]> = {
+  'Living room': [[0, 0], [6500, 0], [6500, 4500], [0, 4500]],
+  Kitchen:       [[6500, 0], [11000, 0], [11000, 3500], [6500, 3500]],
+  Hallway:       [[6500, 3500], [11000, 3500], [11000, 5000], [6500, 5000]],
+  Bedroom:       [[0, 4500], [4500, 4500], [4500, 8000], [0, 8000]],
+  Bathroom:      [[4500, 4500], [6500, 4500], [6500, 8000], [4500, 8000]],
+  Office:        [[6500, 5000], [11000, 5000], [11000, 8000], [6500, 8000]],
+};
+export const ICONS: Record<string, string> = {
+  'Living room': 'mdi:sofa', Kitchen: 'mdi:fridge', Hallway: 'mdi:door', Bedroom: 'mdi:bed',
+  Bathroom: 'mdi:shower', Office: 'mdi:desk',
+};
+const area = (o: [number, number][]) => ((o[1][0] - o[0][0]) * (o[2][1] - o[1][1])) / 1e6;
+export const AREAS: Record<string, number> = Object.fromEntries(Object.entries(ROOMS).map(([k, o]) => [k, Math.round(area(o) * 10) / 10]));
+
+// The integration's rooms map is a 600 px square canvas; the home sits in
+// its middle at 20 mm per px (550 × 400 px).
+const MM_PER_PX = 20;
+const W = 600, H = 600, X0 = 25, Y0 = 100;
+const px = (x: number, y: number) => [X0 + x / MM_PER_PX, Y0 + 400 - y / MM_PER_PX];
+
+const TINT: Record<string, string> = {
+  'Living room': '#9ec5e8', Kitchen: '#f3c98b', Hallway: '#c9c9c9', Bedroom: '#b9d8a8', Bathroom: '#a9dcd6', Office: '#d6b8e0',
+};
+
+/** The rooms map picture: tinted rooms, walls, door gaps; transparent elsewhere. */
+export function floorPlanSvg(): string {
+  const rooms = Object.entries(ROOMS).map(([name, o]) => {
+    const pts = o.map(([x, y]) => px(x, y).join(',')).join(' ');
+    return `<polygon points="${pts}" fill="${TINT[name]}" fill-opacity="0.55" stroke="#7a7a7a" stroke-width="4"/>`;
+  }).join('');
+  // Door gaps: short strokes in the room colour over the walls.
+  const doors: [number, number, number, number, string][] = [
+    [6500, 1200, 6500, 2200, TINT.Kitchen], [8000, 3500, 9200, 3500, TINT.Hallway], [8000, 5000, 9200, 5000, TINT.Office],
+    [1500, 4500, 2600, 4500, TINT.Bedroom], [5000, 4500, 6000, 4500, TINT.Bathroom], [6500, 3800, 6500, 4400, TINT.Hallway],
+  ];
+  const gaps = doors.map(([x1, y1, x2, y2, c]) => {
+    const [a, b] = px(x1, y1), [cc, d] = px(x2, y2);
+    return `<line x1="${a}" y1="${b}" x2="${cc}" y2="${d}" stroke="${c}" stroke-opacity="0.9" stroke-width="6"/>`;
+  }).join('');
+  // Furniture outlines, as the integration draws obstacles it learned.
+  const furniture = `<rect x="${px(1200, 3200)[0]}" y="${px(1200, 3200)[1]}" width="110" height="45" rx="6" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="4 3"/>`
+    + `<rect x="${px(8200, 2400)[0]}" y="${px(8200, 2400)[1]}" width="60" height="40" rx="4" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="4 3"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${rooms}${gaps}${furniture}</svg>`;
+}
+
+/** Calibration: three robot points and where they are on the picture. */
+export function calibration() {
+  return [[0, 0], [11000, 0], [11000, 8000]].map(([x, y]) => {
+    const [mx, my] = px(x, y);
+    return { vacuum: { x, y }, map: { x: mx, y: my } };
+  });
+}
+
+/** Coverage heatmap in the integration's frame (render_extent_mm). */
+export const COVERAGE = { xMin: 0, xMax: 11000, yMin: 0, yMax: 8000, cell: 250 };
+export function coverageSvg(): string {
+  const side = COVERAGE.xMax - COVERAGE.xMin;
+  const cells: string[] = [];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let x = 250; x < 11000; x += COVERAGE.cell) for (let y = 250; y < 8000; y += COVERAGE.cell) {
+    if (x > 1000 && x < 3600 && y > 2600 && y < 3500) continue;            // under the sofa
+    const room = Object.keys(ROOMS).find(k => { const o = ROOMS[k]; return x > o[0][0] && x < o[1][0] && y > o[0][1] && y < o[2][1]; });
+    if (!room) continue;
+    const base = room === 'Kitchen' || room === 'Hallway' ? 0.85 : room === 'Bathroom' ? 0.35 : 0.6;
+    const w = Math.max(0.05, Math.min(1, base + (rnd() - 0.5) * 0.5));
+    const p = (x - COVERAGE.xMin) / side, q = (COVERAGE.yMax - y) / side, s = COVERAGE.cell / side;
+    const r = Math.round(30 * (1 - w)), g = Math.round(100 * (1 - w)), b = Math.round(255 * w);
+    cells.push(`<rect x="${(p * 1000).toFixed(1)}" y="${(q * 1000).toFixed(1)}" width="${(s * 1000).toFixed(1)}" height="${(s * 1000).toFixed(1)}" fill="rgb(${r},${g},${b})" fill-opacity="0.78"/>`);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">${cells.join('')}</svg>`;
+}
+
+const dataUrl = (svg: string) => 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
+
+export interface DemoOptions {
+  cleaning?: boolean;
+  /** Robot position in mm. */
+  robotAt?: [number, number];
+}
+
+const iso = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString();
+/** Tomorrow at hh:mm UTC (09:30 in Home Assistant's Europe/Berlin in winter). */
+const tomorrowAt = (h: number, m: number) => {
+  const d = new Date(Date.now() + 86400e3);
+  d.setUTCHours(h, m, 0, 0);
+  return d.toISOString();
+};
+
+export function classicRows(o: DemoOptions = {}): Row[] {
+  const names = [...Object.keys(ROOMS), 'Under the table'];
+  const rooms = Object.fromEntries(Object.entries(ROOMS).map(([name, outline], i) => {
+    const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
+    return [String(i + 1), { name, outline, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, icon: ICONS[name] }];
+  }));
+  const [rx, ry] = o.robotAt ?? (o.cleaning ? [8400, 1900] : [700, 500]);
+  const cleaning = !!o.cleaning;
+  return [
+    ['vacuum.downstairs', null, cleaning ? 'cleaning' : 'docked', {
+      friendly_name: 'Downstairs', supported_features: 16383,
+      favorites: [{ id: 'f1', name: 'After dinner' }, { id: 'f2', name: 'Kitchen and hallway' }],
+      ...(cleaning ? { mission_elapsed_min: 21, mission_area_sqft: 280 } : {}),
+    }],
+    ['sensor.downstairs_battery', null, cleaning ? '71' : '96', { device_class: 'battery', unit_of_measurement: '%' }],
+    ['sensor.downstairs_phase', 'phase', cleaning ? 'run' : 'charge'],
+    ['sensor.downstairs_readiness', 'readiness', 'ready'],
+    ['binary_sensor.downstairs_mission_active', 'mission_active', cleaning ? 'on' : 'off'],
+    ['binary_sensor.downstairs_maintenance_due', 'maintenance_due', 'off'],
+    ['binary_sensor.downstairs_bin_full', 'bin_full', 'off'],
+    ['sensor.downstairs_filter_remaining_hours', 'filter_remaining_hours', '38', { threshold_hours: 150, max_hours: 150 }],
+    ['sensor.downstairs_brush_remaining_hours', 'brush_remaining_hours', '212', { threshold_hours: 300, max_hours: 300 }],
+    ['sensor.downstairs_mop_pad', 'mop_pad', 'reusable'],
+    ['select.downstairs_reusable_pad_wetness', 'reusable_pad_wetness', '2', { options: ['1', '2', '3'] }],
+    ['select.downstairs_cleaning_passes', 'cleaning_passes', 'Auto', { options: ['Auto', 'One pass', 'Two passes'] }],
+    ['select.downstairs_carpet_boost_select', 'carpet_boost_select', 'Auto', { options: ['Auto', 'Eco', 'Performance'] }],
+    ['switch.downstairs_edge_clean', 'edge_clean', 'on'],
+    ['switch.downstairs_always_finish', 'always_finish', 'off'],
+    ['select.downstairs_cloud_zone_abc', 'cloud_smart_zone_select', names[0], {
+      options: names, is_active_map: true,
+      segment_type: { ...Object.fromEntries(Object.keys(ROOMS).map(k => [k, 'room'])), 'Under the table': 'zone' },
+      zone_room: { 'Under the table': 'Kitchen' },
+      region_areas_m2: AREAS, region_icons: ICONS,
+    }],
+    ['sensor.downstairs_rooms_overdue', 'rooms_overdue', '2', {
+      overdue_rooms: ['Bathroom', 'Hallway'],
+      rooms: {
+        Bathroom: { days_since_last: 9, expected_interval_days: 5, source: 'learned', status: 'overdue', overdue_factor: 1.8 },
+        Hallway: { days_since_last: 4, expected_interval_days: 3, source: 'learned', status: 'overdue', overdue_factor: 1.3 },
+      },
+    }],
+    ['device_tracker.downstairs', 'position', cleaning ? 'not_home' : 'home', { map_x_mm: rx, map_y_mm: ry, x_mm: ry, y_mm: rx }],
+    ['image.downstairs_rooms_map', 'rooms_map', 'idle', {
+      entity_picture: dataUrl(floorPlanSvg()), calibration_points: calibration(), rooms, alignment_pending: false,
+      door_markers: [{ id: 'd1', cx: 8600, cy: 3500, label: 'Kitchen ↔ Hallway', mission_count: 14 }],
+    }],
+    ['image.downstairs_coverage_map', 'coverage_map', 'idle', {
+      entity_picture: dataUrl(coverageSvg()), x_min_mm: 250, x_max_mm: 10750, y_min_mm: 250, y_max_mm: 7750, cell_size_mm: COVERAGE.cell,
+      render_extent_mm: { x_min: COVERAGE.xMin, x_max: COVERAGE.xMax, y_max: COVERAGE.yMax, quarter_turns: 0, mirror_x: false },
+      last_mission_end: iso(-3 * 3600e3),
+    }],
+    ['sensor.downstairs_next_clean', 'next_clean', tomorrowAt(8, 30)],
+    ['button.downstairs_repeat_mission', 'repeat_mission', 'unknown'],
+    ['button.downstairs_locate', 'locate', 'unknown'],
+    ...(cleaning ? [
+      ['sensor.downstairs_mission_progress', 'mission_progress', '46', {
+        current_room: 'Kitchen', estimated_remaining_min: 24, mission_duration_min: 21, recharge_min: 0,
+      }],
+      ['sensor.downstairs_current_room', 'current_room', 'Kitchen', {
+        room_states: [{ room: 'Hallway', state: 'completed' }, { room: 'Kitchen', state: 'operating' }, { room: 'Living room', state: 'pending' }],
+      }],
+      ['sensor.downstairs_estimated_end_time', 'estimated_end_time', iso(24 * 60e3)],
+    ] as Row[] : [
+      ['sensor.downstairs_mission_progress', 'mission_progress', 'unknown', {}],
+    ] as Row[]),
+  ];
+}
+
+export function primeRows(): Row[] {
+  return [
+    ['vacuum.upstairs', null, 'docked', { friendly_name: 'Upstairs', supported_features: 16383, favorites: [{ id: '42', name: 'Weekly deep clean' }] }],
+    ['sensor.upstairs_battery', null, '100', { device_class: 'battery', unit_of_measurement: '%' }],
+    ['sensor.upstairs_prime_phase', 'phase', 'charging', {}],
+    ['sensor.upstairs_prime_readiness', 'readiness', 'ready', { code: 0 }],
+    ['binary_sensor.upstairs_prime_start_blocked', 'prime_start_blocked', 'off', {}],
+    ['binary_sensor.upstairs_connected', 'connected', 'on'],
+  ];
+}
+
+/** Four weeks of missions, oldest first, with a stuck day and a skipped one. */
+export function missionDays(): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (let i = 27; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400e3);
+    const date = d.toISOString().slice(0, 10);
+    const dow = d.getDay();
+    const total = i === 0 ? 0 : dow === 0 ? 0 : dow === 3 || dow === 6 ? 2 : 1;
+    const stuck = i === 9 ? 1 : 0;
+    out.push({
+      date, total, completed: total - stuck, stuck, area_sqft: total ? 420 + (i % 5) * 35 : null,
+      result: total === 0 ? 'none' : stuck ? 'stuck' : 'completed',
+    });
+  }
+  return out;
+}
+
+export const HAZARDS = [{
+  gx: null, gy: null, x_mm: 9800, y_mm: 2900, space: 'pose', stuck_count: 4, room_name: 'Kitchen',
+  bearing_deg: 30, distance_mm: 2100, source: 'stuck_events', last_seen: new Date(Date.now() - 2 * 86400e3).toISOString(),
+}];

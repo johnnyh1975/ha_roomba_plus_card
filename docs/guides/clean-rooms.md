@@ -1,0 +1,75 @@
+[Roomba+ Card](../../README.md) › [Documentation](../README.md) › Clean rooms
+
+# Clean rooms
+
+Everything you start from the card, other than a full clean, goes through one dialog. **Choose …** in the header opens it; so do **Clean …** in the bar below the map and **Clean suggested rooms …** in the Care tab. It is a real dialog: the rest of the page waits, Esc closes it, and focus goes back to the button you came from.
+
+## Rooms, in your order
+
+**Applies to:** robots with a map of rooms — Classic Smart Map robots (i, s, j series, Braava jet m6) with the iRobot cloud set up in Roomba+, and Prime robots. Not with `show_rooms: false`.
+
+<img src="../images/dialog-rooms.png" alt="The clean dialog: Kitchen 1, Hallway 2, Living room 3 picked; the order row; cleaning-mode options; the estimate of about 28 minutes; the start button 'Clean Kitchen, Hallway +1'" width="420">
+
+- **Tap rooms in the order they should be cleaned.** Each gets its number; the robot is sent them in that order. Tap a room again to take it out — the others move up.
+- **Change the order:** the room you tapped last has a ring in the *Order* row; ↑ and ↓ move it. With a keyboard, the arrow keys on a room in that row do the same.
+- **The start button names what it starts:** "Clean Kitchen, Hallway", from three rooms "Clean Kitchen, Hallway +1".
+- **A room that is no longer on the map** (the robot learned its map again) stays in the list struck through and is not sent. Rooms are kept by their number on the map, so a room you renamed keeps its place.
+
+The same choice is on the map: tap the rooms there and the bar below the map lists them — **Clean …** opens this dialog with them. → [Use the map](map.md)
+
+## Zones
+
+**Applies to:** robots whose zones Roomba+ lists (Classic: integration 4.6.3 or later; Prime).
+
+- **Classic:** a zone sits under its room ("Zone: Under the table") and goes into the same run as the rooms, in its place in the order.
+- **Prime:** zones are a group of their own. A Prime robot cleans either rooms or zones in one run, so tapping a zone while rooms are picked asks first: *This robot cleans zones and rooms in separate runs. Clean only …?*
+
+## Options for this run
+
+**Applies to:** what your robot can do — the dialog offers only that.
+
+| Option | What it offers | Robots |
+|---|---|---|
+| Cleaning mode | As set · Vacuum · Mop · Vacuum and mop · Vacuum, then mop | Robots that vacuum and mop (Combo); the modes your robot reports |
+| Passes | As set · 2× | Robots with a passes setting or a two-pass switch |
+| Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots |
+| Smart scrub | As set · On | Robots that mop. Not yet confirmed on a Prime robot by the integration |
+
+**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). **Nothing here changes a setting** — the choice is for this run only. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
+
+## Before the start
+
+**Applies to:** all robots; the estimate needs Roomba+ 4.6.
+
+At the bottom of the dialog:
+
+- **What stops the start** — no contact with the robot, a Prime fault that leaves no mode to clean with. The start button stays off and says why.
+- **What only warns** — the bin is full or missing, a Classic start waits for one of your blocking sensors ("Start waiting for: Kitchen window"), mopping is picked but only vacuuming is possible right now. You can start anyway.
+- **How long it takes** — "about 28 min · done around 08:45", from the integration's own plan for exactly these rooms. Rooms it has no estimate for yet are named. It is asked again a moment after each change.
+
+A refused start stays in the dialog with the integration's reason, in your language. A start that takes long (Prime goes through the cloud) says it is still waiting. On success the dialog closes.
+
+## Favorites
+
+**Applies to:** robots with favorites in the iRobot app (Classic: with the iRobot cloud).
+
+<img src="../images/dialog-favorites.png" alt="The Favorites tab: Repeat last, After dinner, Kitchen and hallway" width="420">
+
+Your favorites from the iRobot app, and **Repeat last** where the robot has it. A tap starts — favorites are finished runs; the dialog closes when the robot has taken it.
+
+## Suggestions
+
+**Applies to:** Classic Smart Map robots with the iRobot cloud (the integration's rooms-overdue sensor).
+
+<img src="../images/dialog-suggestions.png" alt="The Suggestions tab: overdue rooms Bathroom and Hallway with Clean overdue and Choose these rooms; Dirtier than usual with Auto-clean dirty rooms" width="420">
+
+- **Overdue rooms** — rooms cleaned less often than they usually are. **Clean overdue** lets the integration plan the route; **Choose these rooms** puts them into the Rooms tab in their order, to adjust before starting.
+- **Dirtier than usual** — **Auto-clean dirty rooms** lets the integration pick the rooms that collect dirt faster than your home's average, or the whole home when none stands out. It asks for a second tap.
+
+## After the start
+
+**Applies to:** runs started from the card; the observed order needs Roomba+ 4.6 (on Prime reliably from 4.7).
+
+<img src="../images/header-cleaning.png" alt="Header while cleaning: Order ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; about 24 min left" width="420">
+
+The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)

@@ -1,0 +1,199 @@
+/**
+ * The documentation's screenshots, made from the built card and the
+ * invented home in demo-home.ts — so they always show the card as it is.
+ *
+ *   npm run docs:screenshots      (builds the card first)
+ *
+ * Writes docs/images/*.png. Light pictures use Home Assistant's default
+ * colours, dark ones its default dark theme.
+ */
+import { test, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as mdi from '@mdi/js';
+import { classicRows, primeRows, missionDays, HAZARDS, Row, DemoOptions } from './demo-home';
+
+const ROOT = join(__dirname, '..', '..');
+const BUNDLE = join(ROOT, 'dist', 'roomba-plus-card.js');
+const OUT = join(ROOT, 'docs', 'images');
+
+/** Home Assistant's <ha-icon>, reduced to what a picture needs: the
+ *  Material Design icon drawn from @mdi/js at --mdc-icon-size. With it the
+ *  card draws the icons it draws in Home Assistant, not its emoji fallback. */
+const HA_ICON = `window.__MDI = ${JSON.stringify(mdi)};
+customElements.define('ha-icon', class extends HTMLElement {
+  static get observedAttributes() { return ['icon']; }
+  connectedCallback() { this.draw(); }
+  attributeChangedCallback() { this.draw(); }
+  draw() {
+    const name = (this.getAttribute('icon') || '').replace(/^mdi:/, '');
+    const key = 'mdi' + name.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
+    const d = window.__MDI[key] || '';
+    if (!d) (window.__MISSING ||= new Set()).add(name);
+    const root = this.shadowRoot || this.attachShadow({ mode: 'open' });
+    root.innerHTML = '<style>:host{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;'
+      + 'width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:currentColor}svg{width:100%;height:100%}</style>'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"></path></svg>';
+  }
+});`;
+
+const LIGHT = `--primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272;
+  --card-background-color:#ffffff; --secondary-background-color:#e5e5e5; --divider-color:rgba(0,0,0,.12);
+  --text-primary-color:#ffffff; --primary-background-color:#fafafa;`;
+const DARK = `--primary-color:#03a9f4; --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b;
+  --card-background-color:#1c1c1c; --secondary-background-color:#282828; --divider-color:rgba(225,225,225,.12);
+  --text-primary-color:#ffffff; --primary-background-color:#111111;`;
+
+interface Scene extends DemoOptions {
+  dark?: boolean;
+  /** Card width in px. */
+  width?: number;
+  robots?: 'one' | 'two';
+  config?: Record<string, unknown>;
+}
+
+async function open(page: Page, sc: Scene): Promise<void> {
+  const width = sc.width ?? 420;
+  await page.setViewportSize({ width: width + 32, height: 1200 });
+  await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+    html { ${sc.dark ? DARK : LIGHT} }
+    body { margin:0; padding:16px; background: var(--primary-background-color); font-family: Roboto, "Segoe UI", Arial, sans-serif; }
+    #host { width: ${width}px }
+    ha-card { display:block; background: var(--card-background-color); border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,${sc.dark ? '.5' : '.12'}); color: var(--primary-text-color); padding: 4px 0; }
+  </style></head><body><div id="host"></div></body></html>`);
+  await page.addScriptTag({ content: HA_ICON });
+  await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
+  await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
+  const rows: Row[] = [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
+  await page.evaluate(({ rows, days, hazards, config }) => {
+    const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
+    for (const [id, tk, state, attributes] of rows) {
+      const dev = id.includes('upstairs') ? 'd2' : 'd1';
+      states[id] = { entity_id: id, state, attributes: attributes ?? {}, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() };
+      entities[id] = { entity_id: id, device_id: dev, platform: 'roomba_plus', translation_key: tk };
+    }
+    const json = (o: unknown) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+    const hass = {
+      language: 'en', states, entities,
+      devices: { d1: { id: 'd1', name: 'Downstairs' }, d2: { id: 'd2', name: 'Upstairs' } },
+      services: { roomba_plus: { plan_clean: {}, clean_room: {} } },
+      config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
+      callService: async () => undefined,
+      callWS: async (m: { type: string; service?: string }) => {
+        if (m.type === 'manifest/get') return { version: '4.7.0' };
+        if (m.type === 'call_service' && m.service === 'plan_clean') {
+          return { context: {}, response: { total_sec: 1680, end: new Date(Date.now() + 1680e3).toISOString(), rooms_without_estimate: [] } };
+        }
+        return { config_entry_id: 'e1' };
+      },
+      fetchWithAuth: async (url: string) => {
+        if (url.includes('format=summary')) return json(days);
+        if (url.includes('format=hazards')) return json(hazards);
+        if (url.includes('household')) return json({ period_days: 28, robots: [], total: { missions: 0, completed: 0, completion_pct: 0, area_sqft: null } });
+        return json([]);
+      },
+    };
+    const el = document.createElement('roomba-plus-card') as any;
+    document.getElementById('host')!.appendChild(el);
+    el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.downstairs', default_tab: 'map', ...config });
+    el.hass = hass;
+  }, { rows, days: missionDays(), hazards: HAZARDS, config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
+  await page.locator('roomba-plus-card .rpc-header').waitFor();
+  await page.waitForTimeout(400);       // history loads, the map is measured and drawn again
+}
+
+const card = (page: Page) => page.locator('roomba-plus-card');
+const shotCard = (page: Page, name: string) => page.locator('#host').screenshot({ path: join(OUT, `${name}.png`) });
+const shotPage = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) });
+
+test.use({ deviceScaleFactor: 2 });
+
+// Every icon the card asked for exists in @mdi/js — a blank square in a
+// picture would otherwise go unnoticed.
+test.afterEach(async ({ page }) => {
+  const missing = await page.evaluate(() => [...((window as any).__MISSING ?? [])]);
+  if (missing.length) throw new Error(`icons not in @mdi/js: ${missing.join(', ')}`);
+});
+
+for (const dark of [false, true]) {
+  const tag = dark ? 'dark' : 'light';
+  test(`map with rooms picked (${tag})`, async ({ page }) => {
+    await open(page, { dark });
+    await card(page).locator('[data-room-label="Kitchen"]').click();
+    await card(page).locator('[data-room-label="Hallway"]').click();
+    await page.waitForTimeout(150);
+    await shotCard(page, `map-picked-${tag}`);
+  });
+}
+
+test('map, nothing picked', async ({ page }) => {
+  await open(page, {});
+  await shotCard(page, 'map');
+});
+
+test('clean dialog: rooms, order, options, estimate', async ({ page }) => {
+  await open(page, {});
+  await card(page).locator('[data-room-label="Kitchen"]').click();
+  await card(page).locator('[data-room-label="Hallway"]').click();
+  await card(page).locator('[data-room-label="Living room"]').click();
+  await card(page).locator('.rpc-map-selbar [data-clean-open]').click();
+  await page.waitForTimeout(700);       // plan_clean answers after the pause
+  await page.setViewportSize({ width: 452, height: 980 });
+  await shotPage(page, 'dialog-rooms');
+});
+
+test('clean dialog: favorites and suggestions', async ({ page }) => {
+  await open(page, {});
+  await card(page).locator('[data-action="open-clean"]').click();
+  await card(page).locator('[data-clean-tab="favorites"]').click();
+  await page.setViewportSize({ width: 452, height: 760 });
+  await page.waitForTimeout(150);
+  await shotPage(page, 'dialog-favorites');
+  await card(page).locator('[data-clean-tab="suggestions"]').click();
+  await page.waitForTimeout(150);
+  await shotPage(page, 'dialog-suggestions');
+});
+
+test('cleaning: header with the run and time left', async ({ page }) => {
+  await open(page, { cleaning: true });
+  await page.locator('roomba-plus-card .rpc-header').screenshot({ path: join(OUT, 'header-cleaning.png') });
+});
+
+test('docked: header', async ({ page }) => {
+  await open(page, {});
+  await page.locator('roomba-plus-card .rpc-header').screenshot({ path: join(OUT, 'header-docked.png') });
+});
+
+test('care tab', async ({ page }) => {
+  await open(page, { config: { default_tab: 'health' } });
+  await shotCard(page, 'care');
+});
+
+test('history tab', async ({ page }) => {
+  await open(page, { config: { default_tab: 'history' } });
+  await shotCard(page, 'history');
+});
+
+test('settings tab with menus', async ({ page }) => {
+  await open(page, { config: { default_tab: 'settings' } });
+  await card(page).locator('[data-settings-toggle]').click();
+  await page.waitForTimeout(150);
+  await shotCard(page, 'settings');
+});
+
+test('narrow phone (320 px, dark)', async ({ page }) => {
+  await open(page, { dark: true, width: 320 });
+  await shotCard(page, 'map-narrow-dark');
+});
+
+test('wide card: map beside the tabs', async ({ page }) => {
+  await open(page, { width: 900, config: { default_tab: 'history' } });
+  await shotCard(page, 'wide');
+});
+
+test('two robots: the robot switcher', async ({ page }) => {
+  await open(page, { robots: 'two' });
+  await page.locator('roomba-plus-card ha-card').evaluate(() => undefined);
+  await shotCard(page, 'two-robots');
+});

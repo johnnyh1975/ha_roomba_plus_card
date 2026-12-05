@@ -405,9 +405,9 @@ export function renderMapZone(
   const legend = [
     // The heatmap paints coverage in blue (brighter = more often) and stuck
     // cells red (grid_store.py render_heatmap).
-    hasCoverage ? html`<span style="color:#2f6bff">●</span> ${t(lang, 'history.highCoverage')} ` : nothing,
-    hasCoverage ? html`<span style="color:#1e3a5f">●</span> ${t(lang, 'history.rarelyCleaned')} ` : nothing,
-    stuck.length ? html`<span>📍</span> ${t(lang, 'history.pinStuckHotspot')}` : nothing,
+    hasCoverage ? html`<span class="rpc-legend-item"><span style="color:#2f6bff" aria-hidden="true">●</span> ${t(lang, 'history.highCoverage')}</span>` : nothing,
+    hasCoverage ? html`<span class="rpc-legend-item"><span style="color:#1e3a5f" aria-hidden="true">●</span> ${t(lang, 'history.rarelyCleaned')}</span>` : nothing,
+    stuck.length ? html`<span class="rpc-legend-item"><span aria-hidden="true">📍</span> ${t(lang, 'history.pinStuckHotspot')}</span>` : nothing,
   ];
   const hasLegend = hasCoverage || stuck.length > 0;
 

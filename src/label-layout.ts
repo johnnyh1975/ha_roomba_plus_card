@@ -42,14 +42,16 @@ export interface LabelPlacement {
   x: number;
 }
 
-const ICON_PX = 18;
-const BADGE_PX = 22;
-const PAD_PX = 12;
-const MARK_PX = 22;
+const ICON_PX = 22;
+const BADGE_PX = 26;
+const PAD_PX = 16;
+const MARK_PX = 24;
 
-/** Estimated width of a label in px (average glyph ≈ 0.58 em). */
+/** Estimated width of a label in px: an average glyph ≈ 0.6 em, a little
+ *  wider when picked (bold). Errs wide — a label that is shortened when it
+ *  would have fitted costs less than one that runs off the map. */
 export function labelWidthPx(text: string, hasIcon: boolean, picked: boolean, fontPx: number): number {
-  return Math.ceil(text.length * fontPx * 0.58) + (hasIcon ? ICON_PX : 0) + (picked ? BADGE_PX : 0) + PAD_PX;
+  return Math.ceil(text.length * fontPx * (picked ? 0.64 : 0.6)) + (hasIcon ? ICON_PX : 0) + (picked ? BADGE_PX : 0) + PAD_PX;
 }
 
 interface Rect { x0: number; y0: number; x1: number; y1: number }

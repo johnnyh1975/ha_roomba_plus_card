@@ -149,10 +149,12 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
               data-clean-focus=${x.key} aria-current=${x.key === draft.focus ? 'true' : 'false'}>
               ${badge(x.n)}${x.segment?.name ?? t(lang, 'clean.gone')}</button></li>`)}
         </ol>
+        <span class="rpc-clean-moves">
         <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="-1" aria-label=${t(lang, 'clean.moveUp')}
           ?disabled=${!draft.focus || draft.picked.indexOf(draft.focus) <= 0}>${icon('mdi:arrow-up', '↑')}</button>
         <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="1" aria-label=${t(lang, 'clean.moveDown')}
           ?disabled=${!draft.focus || draft.picked.indexOf(draft.focus) >= draft.picked.length - 1}>${icon('mdi:arrow-down', '↓')}</button>
+        </span>
       </div>` : nothing}
     ${optionsBlock(p)}`;
 }
@@ -211,7 +213,7 @@ function suggestionsTab(p: CleanDialogProps): TemplateResult {
       <div class="rpc-clean-suggestion-title">${t(lang, 'clean.overdueTitle')}</div>
       <div class="rpc-clean-suggestion-text">${overdue.length ? overdue.join(', ') : t(lang, 'health.allRoomsInRhythm')}</div>
       ${overdue.length ? html`
-        <button class="rpc-btn rpc-btn-primary${busy('overdue-clean') ? ' rpc-btn-loading' : ''}" data-reset="overdue-clean" data-service="clean_overdue_rooms"
+        <button class="rpc-btn${busy('overdue-clean') ? ' rpc-btn-loading' : ''}" data-reset="overdue-clean" data-service="clean_overdue_rooms"
           ?disabled=${ops.pending('reset:overdue-clean')} aria-busy=${busy('overdue-clean') ? 'true' : 'false'}>${t(lang, 'health.cleanOverdueBtn')}</button>
         <button class="rpc-btn rpc-btn-quiet" data-clean-take="overdue">${t(lang, 'clean.takeOver')}</button>` : nothing}
     </div>

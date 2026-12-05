@@ -739,6 +739,9 @@ export const STYLES = `
   .rpc-clean-chip--focus { border-color: var(--primary-color, #2563eb); box-shadow: 0 0 0 1px var(--primary-color, #2563eb); }
   .rpc-clean-chip--stale { text-decoration: line-through; color: var(--secondary-text-color); }
   .rpc-clean-move { min-width: 40px; padding: 4px 8px; }
+  .rpc-clean-moves { display: inline-flex; gap: 6px; margin-left: auto; }
+  /* a legend entry stays on one line with its symbol */
+  .rpc-legend-item { white-space: nowrap; margin-right: 12px; display: inline-block; }
   .rpc-clean-option { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
   .rpc-clean-option-label { width: 100%; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-suggestion { padding: 8px 0; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); display: flex; flex-wrap: wrap; gap: 6px; }
