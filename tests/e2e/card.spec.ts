@@ -22,15 +22,37 @@ for (const turn of [0, 90, 180, 270] as Turn[]) {
   }
 }
 
-test('tapping a room selects it and offers to clean it', async ({ page }) => {
+// v3.2 (E2, X2): taps on the map put the run together in order; the bar
+// below the map opens the dialog prefilled, the dialog starts it.
+test('tapping rooms numbers them; the dialog starts them in that order', async ({ page }) => {
   await openCard(page);
-  const label = page.locator('roomba-plus-card [data-room-label="Office"]');
-  await label.click();
-  await expect(label).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('roomba-plus-card [data-action="clean-selected"]')).toContainText('Clean 1 room');
-  await page.locator('roomba-plus-card [data-action="clean-selected"]').click();
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[data-room-label="Office"]').click();
+  await card.locator('[data-room-label="Kitchen"]').click();
+  await expect(card.locator('[data-room-label="Office"] .rpc-room-num')).toHaveText('1');
+  await expect(card.locator('[data-room-label="Kitchen"] .rpc-room-num')).toHaveText('2');
+  await card.locator('.rpc-map-selbar [data-clean-open]').click();
+  const dialog = card.locator('dialog.rpc-clean-dialog');
+  await expect(dialog).toBeVisible();
+  const start = dialog.locator('[data-clean-start]');
+  await expect(start).toContainText('Clean Office, Kitchen');
+  await start.click();
+  await expect(dialog).toHaveCount(0);
   const calls = await page.evaluate(() => (window as any).__calls);
-  expect(calls).toContainEqual(['roomba_plus', 'clean_room', { entity_id: 'vacuum.i7', room_name: ['Office'], ordered: false }, undefined, false]);
+  expect(calls).toContainEqual(['roomba_plus', 'clean_room', { entity_id: 'vacuum.i7', room_name: ['Office', 'Kitchen'], ordered: true }, undefined, false]);
+});
+
+test('the dialog is modal: Esc closes it and focus returns to "Choose …"', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  const opener = card.locator('[data-action="open-clean"]');
+  await opener.click();
+  const dialog = card.locator('dialog.rpc-clean-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(d => d.matches(':modal'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test('keyboard: Tab reaches the tabs, arrows move, focus stays after a state change', async ({ page }) => {

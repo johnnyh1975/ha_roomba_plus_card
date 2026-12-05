@@ -18,13 +18,13 @@ export function toHtml(t: TemplateResult): string {
 }
 
 /** An `ops` with the given operations pending / busy / slow, and an error. */
-export function fakeOps(o: { pending?: string[]; busy?: string[]; slow?: string[]; error?: string | null } = {}): OpsView {
+export function fakeOps(o: { pending?: string[]; busy?: string[]; slow?: string[]; error?: string | null; errorKey?: string } = {}): OpsView {
   const pending = new Set([...(o.pending ?? []), ...(o.busy ?? []), ...(o.slow ?? [])]);
   return {
     pending: k => pending.has(k),
     busy: k => (o.busy ?? []).includes(k) || (o.slow ?? []).includes(k),
     slow: k => (o.slow ?? []).includes(k),
     anyPending: keys => keys ? keys.some(k => pending.has(k)) : pending.size > 0,
-    error: () => (o.error ? { key: 'start', message: o.error } : null),
+    error: () => (o.error ? { key: o.errorKey ?? 'start', message: o.error } : null),
   };
 }

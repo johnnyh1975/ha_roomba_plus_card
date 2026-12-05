@@ -53,3 +53,19 @@ describe('describeServiceError', () => {
     expect(await describeServiceError(hass, {})).toMatch(/without a reason/);
   });
 });
+
+import { callServiceWithResponse } from '../src/service';
+describe('callServiceWithResponse (B4)', () => {
+  it('asks over the websocket with return_response and gives the answer', async () => {
+    const hass = makeHass({});
+    const ws = vi.fn(async () => ({ context: {}, response: { total_sec: 1500 } }));
+    hass.callWS = ws as HomeAssistant['callWS'];
+    expect(await callServiceWithResponse(hass, 'roomba_plus', 'plan_clean', { entity_id: 'vacuum.a' })).toEqual({ total_sec: 1500 });
+    expect(ws).toHaveBeenCalledWith({ type: 'call_service', domain: 'roomba_plus', service: 'plan_clean', service_data: { entity_id: 'vacuum.a' }, return_response: true });
+  });
+  it('an answer without a response is an error', async () => {
+    const hass = makeHass({});
+    hass.callWS = (async () => ({ context: {} })) as HomeAssistant['callWS'];
+    await expect(callServiceWithResponse(hass, 'roomba_plus', 'plan_clean', {})).rejects.toThrow();
+  });
+});

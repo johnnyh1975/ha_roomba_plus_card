@@ -86,7 +86,8 @@ export interface HistoryZoneState {  data: DaySummary[] | null;
   /** v2.0 C7-ROOM-BOUNDS: room names currently selected for a targeted clean
    *  via tap-to-select on the Map tab overlay. Undefined/omitted when this
    *  zone is rendered for the History tab (calendar) rather than Map tab. */
-  mapSelectedRooms?: Set<string>;
+  /** v3.2: rooms in the clean draft → their place in the run. */
+  mapSelectedRooms?: ReadonlyMap<string, number>;
   /** v2.0: suppresses the internal Calendar/Coverage sub-tab toggle. */
   suppressSubTabToggle?: boolean;
   /** v2.0.2: when true (Map tab context), suppresses the history summary

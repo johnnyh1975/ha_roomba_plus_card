@@ -15,8 +15,7 @@ import { TabId } from './tabs.js';
 import { renderHistoryZone } from './zones/history-zone.js';
 import { renderHealthZone } from './zones/health-zone.js';
 import { renderScheduleZone } from './zones/schedule-zone.js';
-import { renderRoomSelectorZone, renderSettingsPanel } from './zones/room-selector-zone.js';
-import { renderFavorites } from './favorites.js';
+import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
 
 export interface TabContentContext {
@@ -42,7 +41,8 @@ export interface TabContentContext {
   lifetimeExpanded: boolean;
   historyTab: 'calendar' | 'coverage';
   hazards: HazardRecord[];
-  selectedRooms: Set<string>;
+  /** v3.2: rooms in the clean draft → their place in the run. */
+  mapOrder: ReadonlyMap<string, number>;
   /** v3.0 C: map layers switched off this session. */
   hiddenMapLayers: Set<MapLayer>;
 
@@ -60,9 +60,6 @@ export interface TabContentContext {
   holdTooltipVisible: boolean;
   holdToggling: boolean;
   settingsPanelOpen: boolean;
-  isSendingClean: boolean;
-  sendError: string | null;
-  passes: string;
 
   // injected pre-rendered strings (depend on class internals)
   maintenanceLinksHtml: string;
@@ -87,7 +84,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       // or no rooms yet).
       if (caps.hasRoomsMap) {
         const html = renderMapZone(hass, config, caps, robotName,
-          { selectedRooms: ctx.selectedRooms, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers });
+          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers });
         // A Classic map not yet matched to the robot's pose cannot carry
         // the heatmap and pins (different frames); 2.5 showed them, so the
         // coverage view follows below the rooms map until alignment.
@@ -126,21 +123,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
             { holdTooltipVisible: ctx.holdTooltipVisible, holdToggling: ctx.holdToggling })}
           <div class="rpc-settings-divider"></div>
           ${renderSettingsPanel(hass, config, robotName, ctx.settingsPanelOpen)}
-          ${config.mode !== 'companion'
-            ? renderRoomSelectorZone({
-                hass, config, caps,
-                robotName,
-                selectedRooms: ctx.selectedRooms, passes: ctx.passes,
-                isSending: ctx.isSendingClean, sendError: ctx.sendError,
-                settingsPanelOpen: ctx.settingsPanelOpen,
-                // settings panel already rendered directly above — independent
-                // of hasZones so it isn't lost on robots with no zone
-                // capability. Suppress the embedded copy here.
-                includeSettingsPanel: false,
-              })
-            : ''}
           ${ctx.maintenanceLinksHtml}
-          ${renderFavorites(hass, config, robotName)}
           ${ctx.diagnosticsHtml ?? ''}
         `;
 
@@ -157,7 +140,7 @@ function coverageView(ctx: TabContentContext): string {
   // Promotes the existing F7 coverage heatmap + hazard pins to a
   // first-class tab by forcing historyTab to 'coverage'. C7-ROOM-BOUNDS
   // room polygon overlays render when caps.hasAlignment. Tap-to-select
-  // shares selectedRooms with the header "Rooms…" chip picker.
+  // shares the clean draft with the dialog (v3.2).
   // suppressSubTabToggle: true — this tab IS the coverage view at the
   // top-level tab bar already.
   return renderHistoryZone(hass, config, caps, robotName,
@@ -166,7 +149,7 @@ function coverageView(ctx: TabContentContext): string {
       openExplain: ctx.openExplain, openReplay: ctx.openReplay, openMissionMap: ctx.openMissionMap,
       lifetimeExpanded: ctx.lifetimeExpanded,
       historyTab: 'coverage', hazards: ctx.hazards,
-      mapSelectedRooms: ctx.selectedRooms,
+      mapSelectedRooms: ctx.mapOrder,
       suppressSubTabToggle: true,
       isMapContext: true,
       suppressDetails: ctx.mapColumn === true },

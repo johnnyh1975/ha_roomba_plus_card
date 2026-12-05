@@ -23,11 +23,10 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
     openDay: null, dayMissions: null, openDaySummary: null,
     openExplain: null, openReplay: null, openMissionMap: null,
     lifetimeExpanded: false, historyTab: 'calendar', hazards: [],
-    selectedRooms: new Set<string>(), hiddenMapLayers: new Set(),
+    mapOrder: new Map<string, number>(), hiddenMapLayers: new Set(),
     openPopover: null, resetting: null, resetError: null,
     legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
     holdTooltipVisible: false, holdToggling: false, settingsPanelOpen: false,
-    isSendingClean: false, sendError: null, passes: 'Auto',
     maintenanceLinksHtml: '<!--MAINT-LINKS-->',
     alertZoneHtml: '<!--ALERT-ZONE-->',
     ...overrides,
@@ -77,15 +76,15 @@ describe('renderTabContent — companion vs standalone history', () => {
     'select.roomba_smart_zone_select': { ...st('Kitchen'), attributes: { options: ['Kitchen', 'Hall'] } },
   });
 
-  it('standalone settings renders the room selector; companion suppresses it', () => {
-    const standalone = renderTabContent('settings', ctx({
-      hass: withZoneSelect(), config: { ...baseConfig, mode: 'standalone' },
-    }));
-    const companion = renderTabContent('settings', ctx({
-      hass: withZoneSelect(), config: { ...baseConfig, mode: 'companion' },
-    }));
-    // Standalone composes more than companion (the room-selector block).
-    expect(standalone.length).toBeGreaterThan(companion.length);
+  // v3.2 (R1): choosing rooms and favourites moved into the clean dialog;
+  // the ⚙ tab keeps settings only.
+  it('the settings tab carries no room selector and no favourites', () => {
+    const hass = withZoneSelect();
+    hass.states['button.roomba_fav_a'] = { ...st('idle'), entity_id: 'button.roomba_fav_a', attributes: { friendly_name: 'Alpha' } };
+    const html = renderTabContent('settings', ctx({ hass, config: { ...baseConfig, mode: 'standalone' } }));
+    expect(html).not.toContain('data-room=');
+    expect(html).not.toContain('clean-selected');
+    expect(html).not.toContain('data-fav-entity');
   });
 });
 

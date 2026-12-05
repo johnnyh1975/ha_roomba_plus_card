@@ -7,14 +7,18 @@ import { makeHass, defaultCaps, baseConfig, st } from './helpers';
 const n = 'roomba';
 
 /** Old-style props (3.0.x) mapped onto `ops`; markup as a string. */
-type OldProps = Omit<HeaderProps, 'ops' | 'attentionCount'> & {
+type OldProps = Omit<HeaderProps, 'ops' | 'attentionCount' | 'canChoose'> & {
+  canChoose?: boolean;
   loadingAction?: string | null; isSendingClean?: boolean; sendError?: string | null;
   ops?: HeaderProps['ops']; attentionCount?: number;
 };
 function renderHeader(p: OldProps): string {
   const { loadingAction, isSendingClean, sendError, ...rest } = p;
-  const busy = [...(loadingAction ? [loadingAction] : []), ...(isSendingClean ? ['clean-selected'] : [])];
-  return toHtml(renderTemplate({ attentionCount: 0, ops: fakeOps({ busy, error: sendError ?? null }), ...rest } as HeaderProps));
+  const busy = [...(loadingAction ? [loadingAction] : []), ...(isSendingClean ? ['clean-run'] : [])];
+  // v3.2: "Choose …" shows when the card has something to choose from; the
+  // old tests drove that through hasSmartZones.
+  return toHtml(renderTemplate({ attentionCount: 0, canChoose: !!rest.caps.hasSmartZones,
+    ops: fakeOps({ busy, error: sendError ?? null }), ...rest } as HeaderProps));
 }
 
 function render(states: Record<string, ReturnType<typeof st>> = {}, overrides: Partial<OldProps> = {}) {
@@ -26,8 +30,6 @@ function render(states: Record<string, ReturnType<typeof st>> = {}, overrides: P
     loadingAction: null,
     todayMissionCount: null,
     missionData: null,
-    roomPickerOpen: false,
-    selectedRoomCount: 0,
     isSendingClean: false,
     sendError: null,
     ...overrides,
@@ -35,17 +37,17 @@ function render(states: Record<string, ReturnType<typeof st>> = {}, overrides: P
 }
 
 describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused)', () => {
-  it('docked: shows Start full clean only (no Rooms… without hasSmartZones)', () => {
+  it('docked: shows Start full clean only (no Choose … without hasSmartZones)', () => {
     const html = render({ 'vacuum.roomba': st('docked') });
     expect(html).toContain('Start full clean');
     const btnCount = (html.match(/<button class="rpc-btn/g) || []).length;
     expect(btnCount).toBeLessThanOrEqual(2);
   });
 
-  it('docked + hasSmartZones: shows Start and Rooms… (2 buttons)', () => {
+  it('docked + hasSmartZones: shows Start and Choose … (2 buttons)', () => {
     const html = render({ 'vacuum.roomba': st('docked') }, { caps: { ...defaultCaps, hasSmartZones: true } });
     expect(html).toContain('Start full clean');
-    expect(html).toContain('Rooms…');
+    expect(html).toContain('Choose …');
   });
 
   // v2.0.2 bug fix: roomba_plus.clean_room throws a ServiceValidationError
@@ -53,20 +55,20 @@ describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused
   // EITHER smart_zone_select (SMART) OR zone_select (EPHEMERAL) — gating
   // this button on hasZones let it appear for EPHEMERAL robots, promising
   // a targeted clean that would then fail on tap.
-  it('docked + hasZones true via EPHEMERAL zone_select but hasSmartZones false: Rooms… hidden', () => {
+  it('docked + hasZones true via EPHEMERAL zone_select but hasSmartZones false: Choose … hidden', () => {
     const html = render(
       { 'vacuum.roomba': st('docked') },
       { caps: { ...defaultCaps, hasZones: true, hasSmartZones: false } },
     );
-    expect(html).not.toContain('Rooms…');
+    expect(html).not.toContain('Choose …');
   });
 
-  it('docked + companion mode: Rooms… hidden even with hasSmartZones', () => {
+  it('docked + companion mode: Choose … hidden even with hasSmartZones', () => {
     const html = render(
       { 'vacuum.roomba': st('docked') },
       { config: { ...baseConfig, mode: 'companion' }, caps: { ...defaultCaps, hasSmartZones: true } },
     );
-    expect(html).not.toContain('Rooms…');
+    expect(html).not.toContain('Choose …');
   });
 
   it('cleaning: shows Pause and Return home (2 buttons)', () => {
@@ -103,71 +105,32 @@ describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused
   });
 });
 
-// ── v2.0 C7-ROOM-BOUNDS: header button swap when a selection is active ──────
-describe('renderHeader() — v2.0 selected-room button swap', () => {
-  it('shows "Start N selected rooms" and hides Rooms… when selectedRoomCount > 0', () => {
-    const html = render(
-      { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2 },
-    );
-    expect(html).toContain('Clean 2 rooms');
-    expect(html).not.toContain('Rooms…');
-    expect(html).not.toContain('Start full clean');
-  });
-
-  it('singular "1 selected room" for count of 1', () => {
-    const html = render(
-      { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 1 },
-    );
-    expect(html).toContain('Clean 1 room');
-    expect(html).not.toContain('Clean 1 rooms');
-  });
-
-  it('falls back to Start full clean + Rooms… when selectedRoomCount is 0', () => {
-    const html = render(
-      { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 0 },
-    );
+// ── v3.2 (E1): "Start full clean" plus "Choose …", which opens the dialog ──
+describe('renderHeader() — v3.2 clean dialog entry', () => {
+  it('"Choose …" opens a dialog and says so (aria-haspopup)', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { canChoose: true });
+    const btn = html.match(/<button[^>]*data-action="open-clean"[^>]*>/)?.[0] ?? '';
+    expect(btn).toContain('aria-haspopup="dialog"');
     expect(html).toContain('Start full clean');
-    expect(html).toContain('Rooms…');
   });
 
-  // v2.5.0 — "Start selected rooms" previously showed no sending-in-progress
-  // state at all: runCleanSelected() tracks isSendingClean, a separate flag
-  // from the generic loadingAction system every other header button uses,
-  // and isSendingClean was never wired into header.ts.
-  it('shows the spinner (label kept) when isSendingClean is true', () => {
-    const html = render(
-      { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2, isSendingClean: true },
-    );
-    expect(html).toContain('rpc-btn-loading');
-    expect(html).toContain('rpc-spinner');
-    expect(html).toContain('aria-busy="true"');
-    // v3.1: the label stays beside the spinner — it says what is running.
+  it('no "Choose …" when there is nothing to choose from', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { canChoose: false, caps: { ...defaultCaps, hasSmartZones: true } });
+    expect(html).not.toContain('data-action="open-clean"');
   });
 
-  it('disables the button while isSendingClean is true', () => {
-    const html = render(
-      { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2, isSendingClean: true },
-    );
-    const btn = html.match(/<button[^>]*data-action="clean-selected"[^>]*>/)?.[0] ?? '';
-    expect(btn).toContain('disabled');
+  it('while a clean run is being sent, start waits but "Choose …" stays usable', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { canChoose: true, isSendingClean: true });
+    const start = html.match(/<button[^>]*data-action="start"[^>]*>/)?.[0] ?? '';
+    const choose = html.match(/<button[^>]*data-action="open-clean"[^>]*>/)?.[0] ?? '';
+    expect(start).toContain('disabled');
+    expect(choose).not.toContain('disabled');
   });
 
-  it('no spinner and button enabled when isSendingClean is false', () => {
-    const html = render(
-      { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasSmartZones: true }, selectedRoomCount: 2, isSendingClean: false },
-    );
-    expect(html).toContain('Clean 2 rooms');
-    expect(html).not.toContain('rpc-btn-loading');
-    const btn = html.match(/<button[^>]*data-action="clean-selected"[^>]*>/)?.[0] ?? '';
-    expect(btn).not.toContain('disabled');
+  it('the 3.1 header "Clean N rooms" button is gone', () => {
+    const html = render({ 'vacuum.roomba': st('docked') }, { canChoose: true });
+    expect(html).not.toContain('data-action="clean-selected"');
   });
-
   it('isSendingClean does not affect an unrelated action\'s loading spinner (loadingAction stays independent)', () => {
     const html = render(
       { 'vacuum.roomba': st('cleaning') },
@@ -481,8 +444,6 @@ describe('renderHeader() — v2.5.0 I18N end-to-end', () => {
       loadingAction: null,
       todayMissionCount: null,
       missionData: null,
-      roomPickerOpen: false,
-      selectedRoomCount: 0,
       isSendingClean: false,
       sendError: null,
     });
@@ -501,8 +462,6 @@ describe('renderHeader() — v2.5.0 I18N end-to-end', () => {
       loadingAction: null,
       todayMissionCount: null,
       missionData: null,
-      roomPickerOpen: false,
-      selectedRoomCount: 0,
       isSendingClean: false,
       sendError: null,
     });
@@ -589,16 +548,14 @@ describe('renderHeader() — v2.5.0 F2 phase slugs', () => {
     });
     const plain = renderHeader({
       hass, config: baseConfig, caps, robotName: n, loadingAction: null,
-      todayMissionCount: null, missionData: null, roomPickerOpen: false,
-      selectedRoomCount: 0, isSendingClean: false, sendError: null,
+      todayMissionCount: null, missionData: null, isSendingClean: false, sendError: null,
     });
     expect(plain).toContain('Washing pad');   // humanised fallback
     expect(plain).not.toContain('washing_pad');
     hass.formatEntityState = (obj) => obj.state === 'washing_pad' ? 'Pad wird gewaschen' : obj.state;
     const localized = renderHeader({
       hass, config: baseConfig, caps, robotName: n, loadingAction: null,
-      todayMissionCount: null, missionData: null, roomPickerOpen: false,
-      selectedRoomCount: 0, isSendingClean: false, sendError: null,
+      todayMissionCount: null, missionData: null, isSendingClean: false, sendError: null,
     });
     expect(localized).toContain('Pad wird gewaschen');
   });
@@ -648,8 +605,7 @@ describe('renderHeader() — v2.5.0 area units', () => {
     hass.config = { unit_system: { length: 'km' } };
     const html = renderHeader({
       hass, config: baseConfig, caps, robotName: n, loadingAction: null,
-      todayMissionCount: null, missionData: null, roomPickerOpen: false,
-      selectedRoomCount: 0, isSendingClean: false, sendError: null,
+      todayMissionCount: null, missionData: null, isSendingClean: false, sendError: null,
     });
     expect(html).toContain('20 m² today');
   });
@@ -688,8 +644,7 @@ describe('renderHeader() — v3.0 Prime (robot model)', () => {
     hass.formatEntityState = (s, state) => `«${state ?? s.state}»`;
     return renderHeader({
       hass, config: { ...baseConfig, entity: 'vacuum.combo' }, caps: defaultCaps, robotName: 'combo',
-      loadingAction: null, todayMissionCount: null, missionData: null, roomPickerOpen: false,
-      selectedRoomCount: 0, isSendingClean: false, sendError: null, activeRobot: 'vacuum.combo',
+      loadingAction: null, todayMissionCount: null, missionData: null, isSendingClean: false, sendError: null, activeRobot: 'vacuum.combo',
     });
   };
 
@@ -772,8 +727,7 @@ describe('renderHeader() — v3.0 Classic error via the model', () => {
     ]);
     const html = renderHeader({
       hass, config: { ...baseConfig, entity: 'vacuum.i7' }, caps: defaultCaps, robotName: 'i7',
-      loadingAction: null, todayMissionCount: null, missionData: null, roomPickerOpen: false,
-      selectedRoomCount: 0, isSendingClean: false, sendError: null, activeRobot: 'vacuum.i7',
+      loadingAction: null, todayMissionCount: null, missionData: null, isSendingClean: false, sendError: null, activeRobot: 'vacuum.i7',
     });
     expect(html).toContain('Reboot required');
     expect(html).toContain('15');
@@ -854,7 +808,7 @@ describe('header — v3.0.3', () => {
     expect(render(states, { caps, todayMissionCount: 1 })).toContain('2nd mission');
     const de = renderHeader({
       hass: { ...makeHass(states), language: 'de' }, config: baseConfig, caps, robotName: 'roomba', loadingAction: null,
-      todayMissionCount: 1, missionData: null, roomPickerOpen: false, selectedRoomCount: 0, isSendingClean: false, sendError: null,
+      todayMissionCount: 1, missionData: null, isSendingClean: false, sendError: null,
     });
     expect(de).toContain('2. Mission heute');
     expect(de).not.toContain('2nd');
@@ -881,8 +835,7 @@ describe('header — v3.1 honest header', () => {
   const model = (states: Record<string, ReturnType<typeof st>>, over: Partial<OldProps> = {}) =>
     headerModel({
       hass: makeHass(states), config: baseConfig, caps: defaultCaps, robotName: n,
-      todayMissionCount: null, missionData: null, roomPickerOpen: false, selectedRoomCount: 0,
-      ops: fakeOps(), attentionCount: 0, ...over,
+      todayMissionCount: null, missionData: null, ops: fakeOps(), attentionCount: 0, ...over,
     } as HeaderProps);
 
   it('U1: a full bin outranks "Docked" — no green check while a start would fail', () => {

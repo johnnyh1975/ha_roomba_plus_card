@@ -55,7 +55,7 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-selected'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -64,11 +64,9 @@ export interface HeaderProps {
   robotName: string;
   todayMissionCount: number | null;
   missionData: DaySummary[] | null;
-  /** v2.0: whether the inline room picker (header "Rooms…") is open */
-  roomPickerOpen: boolean;
-  /** Rooms selected in the picker or on the map; > 0 swaps Start for
-   *  "Clean selected rooms". */
-  selectedRoomCount: number;
+  /** v3.2 (R1, E1): the robot has rooms to choose from — "Choose…" opens
+   *  the clean dialog beside "Whole home". */
+  canChoose: boolean;
   /** v2.1.0: the robot shown (multi-robot); falls back to config.entity. */
   activeRobot?: string;
   ops: OpsView;
@@ -85,8 +83,8 @@ export interface HeaderAction {
   mdi: string;
   emoji: string;
   primary?: boolean;
-  /** "Rooms…" toggles the picker. */
-  expanded?: boolean;
+  /** v3.2: "Choose…" opens a dialog. */
+  haspopup?: boolean;
 }
 
 export interface HeaderModel {
@@ -192,7 +190,7 @@ export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Da
 
 /** What the header says, without markup. */
 export function headerModel(props: HeaderProps): HeaderModel {
-  const { hass, config, caps, robotName: n, selectedRoomCount, roomPickerOpen, todayMissionCount } = props;
+  const { hass, config, caps, robotName: n, todayMissionCount } = props;
   const lang = resolveLang(hass.language);
   const locale = hass.language || 'en';
   const entityId = props.activeRobot ?? config.entity;
@@ -395,7 +393,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     attention: props.attentionCount,
     firmware,
     cloudOffline: conn.state === 'cloud_offline',
-    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable, selectedRoomCount, roomPickerOpen }),
+    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable }),
   };
 }
 
@@ -428,7 +426,7 @@ function supportsLocate(hass: HomeAssistant, entityId: string): boolean {
 
 function headerActions(a: {
   props: HeaderProps; lang: Lang; vacState: VacuumState; rank: Rank; recharging: boolean;
-  isEmptyingBin: boolean; unavailable: boolean; selectedRoomCount: number; roomPickerOpen: boolean;
+  isEmptyingBin: boolean; unavailable: boolean;
 }): HeaderAction[] {
   const { props, lang, vacState, rank } = a;
   const { hass, config, caps } = props;
@@ -456,15 +454,12 @@ function headerActions(a: {
       act('stop', 'header.stop', 'mdi:stop', '⏹')];
   }
   if (vacState === 'returning' || rank === 'offline') return [];
-  if (a.selectedRoomCount > 0) {
-    return [{ action: 'clean-selected', label: t(lang, 'header.startSelectedRooms', { count: a.selectedRoomCount }), mdi: 'mdi:play', emoji: '▶', primary: true }];
-  }
   const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
   const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', true)];
-  // "Rooms…" opens the multi-select picker that calls clean_room — SMART
-  // maps only (v2.0.2), and not in companion mode, where XVMC owns rooms.
-  if (config.mode !== 'companion' && caps.hasSmartZones) {
-    out.push({ ...act('toggle-room-picker', 'header.roomsEllipsis', 'mdi:floor-plan', '🗺'), expanded: a.roomPickerOpen });
+  // v3.2 (E1): "Choose…" opens the clean dialog (rooms, favorites,
+  // suggestions) — not in companion mode, where XVMC owns rooms.
+  if (config.mode !== 'companion' && props.canChoose) {
+    out.push({ ...act('open-clean', 'clean.choose', 'mdi:format-list-checks', '☰'), haspopup: true });
   }
   return out;
 }
@@ -513,9 +508,9 @@ export function renderHeader(props: HeaderProps): TemplateResult {
         const busy = ops.busy(a.action);
         return html`<button class="rpc-btn${a.primary ? ' rpc-btn-primary' : ''}${busy ? ' rpc-btn-loading' : ''}"
           data-action=${a.action}
-          ?disabled=${anyPending && a.action !== 'toggle-room-picker'}
+          ?disabled=${anyPending && a.action !== 'open-clean'}
           aria-busy=${busy ? 'true' : 'false'}
-          aria-expanded=${a.expanded === undefined ? nothing : String(a.expanded)}>
+          aria-haspopup=${a.haspopup ? 'dialog' : nothing}>
           ${busy ? spinner() : icon(a.mdi, a.emoji)}<span>${a.label}</span>
         </button>`;
       })}</div>` : nothing}

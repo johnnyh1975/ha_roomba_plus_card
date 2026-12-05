@@ -40,7 +40,8 @@ import { pinIcon, buildPinTip, roomAccessTips } from './history-zone.js';
 export type MapLayer = 'coverage' | 'stuck' | 'details' | 'robot';
 
 export interface MapZoneState {
-  selectedRooms: Set<string>;
+  /** v3.2: rooms in the clean draft → their place in the run (1-based). */
+  mapOrder: ReadonlyMap<string, number>;
   hazards: HazardRecord[];
   /** Layers the user switched off this session. */
   hiddenLayers: Set<MapLayer>;
@@ -250,7 +251,7 @@ export function renderMapZone(
   const selectable = (name: string) => caps.hasSmartZones && config.mode !== 'companion' && cleanable.has(name);
   const polys = model.rooms.map(room => {
     const pts = room.outline.map(([x, y]) => { const p = pct(x, y); return `${fmt(p.x)},${fmt(p.y)}`; }).join(' ');
-    const sel = state.selectedRooms.has(room.name);
+    const sel = state.mapOrder.has(room.name);
     return selectable(room.name)
       ? `<polygon class="rpc-room-poly${sel ? ' rpc-room-poly--selected' : ''}" points="${pts}" data-room-poly="${esc(room.name)}"><title>${esc(room.name)}</title></polygon>`
       : `<polygon class="rpc-room-poly rpc-room-poly--static" points="${pts}"><title>${esc(room.name)}</title></polygon>`;
@@ -263,10 +264,13 @@ export function renderMapZone(
   const labels = labelMode === 'none' ? '' : model.rooms.map(room => {
     const p = pct(room.cx, room.cy);
     if (!inBox(p)) return '';
-    const sel = state.selectedRooms.has(room.name);
+    const num = state.mapOrder.get(room.name);
+    const sel = num !== undefined;
     const roomIcon = roomIconHtml(room.icon ?? rr.icons[room.name]);
     const tip = accessTips[room.name];
-    const text = `${roomIcon}${esc(roomLabelText(room.name, rr.areasM2[room.name], config, isMetric))}`;
+    // v3.2 (X2): a picked room carries its place in the run.
+    const badge = sel ? `<span class="rpc-room-num" aria-hidden="true">${num}</span>` : '';
+    const text = `${badge}${roomIcon}${esc(roomLabelText(room.name, rr.areasM2[room.name], config, isMetric))}`;
     const style = `left:${fmt(p.x)}%;top:${fmt(p.y)}%`;
     const title = tip ? ` title="${esc(tip)}"` : '';
     // v3.1 (U31): a room the robot can be sent to is a button — reachable
@@ -375,7 +379,7 @@ export function renderMapZone(
 
   const notAligned = model.generation === 'classic' && !model.poseSpace
     ? `<div class="rpc-coverage-note">${t(lang, 'map.notAligned')}</div>` : '';
-  const hint = caps.hasSmartZones && config.mode !== 'companion' && state.selectedRooms.size === 0
+  const hint = caps.hasSmartZones && config.mode !== 'companion' && state.mapOrder.size === 0
     ? `<div class="rpc-coverage-updated">${t(lang, 'map.tapHint')}</div>` : '';
 
   // Prime: which floor this is ("follow the robot" or a named map).
@@ -398,6 +402,21 @@ export function renderMapZone(
   const updated = typeof lastEnd === 'string'
     ? `<div class="rpc-coverage-updated">${t(lang, 'history.updated', { time: timeSince(lastEnd, hass.language) })}</div>` : '';
 
+  // v3.2 (E2): what is picked on the map, with the way into the dialog.
+  // The bar opens the dialog prefilled; it does not start on its own.
+  let barHtml = '';
+  if (state.mapOrder.size > 0) {
+    const picked = [...state.mapOrder].sort((a, b) => a[1] - b[1]);
+    barHtml = `
+      <div class="rpc-map-selbar" role="group" aria-label="${esc(t(lang, 'clean.mapBar'))}">
+        <span class="rpc-map-selbar-label">${t(lang, 'clean.mapBar')}</span>
+        <span class="rpc-map-selbar-list">${picked.map(([name, k]) =>
+          `<span class="rpc-map-selbar-item"><span class="rpc-room-num" aria-hidden="true">${k}</span>${esc(name)}</span>`).join('')}</span>
+        <button class="rpc-btn-text" data-clean-clear aria-label="${esc(t(lang, 'clean.clear'))}">×</button>
+        <button class="rpc-btn rpc-btn-primary" data-clean-open="rooms" aria-haspopup="dialog">${t(lang, 'clean.mapBarOpen')}</button>
+      </div>`;
+  }
+
   return `
     <div class="rpc-zone rpc-map-zone">
       ${floorHtml}
@@ -411,6 +430,7 @@ export function renderMapZone(
           ${robotHtml}
           ${labels}
         </div>
+        ${barHtml}
         ${chips ? `<div class="rpc-map-layers">${chips}</div>` : ''}
         ${legend ? `<div class="rpc-coverage-legend">${legend}</div>` : ''}
         ${notAligned}

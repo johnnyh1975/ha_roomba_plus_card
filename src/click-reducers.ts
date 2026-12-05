@@ -22,7 +22,6 @@
 
 /** The subset of card state these reducers read and write. */
 export interface ClickState {
-  selectedRooms: Set<string>;
   activeTab: string | null;
   /** v3.0.1 (#31): tab panel collapsed (tapping the open tab again). */
   tabCollapsed: boolean;
@@ -53,7 +52,7 @@ export type ClickPatch = Partial<ClickState>;
 
 /** Pure reducer keys — the click cases that are state-only flips. */
 export type PureClickKey =
-  | 'room' | 'tab' | 'household-back' | 'room-overlay' | 'close'
+  | 'tab' | 'household-back' | 'close'
   | 'health-details-toggle' | 'nav-details-toggle' | 'maint' | 'close-maint' | 'close-day'
   | 'settings-toggle' | 'lifetime-toggle' | 'history-tab' | 'bar' | 'heatmap-cell';
 
@@ -62,13 +61,12 @@ export function isPureClickKey(key: string): key is PureClickKey {
   return PURE_KEYS.has(key);
 }
 const PURE_KEYS = new Set<string>([
-  'room', 'tab', 'household-back', 'room-overlay', 'close',
+  'tab', 'household-back', 'close',
   'health-details-toggle', 'nav-details-toggle', 'maint', 'close-maint', 'close-day',
   'settings-toggle', 'lifetime-toggle', 'history-tab', 'bar', 'heatmap-cell',
 ]);
 
 export interface ClickPayload {
-  room?: string;          // room / room-overlay
   tab?: string;           // tab
   /** v3.0.1 (#31): the tab the panel actually shows. Differs from
    *  state.activeTab in the wide two-column layout, where an active Map tab
@@ -84,29 +82,11 @@ export interface ClickPayload {
 }
 
 /**
- * Compute the state patch for a pure click key. `mutateSet` note: `selectedRooms`
- * is a Set and is mutated in place by the 'room'/'room-overlay' cases to match
- * the original behaviour exactly (the same Set instance is shared with the
- * header chip picker and Map tap-select); the patch then re-references it so the
- * shell's apply step is uniform.
+ * Compute the state patch for a pure click key. v3.2: room taps are not
+ * here any more — they go into the clean draft (clean-draft.ts) in the shell.
  */
 export function clickReducer(key: PureClickKey, state: ClickState, payload: ClickPayload = {}): ClickPatch {
   switch (key) {
-    case 'room': {
-      const room = payload.room!;
-      if (state.selectedRooms.has(room)) state.selectedRooms.delete(room);
-      else state.selectedRooms.add(room);
-      return { selectedRooms: state.selectedRooms };
-    }
-
-    case 'room-overlay': {
-      const room = payload.room;
-      if (!room) return {};
-      if (state.selectedRooms.has(room)) state.selectedRooms.delete(room);
-      else state.selectedRooms.add(room);
-      return { selectedRooms: state.selectedRooms };
-    }
-
     case 'tab': {
       // v3.0.1 (#31, @djdelorie): tapping the open tab collapses the panel;
       // tapping it again (or any other tab) opens it. No popup, no hidden

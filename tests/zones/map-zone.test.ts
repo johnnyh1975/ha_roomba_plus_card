@@ -57,8 +57,8 @@ const at = (x: number, y: number) => {
 };
 
 const caps = { ...defaultCaps, hasSmartZones: true, hasRoomsMap: true };
-const state = (o: Partial<{ selectedRooms: Set<string>; hazards: HazardRecord[]; hiddenLayers: Set<MapLayer> }> = {}) => ({
-  selectedRooms: new Set<string>(), hazards: [] as HazardRecord[], hiddenLayers: new Set<MapLayer>(), ...o,
+const state = (o: Partial<{ mapOrder: Map<string, number>; hazards: HazardRecord[]; hiddenLayers: Set<MapLayer> }> = {}) => ({
+  mapOrder: new Map<string, number>(), hazards: [] as HazardRecord[], hiddenLayers: new Set<MapLayer>(), ...o,
 });
 
 describe('geometry', () => {
@@ -235,12 +235,26 @@ describe('renderMapZone — Classic, aligned', () => {
     ['device_tracker.i7', 'position', 'Docked', { x_mm: 1500, y_mm: 6000 }],
   ]);
   const hazards = [pin({}), pin({ source: 'keepout', space: 'umf', x_umf: 5, y_umf: 5 })];
-  const html = renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, selectedRooms: new Set(['Hall']) }));
+  const html = renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, mapOrder: new Map([['Hall', 1]]) }));
 
   it('rooms map is the base picture', () => expect(html).toContain('image.i7_rooms_map'));
   it('rooms are selectable polygons, the selected one marked', () => {
     expect(html).toContain('data-room-poly="Kitchen"');
     expect(html).toMatch(/rpc-room-poly--selected" points="[^"]+" data-room-poly="Hall"/);
+  });
+  // v3.2 (X2, E2): a picked room carries its number; the bar below the map
+  // lists the run and opens the dialog — it does not start on its own.
+  it('a picked room shows its place in the run; the bar opens the dialog', () => {
+    const two = renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, mapOrder: new Map([['Kitchen', 2], ['Hall', 1]]) }));
+    expect(two).toMatch(/data-room-label="Hall" aria-pressed="true"[^>]*><span class="rpc-room-num" aria-hidden="true">1<\/span>/);
+    const bar = two.match(/<div class="rpc-map-selbar"[^]*?<\/div>/)?.[0] ?? '';
+    expect(bar.indexOf('Hall')).toBeLessThan(bar.indexOf('Kitchen'));
+    expect(bar).toContain('data-clean-open="rooms"');
+    expect(bar).toContain('data-clean-clear');
+    expect(bar).not.toContain('data-clean-start');
+  });
+  it('no bar while nothing is picked', () => {
+    expect(renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards }))).not.toContain('rpc-map-selbar');
   });
   it('labels sit at the centroids', () => {
     expect(html).toMatch(new RegExp(`${at(2000, 1500)}"[^>]*data-room-label="Kitchen"`));
