@@ -22,6 +22,9 @@ on:
     - cron: "0 4 * * 1"  # Mondays, offset from the integration's own CodeQL run
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   analyze:
     name: CodeQL Analysis
@@ -32,12 +35,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          languages: javascript-typescript
+          # `actions`: the workflow files too (injection, token rights).
+          languages: javascript-typescript, actions
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
