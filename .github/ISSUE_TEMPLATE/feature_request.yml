@@ -1,0 +1,20 @@
+name: Idea
+description: Something the card could show or do.
+labels: []
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do with the card?
+      description: The task, not the button — e.g. "see which rooms were missed today".
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+  - type: input
+    id: robot
+    attributes:
+      label: Robot
+      description: Model, Classic or Prime.

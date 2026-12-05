@@ -5,3 +5,11 @@ __pycache__/
 coverage/
 test-results/
 playwright-report/
+# Secrets and keys never go into the repo (hardening, 5.12.)
+.env
+.env.*
+*.pem
+*.key
+# OS files
+.DS_Store
+Thumbs.db
