@@ -154,7 +154,7 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
     expect(html).not.toContain('<span class="rpc-bar-fill"');
   });
 
-  it('retention popover includes a "Mark as replaced" button wired to reset_battery', () => {
+  it('v3.3 (review F14): the battery popover sends nothing — a new battery is "Replaced" in Parts, with its second tap', () => {
     const hass = makeHass({
       [`sensor.${n}_battery_capacity_retention`]: st('100'),
     });
@@ -162,33 +162,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
       healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
     });
-    expect(html).toContain('Mark as replaced');
-    expect(html).toContain('data-reset="retention"');
-    expect(html).toContain('data-service="reset_battery"');
-  });
-
-  it('Mark as replaced button shows a spinner and is disabled while resetting', () => {
-    const hass = makeHass({
-      [`sensor.${n}_battery_capacity_retention`]: st('100'),
-    });
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: 'retention', resetting: 'retention', resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).toContain('rpc-btn-loading');
-    expect(html).toContain('disabled');
-    expect(html).not.toContain('Mark as replaced');
-  });
-
-  it('shows reset-failed message when resetError matches', () => {
-    const hass = makeHass({
-      [`sensor.${n}_battery_capacity_retention`]: st('100'),
-    });
-    const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: 'retention', legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    });
-    expect(html).toContain('Reset failed');
+    expect(html).not.toContain('data-service="reset_battery"');
+    expect(html).toContain('Parts: Battery → Replaced');
   });
 
   // v2.0.2 bug fix: the early-return guard didn't account for

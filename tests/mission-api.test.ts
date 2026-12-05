@@ -256,9 +256,14 @@ describe('MissionApiClient — REST API version (M7)', () => {
     expect(apiVersionSeen()).toBe(2);
   });
 
-  it('is null for an answer without the header (integration before 4.6)', async () => {
-    const hass = makeHass({ fetchWithAuth: vi.fn().mockResolvedValue(answer({})) });
-    await new MissionApiClient(hass, baseConfig).fetchPath(7);
-    expect(apiVersionSeen()).toBeNull();
+  it('an answer without the header leaves it as it was (before 4.6, or an error from a proxy)', async () => {
+    const fetchWithAuth = vi.fn().mockResolvedValueOnce(answer({})).mockResolvedValueOnce(answer({ [API_VERSION_HEADER]: '2' }))
+      .mockResolvedValueOnce({ ok: false, status: 401, headers: new Headers({}), json: async () => ({}) });
+    const client = new MissionApiClient(makeHass({ fetchWithAuth }), baseConfig);
+    await client.fetchPath(7);
+    expect(apiVersionSeen()).toBeUndefined();
+    await client.fetchPath(7);
+    await client.fetchPath(7);
+    expect(apiVersionSeen()).toBe(2);
   });
 });

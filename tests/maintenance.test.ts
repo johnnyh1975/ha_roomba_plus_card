@@ -80,3 +80,25 @@ describe('words', () => {
     expect(levelWord('ok', 'en')).toBe('');
   });
 });
+
+// ── Review of 3.3.0-b1 ────────────────────────────────────────────────────
+import { entry as reviewEntry } from './fixtures/maintenance';
+describe('review b1', () => {
+  const item = (over: Record<string, unknown>) => parseItem(reviewEntry(over))!;
+  it('F4: the checks a robot error asks for have names in every language', () => {
+    expect(partName('bin', 'de')).toBe('Behälter');
+    expect(partName('wash_dock', 'fr')).toBe('Station de lavage');
+    expect(partName('camera', 'en')).toBe('Camera');
+  });
+  it('F5: what is left in every unit the integration counts in', () => {
+    expect(remainingText(item({ unit: 'evacuations', remaining: 8 }), 'en')).toBe('8 emptyings left');
+    expect(remainingText(item({ unit: 'pad_washes', remaining: 1 }), 'en')).toBe('1 pad wash left');
+    expect(remainingText(item({ unit: 'charge_cycles', remaining: 300 }), 'de')).toBe('noch 300 Ladezyklen');
+    expect(remainingText(item({ unit: 'sqft', remaining: 1076 }), 'en', true)).toBe('100 m² left');
+    expect(remainingText(item({ unit: 'sqft', remaining: 1076 }), 'en', false)).toBe('1,076 ft² left');
+  });
+  it('F13: a status sensor that is unknown counts as no status (Care explains instead of staying empty)', () => {
+    const hass = makeHass({ 'vacuum.r': st('docked'), 'sensor.r_maintenance_status': st('unknown', { items: [] }) });
+    expect(maintenanceItems(hass, 'r')).toBeNull();
+  });
+});

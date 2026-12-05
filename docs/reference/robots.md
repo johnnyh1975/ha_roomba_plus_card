@@ -26,7 +26,7 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 | Favorites | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
 | Room map | — | — | ✅ ¹ | — | ✅ |
 | Coverage on the map | — | ✅ ² | ✅ ³ | — | in the picture |
-| Parts and care tasks in Care | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Parts and care tasks in Care | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ |
 | Station in Care | — | — | where it has one | tank | ✅ |
 | History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Overdue rooms | — | — | ✅ ¹ | — | ✅ |
@@ -35,6 +35,7 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 ¹ With the iRobot cloud set up in the integration.
 ² From the robot's own position data; a 980 on firmware 3.20 or later reports none.
 ³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
+⁴ Parts always; care tasks on a calendar with *Cleaning reminders* on in Roomba+ (off by default). → [Look after the robot](../guides/care.md#parts-and-care-tasks)
 
 Which options a run offers — mode, two passes, pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 

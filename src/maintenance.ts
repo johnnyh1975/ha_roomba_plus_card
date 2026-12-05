@@ -86,7 +86,9 @@ export function maintenanceStatusId(hass: HomeAssistant, n: string): string | nu
 export function maintenanceItems(hass: HomeAssistant, n: string): MaintItem[] | null {
   const id = maintenanceStatusId(hass, n);
   const s = id ? hass.states[id] : undefined;
-  if (!s || s.state === 'unavailable') return null;
+  // unknown: the sensor exists but has nothing to say yet (review F13) —
+  // treated like a missing one, so Care explains instead of staying empty.
+  if (!s || s.state === 'unavailable' || s.state === 'unknown') return null;
   const raw = s.attributes?.items;
   if (!Array.isArray(raw)) return [];
   return raw.map(parseItem).filter((i): i is MaintItem => i !== null);
@@ -128,6 +130,10 @@ const PART_KEYS: Record<string, TranslationKey> = {
   brushes: 'care.part_brushes',
   side_brush: 'care.part_side_brush',
   clean_base_bag: 'care.part_bag',
+  // Checks a robot error asks for (integration ERROR_CARE_TASKS_*, REASON_CARE_TASKS).
+  bin: 'care.part_bin',
+  wash_dock: 'care.part_wash_dock',
+  camera: 'care.part_camera',
   bag: 'care.part_bag',
   pad: 'care.part_pad',
   battery: 'care.part_battery',
@@ -169,14 +175,26 @@ export function doneAction(item: MaintItem): 'replace' | 'clean' | null {
   return item.action === 'replace' ? 'replace' : 'clean';
 }
 
-/** What is left, in its unit: "29 h left", "3 days left", "12 missions left". */
-export function remainingText(item: MaintItem, lang: string): string | null {
+/** What is left, in its unit: "29 h left", "3 days left", "12 missions left",
+ *  "8 emptyings left" (a Prime bag), "120 m² left". Every unit the
+ *  integration counts in (maintenance_model.py `_COUNT_UNITS`); an area in
+ *  m² or ft² by `areaMetric`. */
+export function remainingText(item: MaintItem, lang: string, areaMetric = true): string | null {
   if (item.remaining === null) return null;
   const count = Math.max(0, Math.round(item.remaining));
-  if (item.unit === 'hours') return t(lang, 'care.leftHours', { count });
-  if (item.unit === 'days') return t(lang, 'care.leftDays', { count });
-  if (item.unit === 'missions') return t(lang, 'care.leftMissions', { count });
-  return null;
+  switch (item.unit) {
+    case 'hours': return t(lang, 'care.leftHours', { count });
+    case 'days': return t(lang, 'care.leftDays', { count });
+    case 'missions': return t(lang, 'care.leftMissions', { count });
+    case 'evacuations': return t(lang, 'care.leftEvacuations', { count });
+    case 'pad_washes': return t(lang, 'care.leftPadWashes', { count });
+    case 'charge_cycles': return t(lang, 'care.leftCycles', { count });
+    case 'sqft': {
+      const n = areaMetric ? Math.round(item.remaining * 0.09290304) : count;
+      return t(lang, 'care.leftArea', { area: `${new Intl.NumberFormat(lang).format(Math.max(0, n))} ${areaMetric ? 'm²' : 'ft²'}` });
+    }
+    default: return null;
+  }
 }
 
 /** For an entry to do: "due today", "due for 3 days". */

@@ -533,6 +533,15 @@ describe('v3.3 — the frame the integration names (4.8, card I18)', () => {
     expect(html).not.toContain('rpc-map-robot');
     expect(html).not.toContain('rpc-map-coverage');
   });
+  it('review b1 F11: the heatmap goes by the coverage map\'s own frame, not the robot\'s', () => {
+    // A position asked for before the map was matched (cloud frame, not drawn),
+    // but a coverage grid the integration says is in the pose frame (4.8).
+    const hass = classicMap(true, { frame: 'pose' }, [[cov[0], cov[1], cov[2], { ...cov[3], frame: 'pose' }],
+      ['device_tracker.i7', 'position', 'Cleaning', { ...asked, frame: 'cloud_map' }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).toContain('rpc-map-coverage');
+    expect(html).not.toContain('rpc-map-robot');
+  });
   it('a rooms map in the cloud map\'s frame carries neither, whatever its alignment flag says', () => {
     const hass = classicMap(true, { frame: 'cloud_map' }, [[cov[0], cov[1], cov[2], { ...cov[3], frame: 'pose' }],
       ['device_tracker.i7', 'position', 'Cleaning', { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500, frame: 'pose' }]]);

@@ -23,7 +23,7 @@ export type ClickActionKey =
   | 'household-back'
   | 'room-overlay'
   | 'close'
-  | 'health-details-toggle'  | 'maint' | 'maint-done'
+  | 'health-details-toggle'  | 'maint' | 'maint-done' | 'maint-later' | 'maint-snooze'
   | 'nav-details-toggle'
   | 'close-maint'
   | 'reset'
@@ -77,6 +77,8 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-health-details-toggle]', 'health-details-toggle'],
   ['[data-nav-details-toggle]', 'nav-details-toggle'],
   ['[data-maint-done]', 'maint-done'], // v3.3 — Replaced / Cleaned (second tap sends)
+  ['[data-maint-later]', 'maint-later'],   // v3.3 — Later: opens 1 day / 1 week
+  ['[data-maint-snooze]', 'maint-snooze'],
   ['[data-maint]', 'maint'],
   ['[data-close-maint]', 'close-maint'],
   ['[data-reset]', 'reset'],

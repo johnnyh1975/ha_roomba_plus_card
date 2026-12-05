@@ -24,7 +24,7 @@ Update the card through HACS, then reload the browser (on a phone: close and reo
 
 The integration decides when a part counts as soon (default 80 %). → [Look after the robot](guides/care.md)
 
-**In a Bubble Card or Mushroom theme the card takes their look**: grey pills or thin-rimmed chips instead of outlined buttons, the robot's icon in a circle. To keep the look of 3.2, set `look: ha` (**Display › Look**). → [Themes](guides/dashboards.md#themes)
+**In a Bubble Card or Mushroom theme the card takes their look**: grey pills or thin-rimmed chips instead of outlined buttons, the robot's icon in a circle. For outlined buttons and chips as before, set `look: ha` (**Display › Look**). → [Themes](guides/dashboards.md#themes)
 
 ## To 3.2
 

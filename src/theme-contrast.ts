@@ -51,8 +51,10 @@ export function pillColours(cardBg: string | undefined, text: string | undefined
  */
 export function readableSecondaryText(cardBg: string | undefined, secondary: string | undefined, text: string | undefined): string | null {
   const bg = parseCssColor(cardBg);
-  const fg = parseCssColor(secondary);
-  const main = parseCssColor(text);
+  // v3.3: a translucent text colour (a theme's rgba(37,43,56,0.3)) is judged
+  // as it shows on the card, not as if it were opaque.
+  const fg = bg ? opaqueOver(secondary, bg) : undefined;
+  const main = bg ? opaqueOver(text, bg) : undefined;
   if (!bg || !fg || !main) return null;
   if (contrastRatio(fg, bg) >= WCAG_AA_TEXT_CONTRAST) return null;
   for (let k = 1; k <= 20; k++) {
@@ -61,6 +63,55 @@ export function readableSecondaryText(cardBg: string | undefined, secondary: str
     if (contrastRatio(mixed, bg) >= WCAG_AA_TEXT_CONTRAST) return cssRgb(mixed);
   }
   return cssRgb(main);
+}
+
+/** The alpha of a colour as a computed value writes it (`rgba(…, a)`,
+ *  `rgb(… / a)`, `#rrggbbaa`); 1 when opaque or not given. */
+function alphaOf(value: string | undefined): number {
+  const text = (value ?? '').trim().toLowerCase();
+  const hex = /^#[0-9a-f]{6}([0-9a-f]{2})$/.exec(text);
+  if (hex) return parseInt(hex[1], 16) / 255;
+  const m = /^rgba?\(.*[,/]\s*([\d.]+)(%?)\s*\)$/.exec(text);
+  if (m && (text.match(/[\d.]+%?/g) ?? []).length === 4) {
+    const a = Number(m[1]) / (m[2] ? 100 : 1);
+    return Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1;
+  }
+  return 1;
+}
+
+/** A colour as it shows over `over` (its alpha blended in), or undefined
+ *  when it cannot be read. */
+export function opaqueOver(value: string | undefined, over: Rgb): Rgb | undefined {
+  const c = parseCssColor(value);
+  if (!c) return undefined;
+  const a = alphaOf(value);
+  return a >= 1 ? c : c.map((v, i) => Math.round(v * a + over[i] * (1 - a))) as Rgb;
+}
+
+/** Bubble Card's dark text on a light sub-button (sub-button/styles.css
+ *  `.bright-background`). */
+const BUBBLE_DARK_TEXT = 'rgba(0, 0, 0, 0.65)';
+
+/**
+ * v3.3 (look): what a chip that is on looks like in the Bubble look — the
+ * first colour of `candidates` that can be read (Bubble's sub-button "on"
+ * colour, its accent, the primary colour), kept as it is, and a text that
+ * reads on it: the theme's text-primary colour if it does, else Bubble's own
+ * choice, dark (0.65 black) or white. Unlike primary buttons the surface is
+ * not darkened: Bubble keeps its accent and changes the text. null when no
+ * candidate can be read — the CSS then falls back to the primary colour.
+ */
+export function accentSurface(candidates: (string | undefined)[], textPrimary: string | undefined, cardBg: string | undefined): { bg: string; fg: string } | null {
+  const under = parseCssColor(cardBg) ?? WHITE;
+  const bg = candidates.map(c => opaqueOver(c, under)).find((c): c is Rgb => !!c);
+  if (!bg) return null;
+  const options: [string, Rgb | undefined][] = [
+    [textPrimary ?? '', opaqueOver(textPrimary, bg)],
+    [BUBBLE_DARK_TEXT, opaqueOver(BUBBLE_DARK_TEXT, bg)],
+    [cssRgb(WHITE), WHITE],
+  ];
+  const ok = options.find(([, rgb]) => rgb && contrastRatio(rgb, bg) >= WCAG_AA_TEXT_CONTRAST);
+  return { bg: cssRgb(bg), fg: ok ? (ok[0].startsWith('rgba') ? ok[0] : cssRgb(ok[1]!)) : cssRgb(readableOn(bg, undefined)) };
 }
 
 /** Sets `--rpc-primary-bg` / `--rpc-primary-fg` and the pill colours on the
@@ -91,13 +142,14 @@ export function applyPrimarySurface(host: HTMLElement, content?: HTMLElement): v
   // v3.3 (look): a chip that is on takes Bubble Card's "on" colour in the
   // Bubble look (its sub-buttons: light background, else accent), with text
   // that reads on it; elsewhere the primary colour.
-  const accent = primarySurface(
-    cs.getPropertyValue('--bubble-sub-button-light-background-color').trim()
-      || cs.getPropertyValue('--bubble-accent-color').trim() || cs.getPropertyValue('--primary-color'),
-    cs.getPropertyValue('--text-primary-color'));
+  const accent = accentSurface(
+    ['--bubble-sub-button-light-background-color', '--bubble-accent-color', '--primary-color'].map(n => cs.getPropertyValue(n)),
+    cs.getPropertyValue('--text-primary-color'),
+    cs.getPropertyValue('--ha-card-background') || cs.getPropertyValue('--card-background-color'));
+  if (!accent) { host.style.removeProperty('--rpc-accent-bg'); host.style.removeProperty('--rpc-accent-fg'); }
   const vars: Record<string, string> = {
     '--rpc-primary-bg': bg, '--rpc-primary-fg': fg,
-    '--rpc-accent-bg': accent.bg, '--rpc-accent-fg': accent.fg,
+    ...(accent ? { '--rpc-accent-bg': accent.bg, '--rpc-accent-fg': accent.fg } : {}),
     ...pillColours(cs.getPropertyValue('--card-background-color') || cs.getPropertyValue('--ha-card-background'),
       cs.getPropertyValue('--primary-text-color'), cs.getPropertyValue('--primary-color')),
   };

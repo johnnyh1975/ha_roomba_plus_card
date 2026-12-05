@@ -19,7 +19,7 @@ import { html, nothing, TemplateResult } from 'lit-html';
 import type { HomeAssistant } from '../types.js';
 import { robot } from '../registry.js';
 import { t } from '../i18n/index.js';
-import { formatState, timeSince } from '../utils.js';
+import { formatState, timeSince, isMetricSystem } from '../utils.js';
 import { PHASE, STATION_PHASES } from '../slugs.js';
 import { primeDockRole, statusRole } from '../robot-model.js';
 import { icon } from '../icons.js';
@@ -36,6 +36,10 @@ export interface CareProps {
   items: MaintItem[] | null;
   /** The entry whose "done" is armed for the second tap, if any. */
   armed: string | null;
+  /** The entry whose "Later" choices (1 day, 1 week) are open, if any. */
+  laterOpen?: string | null;
+  /** Areas in m² (else ft²); default: Home Assistant's unit system. */
+  areaMetric?: boolean;
   /** An operation for `key` is waiting for its answer. */
   pending: (key: string) => boolean;
   now?: number;
@@ -61,26 +65,35 @@ function shortDate(iso: string, lang: string, timeZone?: string): string {
   }
 }
 
-/** The buttons of an entry: done (armed by the first tap), later, guides. */
+/** The buttons of an entry: done (armed by the first tap), later, guides.
+ *  Each says which entry it is for (a screen reader hears the buttons of
+ *  several entries in a row). "Later" opens two buttons — 1 day, 1 week —
+ *  instead of a menu that sends on change: a closed select changes on the
+ *  arrow keys in some browsers and would put an entry off by accident. */
 function actions(p: CareProps, item: MaintItem, withLater: boolean): TemplateResult {
   const { lang } = p;
   const act = doneAction(item);
   const armed = p.armed === item.id;
   const busy = p.pending(doneKey(item.id));
+  const title = itemTitle(item, lang);
   const doneLabel = act === 'replace'
     ? t(lang, armed ? 'care.confirmReplace' : 'care.doneReplace')
     : t(lang, armed ? 'care.confirmClean' : 'care.doneClean');
   const cloud = item.done === 'cloud' || item.done === 'both';
+  const laterOpen = p.laterOpen === item.id;
+  const snoozing = p.pending(snoozeKey(item.id));
   return html`<div class="rpc-care-actions">
     ${act ? html`<button class="rpc-btn rpc-btn-quiet rpc-care-done${armed ? ' rpc-care-done--armed' : ''}${busy ? ' rpc-btn-loading' : ''}"
         data-maint-done=${item.id} data-maint-action=${act} ?disabled=${busy}
+        aria-label=${`${doneLabel} — ${title}`}
         title=${cloud ? t(lang, 'care.cloudNote') : nothing} aria-live="polite">${doneLabel}</button>` : nothing}
-    ${withLater ? html`<select class="rpc-select rpc-care-later" data-maint-snooze=${item.id}
-        aria-label=${t(lang, 'care.later')} ?disabled=${p.pending(snoozeKey(item.id))}>
-        <option value="" selected>${t(lang, 'care.later')}</option>
-        <option value="1">${t(lang, 'care.later1d')}</option>
-        <option value="7">${t(lang, 'care.later7d')}</option>
-      </select>` : nothing}
+    ${withLater ? html`<button class="rpc-btn rpc-btn-quiet rpc-care-later" data-maint-later=${item.id}
+        aria-expanded=${laterOpen ? 'true' : 'false'} aria-label=${`${t(lang, 'care.later')} — ${title}`}
+        ?disabled=${snoozing}>${t(lang, 'care.later')}</button>
+      ${laterOpen ? html`${([1, 7] as const).map(days => html`<button class="rpc-btn rpc-btn-quiet rpc-care-later-pick"
+          data-maint-snooze=${item.id} data-days=${days} ?disabled=${snoozing}
+          aria-label=${`${t(lang, days === 1 ? 'care.later1d' : 'care.later7d')} — ${title}`}
+          >${t(lang, days === 1 ? 'care.later1d' : 'care.later7d')}</button>`)}` : nothing}` : nothing}
     ${item.guide_url ? html`<a class="rpc-care-link" href=${item.guide_url} target="_blank" rel="noopener noreferrer">${t(lang, 'care.guide')}</a>` : nothing}
     ${item.help_url ? html`<a class="rpc-care-link" href=${item.help_url} target="_blank" rel="noopener noreferrer">${t(lang, 'care.irobotHelp')}</a>` : nothing}
   </div>`;
@@ -112,7 +125,7 @@ export function renderCareTodo(p: CareProps): TemplateResult | typeof nothing {
           ${levelMark(item.level, lang)}
         </div>
         ${because || when ? html`<div class="rpc-care-sub">${[because, when].filter(Boolean).join(' · ')}</div>` : nothing}
-        ${actions(p, item, true)}
+        ${actions(p, item, item.action !== 'check')}
       </div>`;
     })}
   </section>`;
@@ -126,7 +139,7 @@ function itemRow(p: CareProps, item: MaintItem, now: number): TemplateResult {
   const snoozed = isSnoozed(item, now);
   const toDo = item.level === 'due' || item.level === 'overdue';
   // A due entry says since when (its buttons are in To do); others what is left.
-  const left = toDo ? dueText(item, lang, now) : remainingText(item, lang);
+  const left = toDo ? dueText(item, lang, now) : remainingText(item, lang, p.areaMetric ?? isMetricSystem(hass));
   const last = item.last_done
     ? t(lang, item.action === 'replace' ? 'care.lastReplaced' : 'care.lastCleaned', { ago: timeSince(item.last_done, hass.language) })
     : null;
@@ -134,9 +147,10 @@ function itemRow(p: CareProps, item: MaintItem, now: number): TemplateResult {
     ? t(lang, 'care.snoozedUntil', { date: shortDate(item.snoozed_until!, hass.language || lang, hass.config?.time_zone) })
     : [left, last].filter(Boolean).join(' · ') || t(lang, 'care.neverDone');
   const name = item.action === 'replace' ? partName(item.part, lang) : itemTitle(item, lang);
-  // Done early (a filter replaced before it is due): one quiet button on the
-  // line; the second tap still asks.
-  const act = snoozed || toDo ? null : doneAction(item);
+  // Done early (a filter replaced before it is due), or done after all while
+  // put off: one quiet button on the line; the second tap still asks. A due
+  // entry that is not put off has its buttons in To do.
+  const act = toDo && !snoozed ? null : doneAction(item);
   const armed = p.armed === item.id;
   const busy = p.pending(doneKey(item.id));
   return html`<div class="rpc-care-row${snoozed ? ' rpc-care-row--snoozed' : ''}" data-maint-item=${item.id}>
@@ -170,12 +184,17 @@ export function renderCareParts(p: CareProps): TemplateResult | typeof nothing {
 }
 
 export function renderCareTasks(p: CareProps): TemplateResult | typeof nothing {
+  if (p.items === null) return nothing;
   const tasks = taskItems(p.items);
-  if (tasks.length === 0) return nothing;
   const now = p.now ?? Date.now();
+  // Review F1: cleaning on a calendar comes only with the integration's
+  // "Cleaning reminders" (off by default); without them the card says how.
+  const calendar = tasks.some(i => i.action === 'clean');
+  if (tasks.length === 0 && p.items.length === 0) return nothing;
   return html`<section class="rpc-care-tasks" aria-labelledby="rpc-care-tasks-h">
     <div class="rpc-zone-header" id="rpc-care-tasks-h">${t(p.lang, 'care.tasks')}</div>
     ${tasks.map(i => itemRow(p, i, now))}
+    ${calendar ? nothing : html`<div class="rpc-care-sub rpc-care-tasks-off" role="note">${t(p.lang, 'care.tasksOff')}</div>`}
   </section>`;
 }
 
@@ -261,6 +280,6 @@ export function renderObstacleReview(p: CareProps): TemplateResult | typeof noth
 
 /** What the header's ⚠ counts from Care: the entries to do, and an
  *  obstacle review waiting. */
-export function careAttentionCount(hass: HomeAssistant, n: string, items: MaintItem[] | null, now = Date.now()): number {
-  return todoItems(items, now).length + (robot(hass, n).st('sensor', 'obstacle_review')?.state === 'ready_for_review' ? 1 : 0);
+export function careAttentionCount(hass: HomeAssistant, n: string, items: MaintItem[] | null, now = Date.now(), notes = true): number {
+  return todoItems(items, now).length + (notes && robot(hass, n).st('sensor', 'obstacle_review')?.state === 'ready_for_review' ? 1 : 0);
 }

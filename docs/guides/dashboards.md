@@ -32,7 +32,7 @@ The card follows your Home Assistant theme: primary colour, text colours, card b
 |---|---|---|---|---|
 | `ha` | outlined | outlined | the primary colour as its rim | plain |
 | `bubble` | grey fill, no rim, Bubble Card's radius | grey pills, no rim, like its sub-buttons | filled in Bubble Card's accent colour | in a circle |
-| `mushroom` | faint fill, Mushroom's control radius and height | the card's colour with Mushroom's thin rim, bold | tinted, with a rim in the primary colour | in a round tint |
+| `mushroom` | faint fill, Mushroom's control radius | the card's colour with Mushroom's thin rim, bold | tinted, with a rim in the primary colour | in a round tint |
 
 With `look: auto`, the default, the theme decides. A theme that sets Bubble Card's variables gets `bubble`, one that sets only Mushroom's gets `mushroom`. A theme made for both — Bubble first, Mushroom attached, as most merged themes are — gets `bubble`. Installing Bubble Card or Mushroom sets no variables. With Home Assistant's default theme the card keeps `ha` until you choose another look in the card's settings (**Display › Look**) or in YAML:
 
@@ -42,7 +42,7 @@ entity: vacuum.roomba
 look: bubble
 ```
 
-The map, its labels, the header's sentence and the colours for parts in Care (green, amber, orange, red) are the same in every look. Those colours stay fixed on purpose: some themes redefine the "active" colour.
+The map, its labels, the header's sentence, the sizes of buttons and chips (44 and 40 px, so a finger hits them) and the colours for parts in Care (green, amber, orange, red) are the same in every look. Those colours stay fixed on purpose: some themes redefine the "active" colour.
 
 <p>
   <img src="../images/theme-bubble.png" alt="The card in a Bubble Card theme: grey pill buttons and chips without a rim, map layers that are on filled in the accent colour, the robot icon in a grey circle" width="260">
@@ -59,7 +59,7 @@ The map, its labels, the header's sentence and the colours for parts in Care (gr
 |---|---|---|---|---|
 | `--roomba-plus-button-radius` | buttons, menus | `--bubble-button-border-radius`, `--bubble-border-radius` | `--mush-control-border-radius` | 8px |
 | `--roomba-plus-chip-radius` | chips | `--bubble-sub-button-border-radius`, `--bubble-border-radius` | `--mush-chip-border-radius` | 16px |
-| `--roomba-plus-chip-background` | filled buttons and menus, the bar under the map; in the Bubble look the chips too | `--bubble-sub-button-background-color`, `--bubble-icon-background-color` | a faint fill of the text colour | `--secondary-background-color` |
+| `--roomba-plus-chip-background` | the bar under the map; `ha`: chips that are on · `bubble`: buttons, menus, chips at rest · `mushroom`: buttons, menus | `--bubble-sub-button-background-color`, `--bubble-icon-background-color` | a faint fill of the text colour | `--secondary-background-color` |
 | `--roomba-plus-radius` | panels (the map, To do) | 10px | 10px | 10px |
 
 **card-mod.** Styles from [card-mod](https://github.com/thomasloven/lovelace-card-mod) reach the card. They stay after a state update and a tab change, and they reach the **Choose …** dialog. Set the variables above under `:host` so the dialog gets them too; under `ha-card` they reach the card only. Tested with card-mod 4.2.1:

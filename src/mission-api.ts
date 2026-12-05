@@ -4,13 +4,14 @@ import { HomeAssistant, CardConfig, DaySummary, MissionRecord, HazardRecord, Hou
  *  integration 4.6 (api_views.py `API_VERSION_HEADER`). */
 export const API_VERSION_HEADER = 'X-Roomba-Plus-Api-Version';
 
-/** The REST API version the integration last answered with: a number, null
- *  for an answer without the header (integration before 4.6), undefined
- *  before the first answer. One integration per Home Assistant, so one
- *  value for every card on the page. */
-let seenApiVersion: number | null | undefined;
+/** The REST API version the integration last answered with, or undefined:
+ *  no answer yet, or only answers without the header — an integration
+ *  before 4.6, or an error that did not come from the integration (a proxy,
+ *  Home Assistant's own 401). Those leave a version already seen as it is.
+ *  One integration per Home Assistant, so one value for every card. */
+let seenApiVersion: number | undefined;
 
-export function apiVersionSeen(): number | null | undefined {
+export function apiVersionSeen(): number | undefined {
   return seenApiVersion;
 }
 
@@ -22,7 +23,7 @@ export function _resetApiVersionSeen(): void {
 function noteApiVersion(resp: Response): void {
   const raw = resp.headers?.get?.(API_VERSION_HEADER);
   const v = raw != null ? Number.parseInt(raw, 10) : NaN;
-  seenApiVersion = Number.isFinite(v) ? v : null;
+  if (Number.isFinite(v)) seenApiVersion = v;
 }
 
 export class MissionApiClient {

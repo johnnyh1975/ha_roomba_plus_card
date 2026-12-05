@@ -133,9 +133,10 @@ describe('service payloads match the integration (B6)', () => {
   });
 
   it('every button action the card offers', async () => {
-    // v3.3: the reset_* rows went with the maintenance model; what is left
-    // are the suggestions and the battery's "Mark as replaced".
-    expect(buttonServices.length).toBeGreaterThanOrEqual(3);
+    // v3.3: the reset_* rows went with the maintenance model, the battery's
+    // one-tap "Mark as replaced" too (review F14: Parts → Battery → Replaced
+    // asks first); what is left are the suggestions.
+    expect(buttonServices.length).toBeGreaterThanOrEqual(2);
     const { el, calls } = await cardRecording();
     for (const service of buttonServices) {
       const btn = document.createElement('button');
@@ -160,12 +161,10 @@ describe('service payloads match the integration (B6)', () => {
     el.dispatchClick('maint-done', done);       // sends
     await flush();
     expect(calls.find(c => c[1] === 'maintenance_done')?.[2]).toEqual({ entity_id: 'vacuum.roomba', item: 'replace.filter', action: 'replace' });
-    const later = document.createElement('select');
+    const later = document.createElement('button');
     later.setAttribute('data-maint-snooze', 'clean.wheel');
-    later.innerHTML = '<option value=""></option><option value="7">7</option>';
-    el.shadowRoot!.appendChild(later);
-    later.value = '7';
-    later.dispatchEvent(new Event('change', { bubbles: true }));
+    later.setAttribute('data-days', '7');
+    el.dispatchClick('maint-snooze', later);
     await flush();
     expect(calls.find(c => c[1] === 'maintenance_snooze')?.[2]).toEqual({ entity_id: 'vacuum.roomba', item: 'clean.wheel', days: 7 });
     checkAgainstIntegration(calls);

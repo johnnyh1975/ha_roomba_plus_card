@@ -27,7 +27,8 @@ describe('To do', () => {
     expect(html).toContain('Robot error 2');
     expect(html).toContain('data-maint-done="replace.filter"');
     expect(html).toContain('data-maint-action="replace"');
-    expect(html).toContain('data-maint-snooze="replace.filter"');
+    expect(html).toContain('data-maint-later="replace.filter"');
+    expect(html).toContain('aria-label="Replaced — Replace filter"');
     expect(html).toContain('href="/api/roomba_plus/guide/abc?sig=x"');
     expect(html).not.toContain('Replace main brushes');   // soon: not to do
   });
@@ -61,10 +62,10 @@ describe('Parts and care tasks', () => {
     const html = out(renderCareParts(props()));
     expect(html).toContain('data-maint-done="replace.battery"');
   });
-  it('a snoozed task says until when and offers no button', () => {
+  it('a snoozed task says until when, and can still be marked done (review F8)', () => {
     const html = out(renderCareTasks(props()));
     expect(html).toMatch(/Clean filter[\s\S]*?Put off until/);
-    expect(html).not.toContain('data-maint-done="clean.filter"');
+    expect(html).toContain('data-maint-done="clean.filter"');
   });
   it('a due entry is done from To do, not twice', () =>
     expect(out(renderCareTasks(props()))).not.toContain('data-maint-done="clean.wheel"'));
@@ -112,5 +113,25 @@ describe('attention', () => {
     const p = props({}, { [`sensor.${n}_obstacle_review`]: st('ready_for_review') });
     expect(careAttentionCount(p.hass, n, p.items, NOW)).toBe(4);
     expect(out(renderObstacleReview(p))).toContain('iRobot app');
+  });
+});
+
+// ── Review of 3.3.0-b1 ────────────────────────────────────────────────────
+describe('review b1', () => {
+  it('F2: a check (the robot asks for it) offers no "Later" — the integration cannot put it off', () => {
+    const html = out(renderCareTodo(props({ items: [parseItem(entry({ id: 'check.brushes', action: 'check', part: 'brushes', level: 'due', error: 2 }))!] })));
+    expect(html).toContain('data-maint-done="check.brushes"');
+    expect(html).not.toContain('data-maint-later');
+  });
+  it('F10: "Later" opens two buttons instead of a menu that sends on change', () => {
+    expect(out(renderCareTodo(props()))).not.toContain('data-maint-snooze');
+    const open = out(renderCareTodo(props({ laterOpen: 'replace.filter' })));
+    expect(open).toContain('data-maint-snooze="replace.filter" data-days="1"');
+    expect(open).toContain('data-maint-snooze="replace.filter" data-days="7"');
+    expect(open).toMatch(/data-maint-later="replace.filter"[^>]*aria-expanded="true"/);
+  });
+  it('F1: without the integration\'s cleaning reminders Care says how to turn them on', () => {
+    const html = out(renderCareTasks(props({ items: [parseItem(entry({ id: 'replace.filter', action: 'replace', part: 'filter', level: 'ok' }))!] })));
+    expect(html).toContain('Cleaning reminders');
   });
 });

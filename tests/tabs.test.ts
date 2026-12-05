@@ -76,10 +76,10 @@ describe('healthTabHasBadge()', () => {
     expect(healthTabHasBadge(hass, { ...defaultCaps, hasRobotHealthScore: true }, n)).toBe(false);
   });
 
-  it('true when a maintenance sensor is more than 90 days old', () => {
+  it('v3.3 (review F6): no card-side 90-day rule — a long-ago clean is the integration\'s to judge', () => {
     const old = new Date(Date.now() - 95 * 86400000).toISOString();
     const hass = makeHass({ [`sensor.${n}_wheel_last_cleaned`]: st(old) });
-    expect(healthTabHasBadge(hass, { ...defaultCaps, hasMaintenanceCalendar: true }, n)).toBe(true);
+    expect(healthTabHasBadge(hass, { ...defaultCaps, hasMaintenanceCalendar: true }, n)).toBe(false);
   });
 
   it('false when maintenance sensors are recent', () => {

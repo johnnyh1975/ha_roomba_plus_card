@@ -19,6 +19,8 @@ interface Alert {
   text: string;
   subtext?: string;
   category: AlertCategory;
+  /** v3.3: what the note is about, where the To-do list can say the same. */
+  about?: 'bin';
 }
 
 /**
@@ -85,8 +87,8 @@ export function collectAlerts(
   // than a guess from an older readiness value.
   // v3.1 (B5): the same readiness role the header ranks.
   const bin = readinessRole(hass, n).bin;
-  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health' });
-  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health' });
+  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health', about: 'bin' });
+  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health', about: 'bin' });
 
   // v3.3: maintenance (the old `maintenance_due` alert and the card's own
   // filter/brush wear-rate alerts) is the Care tab's "To do" now, from the

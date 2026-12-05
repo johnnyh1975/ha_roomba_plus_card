@@ -15,20 +15,20 @@ When something is to do, the header shows **⚠ 1** (or more) beside the battery
 Everything that is **due** or **overdue**, overdue first, each with how long it has been due and, where the robot asked for it, its error ("Robot error 2"). For each entry:
 
 - **Replaced** or **Cleaned** tells the integration it is done. It resets the counter, and on Prime robots (and Classic parts known to the iRobot cloud) the counter in the cloud too. This cannot be undone, so the first tap asks "Really replaced?" and only the second tap sends. After 5 seconds without a second tap, the button goes back.
-- **Later** puts the entry off for a day or a week. It comes back on its own.
+- **Later** opens **For 1 day** and **For 1 week**; either puts the entry off, and it comes back on its own. A check the robot asked for (its error, a full bin) has no **Later**: it goes away when the robot stops reporting it.
 - **How to** opens the integration's care guide for the task, in your language. **iRobot help** opens iRobot's article for the robot's error where there is one.
 
-A part counts as *soon* from 80 % of its life by default. You change that in the integration under *Configure → Maintenance → Maintenance settings* (“Report a part as "soon" from”). *Soon* shows in Parts, not in To do.
+A part counts as *soon* from 80 % of its life by default. You change that in the integration under *Configure → Maintenance → Settings* (“Report a part as "soon" from”). *Soon* shows in Parts, not in To do.
 
 ## Parts and care tasks
 
 **Applies to:** all robots, with what each has.
 
 - **Parts** to replace: filter, brushes, bag, pad, Prime parts in their own unit, and the battery (it has no interval; **Replaced** records a new pack). Each part has a bar with what is left, coloured by the integration's level: green fine, amber soon, orange due, red overdue. The level is also written next to the bar, so you don't need the colour to read it.
-- **Care tasks** on a calendar: empty and tap out the filter, clean the brushes, wheels, cliff sensors and charging contacts, each with when it is due and when it was last done.
+- **Care tasks** on a calendar: empty and tap out the filter, clean the brushes, wheels, cliff sensors and charging contacts, each with when it is due and when it was last done. They need *Cleaning reminders* in Roomba+ (*Configure → Maintenance → Settings*), which is off by default; until then Care says so under **Care tasks**.
 - Done something early? Each row has its own **Replaced** or **Cleaned**, with the same second tap.
 
-A put-off entry reads "Put off until …" and has no button until then.
+A put-off entry reads "Put off until …". Its row keeps **Replaced** or **Cleaned** in case you do it after all. A new battery is entered here too (Battery → **Replaced**), not under battery health.
 
 ## Station
 
@@ -58,7 +58,7 @@ Without a health score the details are always shown.
 
 At the top of the tab, things that are not maintenance:
 
-- a full or missing bin
+- a full or missing bin (counted once on the ⚠, also when To do lists it as *Check bin*)
 - cleans that were blocked several times in a row
 - navigation that got worse
 - a changed layout

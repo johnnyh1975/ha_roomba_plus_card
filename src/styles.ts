@@ -68,7 +68,9 @@ export const STYLES = `
        chip-*     chips (map layers, the run's order, history tabs) at rest
        chip-on-*  a chip that is on
        chip-bg    a filled surface (the bar under the map)
-       icon-*     the robot's icon in the header */
+       icon-*     the robot's icon in the header
+     Heights stay the card's own (44 px buttons, 40 px chips — U35), above
+     Bubble's 36 px sub-buttons and Mushroom's 42 px controls. */
   .rpc-card, .rpc-clean-dialog {
     --rpc-btn-radius: var(--roomba-plus-button-radius, 8px);
     --rpc-chip-radius: var(--roomba-plus-chip-radius, 16px);
@@ -76,12 +78,10 @@ export const STYLES = `
     --rpc-chip-bg: var(--roomba-plus-chip-background, var(--secondary-background-color, #f3f4f6));
     --rpc-ctl-bg: transparent;
     --rpc-ctl-border: var(--divider-color, rgba(0,0,0,.15));
-    --rpc-ctl-height: 36px;
     --rpc-select-bg: var(--secondary-background-color, #f3f4f6);
     --rpc-chip-rest-bg: transparent;
     --rpc-chip-border: var(--divider-color, rgba(0,0,0,.2));
     --rpc-chip-border-width: 1px;
-    --rpc-chip-height: auto;
     --rpc-chip-font: var(--rpc-fs-m);
     --rpc-chip-weight: 400;
     --rpc-chip-on-bg: var(--rpc-chip-bg);
@@ -107,7 +107,6 @@ export const STYLES = `
     --rpc-select-bg: var(--rpc-ctl-bg);
     --rpc-chip-rest-bg: var(--rpc-ctl-bg);
     --rpc-chip-border: transparent;
-    --rpc-chip-height: var(--bubble-sub-button-height, 36px);
     --rpc-chip-font: var(--rpc-fs-s);
     --rpc-chip-weight: 500;
     --rpc-chip-on-bg: var(--rpc-accent-bg, var(--primary-color));
@@ -130,12 +129,10 @@ export const STYLES = `
     --rpc-ctl-bg: var(--roomba-plus-chip-background, color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent));
     --rpc-chip-bg: var(--rpc-ctl-bg);
     --rpc-ctl-border: transparent;
-    --rpc-ctl-height: var(--mush-control-height, 42px);
     --rpc-select-bg: var(--rpc-ctl-bg);
     --rpc-chip-rest-bg: var(--mush-chip-background, var(--ha-card-background, var(--card-background-color, #fff)));
     --rpc-chip-border: var(--mush-chip-border-color, var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.12))));
     --rpc-chip-border-width: var(--mush-chip-border-width, var(--ha-card-border-width, 1px));
-    --rpc-chip-height: var(--mush-chip-height, 36px);
     --rpc-chip-font: var(--rpc-fs-s);
     --rpc-chip-weight: 700;
     --rpc-chip-on-bg: color-mix(in srgb, var(--primary-color, #2563eb) 20%, var(--rpc-chip-rest-bg));
@@ -227,7 +224,7 @@ export const STYLES = `
   .rpc-btn-primary { width: 100%; padding: 10px; font-size: var(--rpc-fs-m); }
   .rpc-btn-secondary {
     background: var(--rpc-ctl-bg); border: 1px solid var(--rpc-ctl-border);
-    color: var(--primary-text-color); width: 100%; margin-top: 10px; min-height: var(--rpc-ctl-height);
+    color: var(--primary-text-color); width: 100%; margin-top: 10px;
   }
   .rpc-btn-text {
     background: none; border: none; color: var(--secondary-text-color);
@@ -252,7 +249,7 @@ export const STYLES = `
 
   /* Option chips (map layers, clean dialog options) */
   .rpc-pass-chip {
-    padding: 3px 10px; border-radius: var(--rpc-chip-radius); min-height: var(--rpc-chip-height);
+    padding: 3px 10px; border-radius: var(--rpc-chip-radius);
     border: var(--rpc-chip-border-width) solid var(--rpc-chip-border);
     background: var(--rpc-chip-rest-bg); color: var(--primary-text-color);
     font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); cursor: pointer; font-family: inherit; transition: background 0.12s;
@@ -638,7 +635,7 @@ export const STYLES = `
   /* ── v1.5 — History tab toggle (Calendar / Coverage) ─────────────────────── */
   .rpc-history-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
   .rpc-tab {
-    padding: 3px 12px; border-radius: var(--rpc-chip-radius); min-height: var(--rpc-chip-height);
+    padding: 3px 12px; border-radius: var(--rpc-chip-radius);
     border: var(--rpc-chip-border-width) solid var(--rpc-chip-border);
     background: var(--rpc-chip-rest-bg); color: var(--secondary-text-color);
     font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); cursor: pointer; font-family: inherit;
@@ -826,7 +823,7 @@ export const STYLES = `
   .rpc-clean-order-label { width: 100%; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-order-list { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; flex: 1 1 auto; }
   .rpc-clean-chip {
-    display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 3px; min-height: var(--rpc-chip-height);
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 3px;
     border: var(--rpc-chip-border-width) solid var(--rpc-chip-border); border-radius: var(--rpc-chip-radius); background: var(--rpc-chip-rest-bg);
     font: inherit; font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); color: var(--primary-text-color); cursor: pointer;
   }

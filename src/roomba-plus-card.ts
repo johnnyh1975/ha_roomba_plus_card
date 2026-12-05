@@ -13,7 +13,7 @@ import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
 import { resolveLook } from './look.js';
-import { maintenanceItems } from './maintenance.js';
+import { maintenanceItems, todoItems } from './maintenance.js';
 import { careAttentionCount, doneKey, snoozeKey } from './zones/care-zone.js';
 import { renderAlertZone, collectAlerts } from './zones/alert-zone.js';
 import { renderHouseholdZone, renderHouseholdSkeleton } from './zones/household-zone.js';
@@ -54,7 +54,7 @@ import { STYLES } from './styles.js';
 
 /** Attributes that name a control across re-renders (U30). */
 const FOCUS_KEYS = [
-  'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-maint-done', 'data-maint-snooze', 'data-reset',
+  'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-maint-done', 'data-maint-later', 'data-maint-snooze', 'data-reset',
   'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
   'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
@@ -132,6 +132,8 @@ class RoombaPlusCard extends HTMLElement {
   private openMaintPopover: string | null = null;
   /** v3.3 (D2): the maintenance entry whose "done" waits for its second tap. */
   private maintArmed: string | null = null;
+  /** v3.3: the entry whose "Later" choices are open. */
+  private maintLaterOpen: string | null = null;
   private maintArmTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Zone 4 schedule
@@ -201,6 +203,9 @@ class RoombaPlusCard extends HTMLElement {
   /** v3.0 A5: card width ≥ WIDE_PX — map column beside the content. */
   private wide = false;
   private resizeObserver: ResizeObserver | null = null;
+  /** v3.3: a theme applied to the page (or switched to dark) changes the
+   *  variables the look and the readable colours are worked out from. */
+  private themeObserver: MutationObserver | null = null;
 
   constructor() {
     super();
@@ -250,6 +255,13 @@ class RoombaPlusCard extends HTMLElement {
       });
       this.resizeObserver.observe(this);
     }
+    // v3.3: Home Assistant applies a theme as inline variables on <html>;
+    // Bubble Card watches the same. Theme switch, dark mode, a view's theme
+    // set after the first render — the card's look is worked out again.
+    if (typeof MutationObserver !== 'undefined' && !this.themeObserver) {
+      this.themeObserver = new MutationObserver(() => this.requestUpdate());
+      this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
     // Back on the page (view switch): subscriptions again, a fresh render.
     if (this._hass && this.config) {
       this.maybeSubscribeMissionEvents();
@@ -264,6 +276,8 @@ class RoombaPlusCard extends HTMLElement {
     this.root.removeEventListener('keydown', this.handleDelegatedKeydown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.themeObserver?.disconnect();
+    this.themeObserver = null;
     this.subs.clear();
     this.clearAllTimers();
   }
@@ -274,6 +288,7 @@ class RoombaPlusCard extends HTMLElement {
   private clearAllTimers(): void {
     if (this.maintArmTimer !== null) { clearTimeout(this.maintArmTimer); this.maintArmTimer = null; }
     this.maintArmed = null;
+    this.maintLaterOpen = null;
     if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
     [this.holdTooltipTimer, this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
     this.holdTooltipTimer = this.alertCollapseTimer = this.confirmTimer = null;
@@ -333,7 +348,9 @@ class RoombaPlusCard extends HTMLElement {
     // renamed or enabled) re-render as well.
     const prev = this._hass;
     const changed = !prev || anyEntityChanged(prev, hass, relevant)
-      || prev.language !== hass.language || prev.entities !== hass.entities;
+      || prev.language !== hass.language || prev.entities !== hass.entities
+      // v3.3: a theme or dark-mode switch re-renders (look, readable colours).
+      || prev.themes !== hass.themes || prev.selectedTheme !== hass.selectedTheme;
 
     // Always update the hass reference — mission detection and apiClient need current data
     this._hass = hass;
@@ -578,8 +595,12 @@ class RoombaPlusCard extends HTMLElement {
     // obstacle review waiting — plus the Care alerts that are no
     // maintenance (bin, navigation, skipped cleans, layout change).
     const maintItems = maintenanceItems(this._hass, this.robotName);
-    const careAlerts = collectAlerts(this._hass, caps, this.robotName).filter(a => a.category === 'health').length;
-    const careTodo = careAttentionCount(this._hass, this.robotName, maintItems);
+    // Review F3: a full or missing bin is one thing to do — the integration
+    // lists it as "Check bin" too; the note does not count a second time.
+    const binInTodo = todoItems(maintItems).some(i => i.part === 'bin');
+    const careAlerts = collectAlerts(this._hass, caps, this.robotName)
+      .filter(a => a.category === 'health' && !(binInTodo && a.about === 'bin')).length;
+    const careTodo = careAttentionCount(this._hass, this.robotName, maintItems, Date.now(), this.config.show_alerts !== false);
     const careBadge = careTodo > 0 || healthTabHasBadge(this._hass, caps, this.robotName);
     const attentionCount = Math.max(careAlerts + careTodo, careBadge ? 1 : 0);
     const header = renderHeader({
@@ -626,7 +647,7 @@ class RoombaPlusCard extends HTMLElement {
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
       holdTooltipVisible: this.holdTooltipVisible, holdToggling: this.ops.pending('hold'),
       settingsPanelOpen: this.settingsPanelOpen,
-      care: { items: maintItems, armed: this.maintArmed, pending: (k: string) => this.ops.pending(k) },
+      care: { items: maintItems, armed: this.maintArmed, laterOpen: this.maintLaterOpen, pending: (k: string) => this.ops.pending(k) },
       diagnosticsHtml: panelTab === 'settings' && !this.tabCollapsed
         ? renderDiagnostics(this.diagOpen ? diagnosticsData(this._hass, this.robotName, this.integrationVersion, apiVersionSeen()) : null,
             this.diagOpen, this.diagCopied, lang)
@@ -726,16 +747,6 @@ class RoombaPlusCard extends HTMLElement {
   };
 
   private readonly handleDelegatedChange = (e: Event): void => {
-    // v3.3 (D3): "Later" puts a maintenance entry off for a day or a week.
-    const later = (e.target as Element | null)?.closest('[data-maint-snooze]') as HTMLSelectElement | null;
-    if (later) {
-      e.stopPropagation();
-      const days = parseInt(later.value, 10);
-      const item = later.dataset.maintSnooze!;
-      later.value = '';
-      if (days > 0) void this.runService(snoozeKey(item), 'roomba_plus', 'maintenance_snooze', { entity_id: this.activeRobot, item, days });
-      return;
-    }
     // v3.2 (U16): a select entity's menu (floor, carpet boost, passes).
     const sel = (e.target as Element | null)?.closest('[data-select-entity]') as HTMLSelectElement | null;
     if (sel) {
@@ -885,6 +896,23 @@ class RoombaPlusCard extends HTMLElement {
         return;
       }
 
+      case 'maint-later': {
+        // v3.3 (D3, review F10): "Later" opens 1 day / 1 week; a second tap closes.
+        const id = ds.maintLater!;
+        this.maintLaterOpen = this.maintLaterOpen === id ? null : id;
+        this.requestUpdate();
+        return;
+      }
+
+      case 'maint-snooze': {
+        const item = ds.maintSnooze!;
+        const days = parseInt(ds.days ?? '', 10);
+        this.maintLaterOpen = null;
+        this.requestUpdate();
+        if (days > 0) void this.runService(snoozeKey(item), 'roomba_plus', 'maintenance_snooze', { entity_id: this.activeRobot, item, days });
+        return;
+      }
+
       case 'room':
       case 'room-overlay': {
         // v3.2 (R1, X2): a room tapped on the map joins the run with its
@@ -1014,8 +1042,10 @@ class RoombaPlusCard extends HTMLElement {
         this.requestUpdate();
         // v3.3 (M7): the REST API version comes with any answer; before the
         // first one (History not opened yet) ask for one day of summary.
-        if (this.diagOpen && apiVersionSeen() === undefined && this.apiClient) {
-          this.apiClient.fetchSummary(1).catch(() => undefined).finally(() => this.requestUpdate());
+        if (this.diagOpen && apiVersionSeen() === undefined && this._hass && this.config) {
+          // Also with show_history: false, where the card keeps no client.
+          const client = this.apiClient ?? new MissionApiClient(this._hass, this.config, this.activeRobot);
+          client.fetchSummary(1).catch(() => undefined).finally(() => this.requestUpdate());
         }
         return;
 

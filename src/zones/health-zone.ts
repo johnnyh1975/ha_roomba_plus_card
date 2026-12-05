@@ -539,8 +539,6 @@ export function renderHealthDetails(
         }
 
         const isOpen = state.openPopover === 'retention';
-        const isResetting = state.resetting === 'retention';
-        const spinnerSvg = `<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>`;
         const popover = isOpen ? `
           <div class="rpc-popover">
             <div class="rpc-popover-header">
@@ -553,12 +551,7 @@ export function renderHealthDetails(
               ${cycleText ? `<div class="rpc-popover-sub">${cycleText}</div>` : ''}
               ${eolHtml}
             </div>
-            <button class="rpc-btn rpc-btn-secondary${isResetting ? ' rpc-btn-loading' : ''}"
-                    data-reset="retention" data-service="reset_battery"
-                    ${isResetting ? 'disabled' : ''}>
-              ${isResetting ? spinnerSvg : t(lang, 'health.markAsReplaced')}
-            </button>
-            ${state.resetError === 'retention' ? `<div class="rpc-send-error">${t(lang, 'health.resetFailed')}</div>` : ''}
+            <div class="rpc-popover-sub">${t(lang, 'health.batteryReplacedInParts')}</div>
           </div>` : '';
 
         // v2.0.2 bug fix (UX report): this row previously omitted the

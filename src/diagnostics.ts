@@ -105,9 +105,9 @@ export interface DiagData {
   cardVersion: string;
   haVersion: string | null;
   integrationVersion: string | null;
-  /** v3.3 (M7): the REST API version the integration answered with; null
-   *  for an answer without one (before 4.6), undefined before any answer. */
-  apiVersion: number | null | undefined;
+  /** v3.3 (M7): the REST API version the integration answered with;
+   *  undefined before an answer that carries one (or before 4.6). */
+  apiVersion: number | undefined;
   vacuumId: string;
   generation: string;
   source: string;
@@ -120,7 +120,7 @@ export interface DiagData {
 }
 
 export function diagnosticsData(hass: HomeAssistant, n: string, integrationVersion: string | null,
-  apiVersion: number | null | undefined = undefined): DiagData {
+  apiVersion: number | undefined = undefined): DiagData {
   const R: RobotEntities = robot(hass, n);
   const gen = R.generation;
   const rows: DiagRow[] = DIAG_ROLES
