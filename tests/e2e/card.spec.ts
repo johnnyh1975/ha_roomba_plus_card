@@ -200,3 +200,18 @@ test('look: the option wins, and without such a theme the card keeps its own loo
   expect(await choose(page)).toBe('rgba(0, 0, 0, 0)');
   expect(await chooseRim(page)).not.toBe('rgba(0, 0, 0, 0)');
 });
+
+// v3.3: inside a Bubble Card pop-up (it closes on any Escape on window) Esc
+// closes the clean dialog only; with the dialog closed it reaches the page.
+test('Esc closes the clean dialog without reaching the page (a Bubble pop-up stays open)', async ({ page }) => {
+  await openCard(page);
+  await page.evaluate(() => { (window as any).__esc = 0; window.addEventListener('keydown', e => { if (e.key === 'Escape') (window as any).__esc++; }); });
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[data-action="open-clean"]').click();
+  await expect(card.locator('dialog.rpc-clean-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card.locator('dialog.rpc-clean-dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__esc)).toBe(0);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as any).__esc)).toBe(1);
+});

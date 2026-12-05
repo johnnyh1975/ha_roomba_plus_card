@@ -18,7 +18,7 @@ The card takes its colours from your theme: buttons and picked rooms from the pr
 
 **Applies to:** all robots.
 
-The card works inside pop-ups such as [Bubble Card](https://github.com/Clooos/Bubble-Card)'s: create the pop-up as its documentation describes and put this card into it, for example with `entities` for all robots. The clean dialog is a modal dialog of the browser and opens above the pop-up.
+The card works inside pop-ups such as [Bubble Card](https://github.com/Clooos/Bubble-Card)'s: create the pop-up as its documentation describes and put this card into it, for example with `entities` for all robots. The clean dialog is a modal dialog of the browser and opens above the pop-up; **Esc** closes the dialog first and the pop-up only with a second **Esc**. Checked with Bubble Card 3.4.3 on a phone and a desktop width.
 
 ## Themes
 

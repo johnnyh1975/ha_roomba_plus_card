@@ -777,6 +777,10 @@ class RoombaPlusCard extends HTMLElement {
 
   private readonly handleDelegatedKeydown = (e: Event): void => {
     const ke = e as KeyboardEvent;
+    // v3.3: Esc closes the clean dialog (natively) — and only the dialog. A
+    // Bubble Card pop-up around the card closes on any Escape that reaches
+    // window; without this it closed together with the dialog.
+    if (ke.key === 'Escape' && this.dialogOpen) e.stopPropagation();
     // v3.2 (X2): in the clean dialog's order list, the arrow keys move the
     // focused room one place earlier or later; focus stays on it.
     const chip = (e.target as Element | null)?.closest?.('[data-clean-focus]') as HTMLElement | null;
