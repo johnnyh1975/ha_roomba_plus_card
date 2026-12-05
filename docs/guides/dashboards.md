@@ -26,25 +26,41 @@ The card works inside pop-ups such as [Bubble Card](https://github.com/Clooos/Bu
 
 The card follows your Home Assistant theme: primary colour, text colours, card background, corner radius and shadow, dividers, warning and error colours, font sizes. Light and dark themes both work, and the maps lie on the card's background.
 
-**Bubble Card and Mushroom themes** shape the card too. Their corner radii and chip background carry over to the card's buttons, chips, menus and panels. The colours for parts in Care (green, amber, orange, red) stay fixed on purpose: some themes redefine the "active" colour.
+**Bubble Card and Mushroom.** Next to Bubble Card or Mushroom cards the card takes their look:
+
+| `look` | Buttons and menus | Chips (map layers, the run's order, history tabs) | A chip that is on | The robot's icon |
+|---|---|---|---|---|
+| `ha` | outlined | outlined | the primary colour as its rim | plain |
+| `bubble` | grey fill, no rim, Bubble Card's radius | grey pills, no rim, like its sub-buttons | filled in Bubble Card's accent colour | in a circle |
+| `mushroom` | faint fill, Mushroom's control radius and height | the card's colour with Mushroom's thin rim, bold | tinted, with a rim in the primary colour | in a round tint |
+
+With `look: auto`, the default, the theme decides. A theme that sets Bubble Card's variables gets `bubble`, one that sets only Mushroom's gets `mushroom`. A theme made for both — Bubble first, Mushroom attached, as most merged themes are — gets `bubble`. Installing Bubble Card or Mushroom sets no variables. With Home Assistant's default theme the card keeps `ha` until you choose another look in the card's settings (**Display › Look**) or in YAML:
+
+```yaml
+type: custom:roomba-plus-card
+entity: vacuum.roomba
+look: bubble
+```
+
+The map, its labels, the header's sentence and the colours for parts in Care (green, amber, orange, red) are the same in every look. Those colours stay fixed on purpose: some themes redefine the "active" colour.
 
 <p>
-  <img src="../images/theme-bubble.png" alt="The card in a theme with Bubble Card's rounded buttons and chips" width="260">
-  <img src="../images/theme-mushroom.png" alt="The card in a theme with Mushroom's chip and control radii, orange primary colour" width="260">
+  <img src="../images/theme-bubble.png" alt="The card in a Bubble Card theme: grey pill buttons and chips without a rim, map layers that are on filled in the accent colour, the robot icon in a grey circle" width="260">
+  <img src="../images/theme-mushroom.png" alt="The card in a Mushroom theme: chips in the card's colour with a thin rim and bold text, buttons with a faint fill, orange primary colour" width="260">
 </p>
 
 **Text that reads.** If a theme's secondary text or its primary colour is too light to read on the card's background (contrast below 4.5 : 1), the card darkens it toward the theme's text colour just enough. On a dark theme it lightens it instead. Themes that read keep their colours.
 
 <img src="../images/theme-pale-header.png" alt="A theme with light grey secondary text and a beige primary colour: the lines under Docked and the Choose button are darkened enough to read" width="420">
 
-**Your own values.** Set these in your theme, before Bubble Card's and Mushroom's values:
+**Your own values.** Set these in your theme; they come before the look's own values:
 
-| Variable | Shapes | Falls back to |
-|---|---|---|
-| `--roomba-plus-button-radius` | buttons, menus | `--bubble-button-border-radius`, `--bubble-border-radius`, `--mush-control-border-radius`, 8px |
-| `--roomba-plus-chip-radius` | chips (map layers, the run's order, history tabs) | `--bubble-sub-button-border-radius`, `--bubble-border-radius`, `--mush-chip-border-radius`, 16px |
-| `--roomba-plus-chip-background` | selected chips, the bar under the map | `--bubble-secondary-background-color`, `--mush-chip-background`, `--secondary-background-color` |
-| `--roomba-plus-radius` | panels (the map, To do) | 10px |
+| Variable | Shapes | In the Bubble look falls back to | In the Mushroom look falls back to | Otherwise |
+|---|---|---|---|---|
+| `--roomba-plus-button-radius` | buttons, menus | `--bubble-button-border-radius`, `--bubble-border-radius` | `--mush-control-border-radius` | 8px |
+| `--roomba-plus-chip-radius` | chips | `--bubble-sub-button-border-radius`, `--bubble-border-radius` | `--mush-chip-border-radius` | 16px |
+| `--roomba-plus-chip-background` | filled buttons and menus, the bar under the map; in the Bubble look the chips too | `--bubble-sub-button-background-color`, `--bubble-icon-background-color` | a faint fill of the text colour | `--secondary-background-color` |
+| `--roomba-plus-radius` | panels (the map, To do) | 10px | 10px | 10px |
 
 **card-mod.** Styles from [card-mod](https://github.com/thomasloven/lovelace-card-mod) reach the card. They stay after a state update and a tab change, and they reach the **Choose …** dialog. Set the variables above under `:host` so the dialog gets them too; under `ha-card` they reach the card only. Tested with card-mod 4.2.1:
 

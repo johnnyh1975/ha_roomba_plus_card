@@ -34,4 +34,4 @@ What the card does not do yet, or cannot do, and why. Each item says which robot
 
 **Seven of eight languages are first drafts.** **Applies to:** all robots. → [Languages](../reference/languages.md)
 
-**Bubble Card and Mushroom styles.** **Applies to:** all robots. The card takes their corner radii and chip background, not their whole look (fonts, icon shapes, spacing). With card-mod you set the card's own variables; other selectors depend on its inner structure. → [Themes](../guides/dashboards.md#themes)
+**Bubble Card and Mushroom styles.** **Applies to:** all robots. In their look (`look`) the card takes their buttons, chips and icon circles, not their fonts, spacing or animations, and it stays one card with tabs — it does not become a Bubble Card pop-up or Mushroom cards. `auto` recognises their look only by a theme's variables. With card-mod you set the card's own variables; other selectors depend on its inner structure. → [Themes](../guides/dashboards.md#themes)

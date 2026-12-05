@@ -12,6 +12,7 @@ import { MissionApiClient, apiVersionSeen } from './mission-api.js';
 import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
+import { resolveLook } from './look.js';
 import { maintenanceItems } from './maintenance.js';
 import { careAttentionCount, doneKey, snoozeKey } from './zones/care-zone.js';
 import { renderAlertZone, collectAlerts } from './zones/alert-zone.js';
@@ -655,6 +656,9 @@ class RoombaPlusCard extends HTMLElement {
     }
 
     applyPrimarySurface(this, this.mount);
+    // v3.3: Bubble Card's or Mushroom's look, by option or by the theme.
+    const look = resolveLook(this.config?.look, typeof getComputedStyle === 'function' ? getComputedStyle(this) : null);
+    if (this.getAttribute('data-look') !== look) this.setAttribute('data-look', look);
     const refocus = focusKey(this.root.activeElement);
     litRender(html`
       <ha-card class="rpc-card">

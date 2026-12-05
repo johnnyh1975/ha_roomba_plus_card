@@ -375,6 +375,8 @@ export const nl: TranslationDict = {
   'editor.sectionAdvanced': 'Geavanceerd',
   'editor.area_unit': 'Oppervlakte-eenheid',
   'editor.areaAuto': 'Zoals in Home Assistant',
+  'editor.look': 'Uiterlijk',
+  'editor.lookAuto': 'Zoals het thema',
   'editor.history_days': 'Geschiedenis toont',
   'editor.days': { one: '{count} dag', other: '{count} dagen' },
   'editor.presence_entities': 'Personen thuis',

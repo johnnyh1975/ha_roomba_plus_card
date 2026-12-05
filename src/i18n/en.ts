@@ -392,6 +392,8 @@ export const en = {
   'editor.sectionAdvanced': 'Advanced',
   'editor.area_unit': 'Area unit',
   'editor.areaAuto': 'As in Home Assistant',
+  'editor.look': 'Look',
+  'editor.lookAuto': 'As the theme',
   'editor.history_days': 'History shows',
   'editor.days': { one: '{count} day', other: '{count} days' },
   'editor.presence_entities': 'People at home',

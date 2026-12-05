@@ -45,6 +45,10 @@ export interface Scenario {
   /** A `card_mod` config: the card is then made the way a dashboard makes
    *  it — inside a `hui-card` — with card-mod loaded. */
   cardMod?: Record<string, unknown>;
+  /** Theme variables on the page, as a theme sets them (`--bubble-…: …;`). */
+  themeVars?: string;
+  /** The card's `look` option. */
+  look?: string;
 }
 
 export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]> {
@@ -74,7 +78,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setContent(`<!doctype html><html lang="${sc.lang ?? 'en'}"><head><meta charset="utf-8"><style>
-    html { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --card-background-color:#fff; --text-primary-color:#fff }
+    html { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --card-background-color:#fff; --text-primary-color:#fff; ${sc.themeVars ?? ''} }
     body { margin:0; padding:16px; font-family: sans-serif } #host { width: ${sc.width ?? 400}px }</style></head><body><div id="host"></div></body></html>`);
   if (sc.cardMod) {
     await page.addScriptTag({ content: readFileSync(CARD_MOD, 'utf-8') });
@@ -103,7 +107,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   }
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
-  await page.evaluate(({ rows, lang, cardMod }) => {
+  await page.evaluate(({ rows, lang, cardMod, look }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
       states[id] = { entity_id: id, state, attributes, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() };
@@ -117,7 +121,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
       callWS: async (m: { type: string }) => (m.type === 'manifest/get' ? { version: '4.6.13' } : { config_entry_id: 'e1' }),
       fetchWithAuth: async () => json([]),
     };
-    const config = { type: 'custom:roomba-plus-card', entity: 'vacuum.i7', default_tab: 'map', ...(cardMod ? { card_mod: cardMod } : {}) };
+    const config = { type: 'custom:roomba-plus-card', entity: 'vacuum.i7', default_tab: 'map', ...(cardMod ? { card_mod: cardMod } : {}), ...(look ? { look } : {}) };
     let el: any;
     if (cardMod) {
       const wrapper = document.createElement('hui-card') as any;
@@ -131,7 +135,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     }
     el.hass = hass;
     (window as any).__hass = hass;
-  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod });
+  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look });
   await page.locator('roomba-plus-card .rpc-room-label').first().waitFor();
   return errors;
 }

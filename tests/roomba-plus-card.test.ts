@@ -719,3 +719,30 @@ describe('diagnostics — REST API version (M7)', () => {
     expect(el.shadowRoot!.innerHTML).toContain('REST API 2');
   });
 });
+
+// ── v3.3: the card takes Bubble Card's or Mushroom's look ───────────────
+describe('look', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it('the option sets data-look on the card', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', look: 'mushroom' }, twoRobots());
+    expect(el.getAttribute('data-look')).toBe('mushroom');
+  });
+  it('auto goes by the theme: Bubble Card variables give the Bubble look', async () => {
+    // happy-dom does not inherit custom properties into getComputedStyle; the
+    // real browser case is in tests/e2e (look per theme).
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((elt: Element) => {
+      const cs = real(elt);
+      if (elt.localName !== 'roomba-plus-card') return cs;
+      return new Proxy(cs, { get: (o, k) => k === 'getPropertyValue'
+        ? (n: string) => (n === '--bubble-icon-background-color' ? 'rgba(0, 0, 0, 0.08)' : o.getPropertyValue(n))
+        : Reflect.get(o, k) }) as CSSStyleDeclaration;
+    });
+    const el = await mountCard({ entity: 'vacuum.a' }, twoRobots());
+    expect(el.getAttribute('data-look')).toBe('bubble');
+  });
+  it('without such a theme the card keeps Home Assistant\'s look', async () => {
+    const el = await mountCard({ entity: 'vacuum.a' }, twoRobots());
+    expect(el.getAttribute('data-look')).toBe('ha');
+  });
+});

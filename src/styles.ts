@@ -59,15 +59,95 @@ export const STYLES = `
     --rpc-cell-gap:       3px;
   }
 
-  /* v3.3 (T1): the card's shapes follow the theme. Its own variables first
-     (--roomba-plus-*), then Bubble Card's, then Mushroom's, then the card's
-     defaults. Declared on the card and on its dialog — not on :host — so a
-     variable set on ha-card itself is seen too. */
+  /* v3.3: the look of Home Assistant's own cards, Bubble Card's or
+     Mushroom's (look.ts sets data-look on the card). Each look takes the
+     library's own variables, the card's --roomba-plus-* first. Declared on
+     the card and on its dialog — not on :host — so a variable set on ha-card
+     itself is seen too.
+       ctl-*      buttons that are not the main one ("Choose …"), menus
+       chip-*     chips (map layers, the run's order, history tabs) at rest
+       chip-on-*  a chip that is on
+       chip-bg    a filled surface (the bar under the map)
+       icon-*     the robot's icon in the header */
   .rpc-card, .rpc-clean-dialog {
-    --rpc-btn-radius: var(--roomba-plus-button-radius, var(--bubble-button-border-radius, var(--bubble-border-radius, var(--mush-control-border-radius, 8px))));
-    --rpc-chip-radius: var(--roomba-plus-chip-radius, var(--bubble-sub-button-border-radius, var(--bubble-border-radius, var(--mush-chip-border-radius, 16px))));
-    --rpc-chip-bg: var(--roomba-plus-chip-background, var(--bubble-secondary-background-color, var(--mush-chip-background, var(--secondary-background-color, #f3f4f6))));
+    --rpc-btn-radius: var(--roomba-plus-button-radius, 8px);
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, 16px);
     --rpc-panel-radius: var(--roomba-plus-radius, 10px);
+    --rpc-chip-bg: var(--roomba-plus-chip-background, var(--secondary-background-color, #f3f4f6));
+    --rpc-ctl-bg: transparent;
+    --rpc-ctl-border: var(--divider-color, rgba(0,0,0,.15));
+    --rpc-ctl-height: 36px;
+    --rpc-select-bg: var(--secondary-background-color, #f3f4f6);
+    --rpc-chip-rest-bg: transparent;
+    --rpc-chip-border: var(--divider-color, rgba(0,0,0,.2));
+    --rpc-chip-border-width: 1px;
+    --rpc-chip-height: auto;
+    --rpc-chip-font: var(--rpc-fs-m);
+    --rpc-chip-weight: 400;
+    --rpc-chip-on-bg: var(--rpc-chip-bg);
+    --rpc-chip-on-fg: var(--primary-text-color);
+    --rpc-chip-on-border: var(--primary-color, #2563eb);
+    --rpc-chip-on-weight: 600;
+    --rpc-icon-box: auto;
+    --rpc-icon-bg: transparent;
+    --rpc-icon-radius: 0;
+    --rpc-act2-bg: transparent;
+    --rpc-act2-fg: var(--rpc-blue-text);
+    --rpc-act2-border: color-mix(in srgb, var(--rpc-blue) 50%, transparent);
+    --rpc-attn-border: var(--rpc-amber);
+  }
+  /* Bubble Card: grey pills without a rim (its sub-buttons), "on" filled in
+     its accent, icons in a circle. */
+  :host([data-look="bubble"]) .rpc-card, :host([data-look="bubble"]) .rpc-clean-dialog {
+    --rpc-btn-radius: var(--roomba-plus-button-radius, var(--bubble-button-border-radius, var(--bubble-border-radius, 18px)));
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, var(--bubble-sub-button-border-radius, var(--bubble-border-radius, 18px)));
+    --rpc-ctl-bg: var(--roomba-plus-chip-background, var(--bubble-sub-button-background-color, var(--bubble-icon-background-color, var(--secondary-background-color, #f3f4f6))));
+    --rpc-chip-bg: var(--rpc-ctl-bg);
+    --rpc-ctl-border: transparent;
+    --rpc-select-bg: var(--rpc-ctl-bg);
+    --rpc-chip-rest-bg: var(--rpc-ctl-bg);
+    --rpc-chip-border: transparent;
+    --rpc-chip-height: var(--bubble-sub-button-height, 36px);
+    --rpc-chip-font: var(--rpc-fs-s);
+    --rpc-chip-weight: 500;
+    --rpc-chip-on-bg: var(--rpc-accent-bg, var(--primary-color));
+    --rpc-chip-on-fg: var(--rpc-accent-fg, var(--text-primary-color, #fff));
+    --rpc-chip-on-border: transparent;
+    --rpc-chip-on-weight: 500;
+    --rpc-icon-box: 36px;
+    --rpc-icon-bg: var(--bubble-icon-background-color, var(--rpc-ctl-bg));
+    --rpc-icon-radius: var(--bubble-icon-border-radius, 50%);
+    --rpc-act2-bg: var(--rpc-ctl-bg);
+    --rpc-act2-fg: var(--primary-text-color);
+    --rpc-act2-border: transparent;
+    --rpc-attn-border: transparent;
+  }
+  /* Mushroom: chips in the card's colour with a thin neutral rim, controls a
+     faint fill, icons in a round tint. */
+  :host([data-look="mushroom"]) .rpc-card, :host([data-look="mushroom"]) .rpc-clean-dialog {
+    --rpc-btn-radius: var(--roomba-plus-button-radius, var(--mush-control-border-radius, 12px));
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, var(--mush-chip-border-radius, 19px));
+    --rpc-ctl-bg: var(--roomba-plus-chip-background, color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent));
+    --rpc-chip-bg: var(--rpc-ctl-bg);
+    --rpc-ctl-border: transparent;
+    --rpc-ctl-height: var(--mush-control-height, 42px);
+    --rpc-select-bg: var(--rpc-ctl-bg);
+    --rpc-chip-rest-bg: var(--mush-chip-background, var(--ha-card-background, var(--card-background-color, #fff)));
+    --rpc-chip-border: var(--mush-chip-border-color, var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.12))));
+    --rpc-chip-border-width: var(--mush-chip-border-width, var(--ha-card-border-width, 1px));
+    --rpc-chip-height: var(--mush-chip-height, 36px);
+    --rpc-chip-font: var(--rpc-fs-s);
+    --rpc-chip-weight: 700;
+    --rpc-chip-on-bg: color-mix(in srgb, var(--primary-color, #2563eb) 20%, var(--rpc-chip-rest-bg));
+    --rpc-chip-on-fg: var(--primary-text-color);
+    --rpc-chip-on-border: var(--primary-color, #2563eb);
+    --rpc-chip-on-weight: 700;
+    --rpc-icon-box: min(var(--mush-icon-size, 36px), 44px);
+    --rpc-icon-bg: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
+    --rpc-icon-radius: var(--mush-icon-border-radius, 50%);
+    --rpc-act2-bg: var(--rpc-ctl-bg);
+    --rpc-act2-fg: var(--primary-text-color);
+    --rpc-act2-border: transparent;
   }
   .rpc-card {
     container-type: inline-size; container-name: rpc;
@@ -146,8 +226,8 @@ export const STYLES = `
   .rpc-btn-loading { opacity: 0.7; cursor: wait; }
   .rpc-btn-primary { width: 100%; padding: 10px; font-size: var(--rpc-fs-m); }
   .rpc-btn-secondary {
-    background: transparent; border: 1px solid var(--divider-color, rgba(0,0,0,.15));
-    color: var(--primary-text-color); width: 100%; margin-top: 10px;
+    background: var(--rpc-ctl-bg); border: 1px solid var(--rpc-ctl-border);
+    color: var(--primary-text-color); width: 100%; margin-top: 10px; min-height: var(--rpc-ctl-height);
   }
   .rpc-btn-text {
     background: none; border: none; color: var(--secondary-text-color);
@@ -172,12 +252,12 @@ export const STYLES = `
 
   /* Option chips (map layers, clean dialog options) */
   .rpc-pass-chip {
-    padding: 3px 10px; border-radius: var(--rpc-chip-radius);
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2));
-    background: transparent; color: var(--primary-text-color);
-    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit; transition: background 0.12s;
+    padding: 3px 10px; border-radius: var(--rpc-chip-radius); min-height: var(--rpc-chip-height);
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border);
+    background: var(--rpc-chip-rest-bg); color: var(--primary-text-color);
+    font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); cursor: pointer; font-family: inherit; transition: background 0.12s;
   }
-  .rpc-pass-chip--selected { background: var(--rpc-chip-bg); font-weight: 600; border-color: var(--primary-color, #2563eb); }
+  .rpc-pass-chip--selected { background: var(--rpc-chip-on-bg); color: var(--rpc-chip-on-fg); font-weight: var(--rpc-chip-on-weight); border-color: var(--rpc-chip-on-border); }
 
   /* ─── Zone 3 — Health ─── */
   .rpc-bar-row {
@@ -503,8 +583,8 @@ export const STYLES = `
   .rpc-setting-on { color: var(--rpc-green-text) !important; }
   /* v3.2 (U16): select entities as real menus */
   .rpc-select {
-    background: var(--secondary-background-color, #f3f4f6);
-    border: 1px solid var(--divider-color, rgba(0,0,0,.15));
+    background: var(--rpc-select-bg);
+    border: 1px solid var(--rpc-ctl-border);
     border-radius: var(--rpc-btn-radius); padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
     cursor: pointer; font-family: inherit; color: var(--primary-text-color); max-width: 100%;
   }
@@ -558,10 +638,10 @@ export const STYLES = `
   /* ── v1.5 — History tab toggle (Calendar / Coverage) ─────────────────────── */
   .rpc-history-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
   .rpc-tab {
-    padding: 3px 12px; border-radius: var(--rpc-chip-radius);
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2));
-    background: transparent; color: var(--secondary-text-color);
-    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
+    padding: 3px 12px; border-radius: var(--rpc-chip-radius); min-height: var(--rpc-chip-height);
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border);
+    background: var(--rpc-chip-rest-bg); color: var(--secondary-text-color);
+    font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); cursor: pointer; font-family: inherit;
     transition: background 0.12s, color 0.12s;
   }
   .rpc-tab.active { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); border-color: transparent; }
@@ -735,7 +815,7 @@ export const STYLES = `
   }
   .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--secondary-text-color, #727272); opacity: .55; }
   /* v3.2: the dialog's secondary actions (keep, ↑/↓, clear, take over) */
-  .rpc-btn.rpc-btn-quiet { background: transparent; color: var(--primary-text-color); border: 1px solid var(--divider-color, rgba(0,0,0,.2)); }
+  .rpc-btn.rpc-btn-quiet { background: var(--rpc-ctl-bg); color: var(--primary-text-color); border: 1px solid var(--rpc-ctl-border); }
   .rpc-clean-group { margin: 10px 0 4px; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-stale, .rpc-clean-empty { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
   .rpc-clean-switch {
@@ -746,9 +826,9 @@ export const STYLES = `
   .rpc-clean-order-label { width: 100%; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-order-list { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; flex: 1 1 auto; }
   .rpc-clean-chip {
-    display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 3px;
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2)); border-radius: var(--rpc-chip-radius); background: none;
-    font: inherit; font-size: var(--rpc-fs-m); color: var(--primary-text-color); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 3px; min-height: var(--rpc-chip-height);
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border); border-radius: var(--rpc-chip-radius); background: var(--rpc-chip-rest-bg);
+    font: inherit; font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); color: var(--primary-text-color); cursor: pointer;
   }
   .rpc-clean-chip--focus { border-color: var(--primary-color, #2563eb); box-shadow: 0 0 0 1px var(--primary-color, #2563eb); }
   .rpc-clean-chip--stale { text-decoration: line-through; color: var(--secondary-text-color); }
@@ -896,6 +976,12 @@ export const STYLES = `
   .rpc-config-error { color: var(--rpc-red-text); }
   ha-icon.rpc-icon, ha-icon.rpc-tab-icon, ha-icon.rpc-state-icon, ha-icon.rpc-battery-icon { --mdc-icon-size: 20px; }
   ha-icon.rpc-robot-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
+  /* v3.3: Bubble Card and Mushroom put an entity's icon in a circle. */
+  :host([data-look="bubble"]) .rpc-robot-icon, :host([data-look="mushroom"]) .rpc-robot-icon {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: var(--rpc-icon-box); height: var(--rpc-icon-box);
+    background: var(--rpc-icon-bg); border-radius: var(--rpc-icon-radius);
+  }
   .rpc-icon { display: inline-flex; line-height: 1; }
   ha-icon.rpc-room-icon { --mdc-icon-size: 14px; vertical-align: -2px; }
 
@@ -912,7 +998,7 @@ export const STYLES = `
   }
   .rpc-attention {
     display: inline-flex; align-items: center; gap: 4px; min-height: var(--rpc-target); min-width: var(--rpc-target);
-    padding: 0 10px; border-radius: 22px; border: 1px solid var(--rpc-amber); cursor: pointer;
+    padding: 0 10px; border-radius: 22px; border: 1px solid var(--rpc-attn-border); cursor: pointer;
     background: color-mix(in srgb, var(--rpc-amber) 12%, transparent); color: var(--rpc-amber-text);
     font: inherit; font-size: var(--rpc-fs-m); font-weight: 600;
   }
@@ -935,8 +1021,8 @@ export const STYLES = `
 
   .rpc-actions .rpc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .rpc-actions .rpc-btn:not(.rpc-btn-primary) {
-    background: transparent; color: var(--rpc-blue-text);
-    border: 1px solid color-mix(in srgb, var(--rpc-blue) 50%, transparent);
+    background: var(--rpc-act2-bg); color: var(--rpc-act2-fg);
+    border: 1px solid var(--rpc-act2-border);
   }
   .rpc-actions .rpc-btn-primary { width: auto; }
 

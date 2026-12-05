@@ -14,6 +14,8 @@ export interface CardConfig {
   show_settings?: boolean;
   history_days?: 7 | 14 | 28;
   area_unit?: 'auto' | 'sqft' | 'm2';
+  /** v3.3: whose look the card takes — `auto` goes by the theme (look.ts). */
+  look?: 'auto' | 'ha' | 'bubble' | 'mushroom';
   presence_entities?: string[];
   /** Wave C: show lifetime stats row in history zone (default: true, hidden when cloud sensors absent) */
   show_lifetime?: boolean;

@@ -88,8 +88,16 @@ export function applyPrimarySurface(host: HTMLElement, content?: HTMLElement): v
     else if (content.style.getPropertyValue('--rpc-blue-text') !== accent) content.style.setProperty('--rpc-blue-text', accent);
   }
   const { bg, fg } = primarySurface(cs.getPropertyValue('--primary-color'), cs.getPropertyValue('--text-primary-color'));
+  // v3.3 (look): a chip that is on takes Bubble Card's "on" colour in the
+  // Bubble look (its sub-buttons: light background, else accent), with text
+  // that reads on it; elsewhere the primary colour.
+  const accent = primarySurface(
+    cs.getPropertyValue('--bubble-sub-button-light-background-color').trim()
+      || cs.getPropertyValue('--bubble-accent-color').trim() || cs.getPropertyValue('--primary-color'),
+    cs.getPropertyValue('--text-primary-color'));
   const vars: Record<string, string> = {
     '--rpc-primary-bg': bg, '--rpc-primary-fg': fg,
+    '--rpc-accent-bg': accent.bg, '--rpc-accent-fg': accent.fg,
     ...pillColours(cs.getPropertyValue('--card-background-color') || cs.getPropertyValue('--ha-card-background'),
       cs.getPropertyValue('--primary-text-color'), cs.getPropertyValue('--primary-color')),
   };

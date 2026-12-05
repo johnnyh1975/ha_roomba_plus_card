@@ -376,6 +376,8 @@ export const it: TranslationDict = {
   'editor.sectionAdvanced': 'Avanzate',
   'editor.area_unit': 'Unità di superficie',
   'editor.areaAuto': 'Come in Home Assistant',
+  'editor.look': 'Aspetto',
+  'editor.lookAuto': 'Come il tema',
   'editor.history_days': 'La cronologia mostra',
   'editor.days': { one: '{count} giorno', other: '{count} giorni' },
   'editor.presence_entities': 'Persone in casa',

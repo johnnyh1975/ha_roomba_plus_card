@@ -102,6 +102,15 @@ export function buildConfigFormSchema(lang = editorLang()): HAFormField[] {
           ] } },
         },
         {
+          // v3.3: Bubble Card's or Mushroom's look (look.ts).
+          name: 'look',
+          label: L('look'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 'auto', label: L('lookAuto') }, { value: 'ha', label: 'Home Assistant' },
+            { value: 'bubble', label: 'Bubble Card' }, { value: 'mushroom', label: 'Mushroom' },
+          ] } },
+        },
+        {
           name: 'history_days',
           label: L('history_days'),
           selector: { select: { mode: 'dropdown', options: [days(7), days(14), days(28)] } },

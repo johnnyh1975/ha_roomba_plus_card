@@ -23,6 +23,7 @@ export const OPTIONS: Record<string, OptionInfo> = {
   entities: { default: '—', does: 'Several robots. The card gets a robot switcher and a **Household summary**. This list replaces `entity` — include the robot from `entity` in it.' },
   default_tab: { default: 'Map where the robot has a map, else History', does: 'The tab the card opens on. `none` starts folded: only the header and the tab bar.' },
   area_unit: { default: '`auto`', does: 'Unit for areas. `auto` follows the unit system of Home Assistant.' },
+  look: { default: '`auto`', does: 'Whose look the card takes: Home Assistant\'s own cards, Bubble Card\'s or Mushroom\'s. `auto` goes by the theme — one with Bubble Card variables gets Bubble, one with only Mushroom variables Mushroom, any other Home Assistant. → [Themes](../guides/dashboards.md#themes)' },
   history_days: { default: '`28`', does: 'How many days the History calendar shows.' },
   presence_entities: { default: '—', does: 'People shown beside the schedule in the ⚙ tab.' },
   mode: { default: '`standalone`', does: '`companion` hides the Map tab and **Choose …** — for dashboards where xiaomi-vacuum-map-card shows the map and picks the rooms.' },
