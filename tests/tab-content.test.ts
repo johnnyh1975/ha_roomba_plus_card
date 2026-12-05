@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * R1 — renderTabContent dispatch tests.
  *
@@ -9,6 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderTabContent, TabContentContext } from '../src/tab-content';
 import { makeHass, fullCaps, baseConfig, st } from './helpers';
+import { toHtml } from './lit-string';
 
 const n = 'roomba';
 
@@ -23,16 +25,21 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
     openDay: null, dayMissions: null, openDaySummary: null,
     openExplain: null, openReplay: null, openMissionMap: null,
     lifetimeExpanded: false, historyTab: 'calendar', hazards: [],
-    selectedRooms: new Set<string>(), hiddenMapLayers: new Set(),
+    mapOrder: new Map<string, number>(), hiddenMapLayers: new Set(),
     openPopover: null, resetting: null, resetError: null,
     legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
     holdTooltipVisible: false, holdToggling: false, settingsPanelOpen: false,
-    isSendingClean: false, sendError: null, passes: 'Auto',
     maintenanceLinksHtml: '<!--MAINT-LINKS-->',
     alertZoneHtml: '<!--ALERT-ZONE-->',
     ...overrides,
   };
 }
+
+/** v3.2 (R6): the Map tab is a lit template; its markup for the tests. */
+const mapHtml = (c: TabContentContext): string => {
+  const r = renderTabContent('map', c);
+  return typeof r === 'string' ? r : toHtml(r);
+};
 
 describe('renderTabContent — dispatch', () => {
   it('returns empty string for null tab', () => {
@@ -59,12 +66,12 @@ describe('renderTabContent — dispatch', () => {
   });
 
   it('map and history tabs do not leak the alert zone', () => {
-    expect(renderTabContent('map', ctx())).not.toContain('<!--ALERT-ZONE-->');
+    expect(mapHtml(ctx())).not.toContain('<!--ALERT-ZONE-->');
     expect(renderTabContent('history', ctx())).not.toContain('<!--ALERT-ZONE-->');
   });
 
   it('map tab produces content (coverage context)', () => {
-    const html = renderTabContent('map', ctx());
+    const html = mapHtml(ctx());
     expect(html.length).toBeGreaterThan(0);
   });
 });
@@ -77,15 +84,15 @@ describe('renderTabContent — companion vs standalone history', () => {
     'select.roomba_smart_zone_select': { ...st('Kitchen'), attributes: { options: ['Kitchen', 'Hall'] } },
   });
 
-  it('standalone settings renders the room selector; companion suppresses it', () => {
-    const standalone = renderTabContent('settings', ctx({
-      hass: withZoneSelect(), config: { ...baseConfig, mode: 'standalone' },
-    }));
-    const companion = renderTabContent('settings', ctx({
-      hass: withZoneSelect(), config: { ...baseConfig, mode: 'companion' },
-    }));
-    // Standalone composes more than companion (the room-selector block).
-    expect(standalone.length).toBeGreaterThan(companion.length);
+  // v3.2 (R1): choosing rooms and favourites moved into the clean dialog;
+  // the ⚙ tab keeps settings only.
+  it('the settings tab carries no room selector and no favourites', () => {
+    const hass = withZoneSelect();
+    hass.states['button.roomba_fav_a'] = { ...st('idle'), entity_id: 'button.roomba_fav_a', attributes: { friendly_name: 'Alpha' } };
+    const html = renderTabContent('settings', ctx({ hass, config: { ...baseConfig, mode: 'standalone' } }));
+    expect(html).not.toContain('data-room=');
+    expect(html).not.toContain('clean-selected');
+    expect(html).not.toContain('data-fav-entity');
   });
 });
 
@@ -101,11 +108,11 @@ describe('renderTabContent — v3.0 map routing', () => {
     entity_picture: '/rooms', calibration_points: cal, alignment_pending: false,
     rooms: { Kitchen: { outline: [[0, 0], [1000, 0], [1000, 1000]], name: 'Kitchen', x: 600, y: 300 } } }]]);
   it('rooms map present → map zone', () => {
-    const html = renderTabContent('map', ctx({ hass, robotName: 'i7', caps: { ...fullCaps, hasRoomsMap: true } }));
+    const html = mapHtml(ctx({ hass, robotName: 'i7', caps: { ...fullCaps, hasRoomsMap: true } }));
     expect(html).toContain('rpc-map-zone');
   });
   it('no rooms map → the coverage view as before', () => {
-    const html = renderTabContent('map', ctx({ hass, robotName: 'i7', caps: { ...fullCaps, hasRoomsMap: false } }));
+    const html = mapHtml(ctx({ hass, robotName: 'i7', caps: { ...fullCaps, hasRoomsMap: false } }));
     expect(html).not.toContain('rpc-map-zone');
   });
 });
@@ -124,12 +131,12 @@ describe('renderTabContent — v3.0 bug hunt 2', () => {
   ]);
   const caps = { ...fullCaps, hasRoomsMap: true, hasCoverageImage: true };
   it('Classic not yet aligned: rooms map AND the coverage view (no loss vs 2.5)', () => {
-    const html = renderTabContent('map', ctx({ hass: mk(false), robotName: 'i7', caps }));
+    const html = mapHtml(ctx({ hass: mk(false), robotName: 'i7', caps }));
     expect(html).toContain('rpc-map-zone');
     expect(html).toContain('/cov.png');
   });
   it('aligned: rooms map only (coverage is a layer on it)', () => {
-    const html = renderTabContent('map', ctx({ hass: mk(true), robotName: 'i7', caps }));
+    const html = mapHtml(ctx({ hass: mk(true), robotName: 'i7', caps }));
     expect(html).toContain('rpc-map-zone');
     expect(html).not.toContain('rpc-zone6');
   });
@@ -137,7 +144,7 @@ describe('renderTabContent — v3.0 bug hunt 2', () => {
     const hass = classicI7([['image.i7_coverage_map', 'coverage_map', 'idle', { entity_picture: '/cov.png' }]]);
     const base = { hass, robotName: 'i7', caps: { ...fullCaps, hasRoomsMap: false, hasCoverageImage: true },
       openDay: '2026-10-01', openDaySummary: { date: '2026-10-01', total: 0, completed: 0 } as never, dayMissions: [] };
-    expect(renderTabContent('map', ctx({ ...base, mapColumn: true }))).not.toContain('rpc-day');
-    expect(renderTabContent('map', ctx(base))).toContain('rpc-day'); // negative control
+    expect(mapHtml(ctx({ ...base, mapColumn: true }))).not.toContain('rpc-day');
+    expect(mapHtml(ctx(base))).toContain('rpc-day'); // negative control
   });
 });

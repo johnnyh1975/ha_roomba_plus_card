@@ -308,3 +308,89 @@ describe('cleanOptionsRole', () => {
     expect(o.carpetBoost).toBeNull();
   });
 });
+
+// ── v3.2 (R1, R2): segments and per-run options ───────────────────────────
+import { segmentsRole } from '../src/robot-model';
+describe('segmentsRole', () => {
+  it('Classic: rooms in order, each followed by its zones; zones without a room at the end; ids from the rooms map', () => {
+    const hass = makeHass({
+      'vacuum.roomba': st('docked'),
+      'select.roomba_smart_zone_select': st('Kitchen', {
+        options: ['Kitchen', 'Hall', 'Under table', 'Rug'],
+        segment_type: { Kitchen: 'room', Hall: 'room', 'Under table': 'zone', Rug: 'zone' },
+        zone_room: { 'Under table': 'Kitchen' },
+        region_areas_m2: { Kitchen: 12 },
+      }),
+      'image.roomba_rooms_map': st('idle', { rooms: { '7': { name: 'Kitchen' } } }),
+    });
+    const r = segmentsRole(hass, 'roomba');
+    expect(r.zonesWithRooms).toBe(true);
+    expect(r.segments.map(s => [s.name, s.kind, s.parent])).toEqual([
+      ['Kitchen', 'room', null], ['Under table', 'zone', 'Kitchen'], ['Hall', 'room', null], ['Rug', 'zone', null],
+    ]);
+    expect(r.segments[0].key).toBe('id:7');
+    expect(r.segments[2].key).toBe('name:Hall');
+    expect(r.segments[0].areaM2).toBe(12);
+  });
+
+  it('Prime: zones as their own group, only the floor the robot is on', () => {
+    const r = segmentsRole(primeCombo([['select.combo_prime_zone_select', 'prime_zone_select', 'Kitchen', {
+      options: ['Kitchen', 'Office', 'Carpet'],
+      segment_type: { Kitchen: 'room', Office: 'room', Carpet: 'zone' },
+      segment_map: { Kitchen: 'Ground', Carpet: 'Ground', Office: 'Upstairs' },
+      robot_on_map: 'Ground',
+    }]]), 'combo');
+    expect(r.zonesWithRooms).toBe(false);
+    expect(r.segments.map(s => [s.name, s.kind])).toEqual([['Kitchen', 'room'], ['Carpet', 'zone']]);
+  });
+
+  it('nothing without a room select', () => {
+    expect(segmentsRole(makeHass({ 'vacuum.roomba': st('docked') }), 'roomba').segments).toEqual([]);
+  });
+});
+
+describe('cleanOptionsRole.run', () => {
+  it('Prime: the modes the cleaning-mode select offers, the current one, two passes from the switch', () => {
+    const o = cleanOptionsRole(primeCombo([
+      ['select.combo_prime_cleaning_mode', 'prime_cleaning_mode', 'vacuum_and_mop', { options: ['vacuum', 'mop', 'vacuum_and_mop'] }],
+      ['switch.combo_prime_two_pass', 'prime_two_pass', 'off'],
+    ]), 'combo');
+    expect(o.run.modes).toEqual(['vacuum', 'mop', 'vacuum_and_mop']);
+    expect(o.run.currentMode).toBe('vacuum_and_mop');
+    expect(o.run.twoPass).toBe(true);
+    expect(o.run.twoPassNow).toBe(false);
+    expect(o.run.wetness).toBe(false);          // clean_room's pad_wetness is Classic only
+    expect(o.run.smartScrub).toBe(true);        // it mops
+  });
+
+  it('Classic vacuum: no modes; passes select → two passes; Classic combo: all four modes and wetness', () => {
+    const vac = cleanOptionsRole(makeHass({ 'vacuum.roomba': st('docked'), 'select.roomba_cleaning_passes': st('Two passes') }), 'roomba');
+    expect(vac.run.modes).toEqual([]);
+    expect(vac.run.twoPass).toBe(true);
+    expect(vac.run.twoPassNow).toBe(true);
+    expect(vac.run.smartScrub).toBe(false);     // a vacuum has nothing to scrub with
+    const combo = cleanOptionsRole(makeHass({
+      'vacuum.roomba': st('docked'),
+      'sensor.roomba_mop_pad': st('reusable'),
+      'sensor.roomba_brush_remaining_hours': st('120'),
+      'select.roomba_reusable_pad_wetness': st('2'),
+    }), 'roomba');
+    expect(combo.run.modes).toEqual(['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop']);
+    expect(combo.run.wetness).toBe(true);
+    expect(combo.run.wetnessNow).toBe('2');
+  });
+
+  // The passes select's states are the integration's option strings
+  // (select.py OPT_*): "Auto", "One pass", "Two passes" — not slugs.
+  it('"as set" reads the passes select\'s real states; Auto is neither', () => {
+    const now = (state: string) => cleanOptionsRole(makeHass({ 'vacuum.roomba': st('docked'), 'select.roomba_cleaning_passes': st(state) }), 'roomba').run.twoPassNow;
+    expect(now('Two passes')).toBe(true);
+    expect(now('One pass')).toBe(false);
+    expect(now('Auto')).toBeNull();
+  });
+
+  it('an unavailable cleaning-mode select offers no modes', () => {
+    const o = cleanOptionsRole(primeCombo([['select.combo_prime_cleaning_mode', 'prime_cleaning_mode', 'unavailable', { options: ['vacuum', 'mop'] }]]), 'combo');
+    expect(o.run.modes).toEqual([]);
+  });
+});

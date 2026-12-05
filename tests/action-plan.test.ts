@@ -2,17 +2,18 @@
  * R3 — action-plan tests.
  */
 import { describe, it, expect } from 'vitest';
-import { planAction, passesOption, VACUUM_ACTION_MAP } from '../src/action-plan';
+import { planAction, VACUUM_ACTION_MAP } from '../src/action-plan';
 
 describe('planAction — special cases', () => {
-  it('clean-selected', () => {
-    expect(planAction('clean-selected')).toEqual({ kind: 'clean-selected' });
+  it('open-clean (v3.2: the header opens the clean dialog)', () => {
+    expect(planAction('open-clean')).toEqual({ kind: 'open-clean' });
+  });
+  it('the 3.1 room picker actions are gone', () => {
+    expect(planAction('clean-selected')).toEqual({ kind: 'noop' });
+    expect(planAction('toggle-room-picker')).toEqual({ kind: 'noop' });
   });
   it('repeat-last', () => {
     expect(planAction('repeat-last')).toEqual({ kind: 'repeat-last' });
-  });
-  it('toggle-room-picker', () => {
-    expect(planAction('toggle-room-picker')).toEqual({ kind: 'toggle-room-picker' });
   });
   it('unknown action → noop', () => {
     expect(planAction('frobnicate')).toEqual({ kind: 'noop' });
@@ -41,24 +42,5 @@ describe('planAction — vacuum actions', () => {
     expect(Object.keys(VACUUM_ACTION_MAP).sort()).toEqual(
       ['locate', 'pause', 'resume', 'retry', 'return_home', 'start', 'stop'].sort(),
     );
-  });
-});
-
-describe('passesOption', () => {
-  // v3.0.3 (C20): the card's real chips and options (room-selector-zone.ts),
-  // and the card now uses this function instead of an inline copy.
-  const chipToOption = { 'Auto': 'Auto', '×1': 'One pass', '×2': 'Two passes' };
-
-  it('returns null for Auto', () => {
-    expect(passesOption('Auto', true, chipToOption)).toBeNull();
-  });
-  it('returns null when no passes entity exists', () => {
-    expect(passesOption('×2', false, chipToOption)).toBeNull();
-  });
-  it('maps a chip label to its option', () => {
-    expect(passesOption('×2', true, chipToOption)).toBe('Two passes');
-  });
-  it('falls back to the raw label when not in the map', () => {
-    expect(passesOption('×3', true, chipToOption)).toBe('×3');
   });
 });

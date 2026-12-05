@@ -51,16 +51,16 @@ describe('t()', () => {
   });
 
   it('selects the "one" form for count === 1 on a pluralized entry', () => {
-    expect(t('en', 'header.startSelectedRooms', { count: 1 })).toBe('Clean 1 room');
+    expect(t('en', 'household.missionCount', { count: 1 })).toBe('1 mission');
   });
 
   it('selects the "other" form for count !== 1 on a pluralized entry', () => {
-    expect(t('en', 'header.startSelectedRooms', { count: 2 })).toBe('Clean 2 rooms');
-    expect(t('en', 'header.startSelectedRooms', { count: 0 })).toBe('Clean 0 rooms');
+    expect(t('en', 'household.missionCount', { count: 2 })).toBe('2 missions');
+    expect(t('en', 'household.missionCount', { count: 0 })).toBe('0 missions');
   });
 
   it('interpolates {count} itself inside a pluralized string', () => {
-    expect(t('de', 'header.startSelectedRooms', { count: 3 })).toBe('3 Räume reinigen');
+    expect(t('de', 'household.missionCount', { count: 3 })).toBe('3 Missionen');
   });
 
   it('returns the raw key string when the key is missing from every dictionary (defensive, visibly wrong rather than blank)', () => {

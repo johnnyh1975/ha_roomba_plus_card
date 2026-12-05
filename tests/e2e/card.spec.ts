@@ -22,15 +22,37 @@ for (const turn of [0, 90, 180, 270] as Turn[]) {
   }
 }
 
-test('tapping a room selects it and offers to clean it', async ({ page }) => {
+// v3.2 (E2, X2): taps on the map put the run together in order; the bar
+// below the map opens the dialog prefilled, the dialog starts it.
+test('tapping rooms numbers them; the dialog starts them in that order', async ({ page }) => {
   await openCard(page);
-  const label = page.locator('roomba-plus-card [data-room-label="Office"]');
-  await label.click();
-  await expect(label).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('roomba-plus-card [data-action="clean-selected"]')).toContainText('Clean 1 room');
-  await page.locator('roomba-plus-card [data-action="clean-selected"]').click();
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[data-room-label="Office"]').click();
+  await card.locator('[data-room-label="Kitchen"]').click();
+  await expect(card.locator('[data-room-label="Office"] .rpc-room-num')).toHaveText('1');
+  await expect(card.locator('[data-room-label="Kitchen"] .rpc-room-num')).toHaveText('2');
+  await card.locator('.rpc-map-selbar [data-clean-open]').click();
+  const dialog = card.locator('dialog.rpc-clean-dialog');
+  await expect(dialog).toBeVisible();
+  const start = dialog.locator('[data-clean-start]');
+  await expect(start).toContainText('Clean Office, Kitchen');
+  await start.click();
+  await expect(dialog).toHaveCount(0);
   const calls = await page.evaluate(() => (window as any).__calls);
-  expect(calls).toContainEqual(['roomba_plus', 'clean_room', { entity_id: 'vacuum.i7', room_name: ['Office'], ordered: false }, undefined, false]);
+  expect(calls).toContainEqual(['roomba_plus', 'clean_room', { entity_id: 'vacuum.i7', room_name: ['Office', 'Kitchen'], ordered: true }, undefined, false]);
+});
+
+test('the dialog is modal: Esc closes it and focus returns to "Choose …"', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  const opener = card.locator('[data-action="open-clean"]');
+  await opener.click();
+  const dialog = card.locator('dialog.rpc-clean-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(d => d.matches(':modal'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test('keyboard: Tab reaches the tabs, arrows move, focus stays after a state change', async ({ page }) => {
@@ -65,4 +87,47 @@ test('primary buttons are readable on the default HA blue (U34)', async ({ page 
   };
   const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
   expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
+});
+
+// v3.2 (integration I21): since integration 4.7 the room map is transparent
+// outside the rooms; the card puts the theme's card colour under it, not a
+// dark square (Gabriel: a black block on a light dashboard).
+test('the map lies on the theme\'s card colour', async ({ page }) => {
+  await openCard(page);
+  const bg = await page.locator('roomba-plus-card .rpc-map-wrap').evaluate(w => getComputedStyle(w).backgroundColor);
+  expect(bg).toBe('rgb(255, 255, 255)');
+});
+
+// v3.2 (X2): the number on a picked room reads on its badge in the
+// default HA theme (palette from room-pill-palette).
+test('the number on a picked room is readable', async ({ page }) => {
+  await openCard(page);
+  await page.locator('roomba-plus-card [data-room-label="Office"]').click();
+  const [fg, bg] = await page.locator('roomba-plus-card [data-room-label="Office"] .rpc-room-num').evaluate(b => {
+    const cs = getComputedStyle(b);
+    return [cs.color, cs.backgroundColor];
+  });
+  const lum = (c: string) => {
+    const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(v => {
+      const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+  expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
+});
+
+// v3.2 (U15): on a narrow card the room labels do not run into each other.
+test('room labels with areas do not overlap on a 200 px card', async ({ page }) => {
+  await openCard(page, { width: 200, areas: true });
+  await page.waitForTimeout(100);          // the card measures the map and draws again
+  const boxes = await page.locator('roomba-plus-card .rpc-room-label').evaluateAll(els =>
+    els.map(e => { const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
+  expect(boxes.length).toBeGreaterThan(1);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false);
+  }
+  const wrap = await page.locator('roomba-plus-card .rpc-map-wrap').boundingBox();
+  for (const b of boxes) expect(b.x1).toBeLessThanOrEqual(wrap!.x + wrap!.width + 1);
 });

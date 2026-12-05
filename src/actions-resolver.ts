@@ -18,7 +18,6 @@ export type ClickActionKey =
   | 'action'
   | 'attention'
   | 'room'
-  | 'pass'
   | 'bar'
   | 'tab'
   | 'household-back'
@@ -33,7 +32,6 @@ export type ClickActionKey =
   | 'close-day'
   | 'settings-toggle'
   | 'switch-entity'
-  | 'cycle-entity'
   | 'lifetime-toggle'
   | 'history-tab'
   | 'fav-entity'
@@ -44,7 +42,10 @@ export type ClickActionKey =
   | 'diag-copy'
   | 'explain'
   | 'replay'
-  | 'map';
+  | 'map'
+  // v3.2 — clean dialog and the bar under the map
+  | 'clean-open' | 'clean-close' | 'clean-seg' | 'clean-tab' | 'clean-switch'
+  | 'clean-move' | 'clean-focus' | 'clean-clear' | 'clean-opt' | 'clean-take' | 'clean-start';
 
 /**
  * Priority-ordered selector → key table. The FIRST selector that the clicked
@@ -55,7 +56,18 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-action]', 'action'],
   ['[data-attention]', 'attention'], // v3.1 — header "⚠ n" opens Care
   ['[data-room]', 'room'],
-  ['[data-pass]', 'pass'],
+  // v3.2 — clean dialog, the bar under the map, the Care tab's way in
+  ['[data-clean-open]', 'clean-open'],
+  ['[data-clean-close]', 'clean-close'],
+  ['[data-clean-seg]', 'clean-seg'],
+  ['[data-clean-tab]', 'clean-tab'],
+  ['[data-clean-switch]', 'clean-switch'],
+  ['[data-clean-move]', 'clean-move'],
+  ['[data-clean-focus]', 'clean-focus'],
+  ['[data-clean-clear]', 'clean-clear'],
+  ['[data-clean-opt]', 'clean-opt'],
+  ['[data-clean-take]', 'clean-take'],
+  ['[data-clean-start]', 'clean-start'],
   ['[data-bar]', 'bar'],
   ['[data-tab]', 'tab'],
   ['[data-household-back]', 'household-back'],
@@ -72,7 +84,6 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-close-day]', 'close-day'],
   ['[data-settings-toggle]', 'settings-toggle'],
   ['[data-switch-entity]', 'switch-entity'],
-  ['[data-cycle-entity]', 'cycle-entity'],
   ['[data-lifetime-toggle]', 'lifetime-toggle'],
   ['[data-history-tab]', 'history-tab'],
   ['[data-fav-entity]', 'fav-entity'],

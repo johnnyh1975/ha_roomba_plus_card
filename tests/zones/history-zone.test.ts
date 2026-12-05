@@ -890,7 +890,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           [`image.${n}_map`]: mapImageState,
         }),
         baseConfig, { ...coverageCaps, hasAlignment: true }, n,
-        { ...emptyState, historyTab: 'coverage', mapSelectedRooms: new Set(['Kitchen']) }, false,
+        { ...emptyState, historyTab: 'coverage', mapSelectedRooms: new Map([['Kitchen', 1]]) }, false,
       );
       const kitchenPoly = html.match(/<polygon[^>]*data-room-poly="Kitchen"[^>]*>/)?.[0] ?? '';
       const hallwayPoly = html.match(/<polygon[^>]*data-room-poly="Hallway"[^>]*>/)?.[0] ?? '';

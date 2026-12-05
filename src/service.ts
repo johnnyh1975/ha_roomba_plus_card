@@ -51,3 +51,16 @@ export async function describeServiceError(hass: HomeAssistant, e: unknown): Pro
   if (typeof err.message === 'string' && err.message.trim() !== '') return err.message;
   return t(resolveLang(hass.language), 'card.sendCommandUnclear');
 }
+
+/**
+ * v3.2 (B4, R3): an action that answers (`plan_clean`). HA's frontend has no
+ * `callService` with a response, so it goes over the websocket with
+ * `return_response`; an answer without a response is an error.
+ */
+export async function callServiceWithResponse<T>(
+  hass: HomeAssistant, domain: string, service: string, data: Record<string, unknown>,
+): Promise<T> {
+  const r = await hass.callWS({ type: 'call_service', domain, service, service_data: data, return_response: true }) as { response?: T } | null;
+  if (!r || r.response === undefined) throw new Error(`${domain}.${service} gave no response`);
+  return r.response;
+}

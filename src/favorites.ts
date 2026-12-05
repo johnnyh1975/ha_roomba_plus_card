@@ -17,10 +17,8 @@
  * Pure functions (no DOM) so they are unit-testable; the card wires taps via
  * the delegated [data-fav-id] / [data-fav-entity] handlers.
  */
-import { HomeAssistant, CardConfig } from './types.js';
+import { HomeAssistant } from './types.js';
 import { robot } from './registry.js';
-import { esc } from './utils.js';
-import { t, resolveLang } from './i18n/index.js';
 
 export interface FavoriteItem {
   name: string;
@@ -83,32 +81,4 @@ export function favoriteList(hass: HomeAssistant, robotName: string): FavoriteIt
   return favoriteEntityIds(hass, robotName)
     .map(id => ({ entityId: id, name: favoriteLabel(hass, id, robotName) }))
     .filter(f => !isInternalFavoriteName(f.name));
-}
-
-/**
- * Render the favourites row. Returns '' when no favourites exist, so the
- * caller can include it unconditionally.
- */
-export function renderFavorites(hass: HomeAssistant, _config: CardConfig, robotName: string): string {
-  const items = favoriteList(hass, robotName);
-  if (items.length === 0) return '';
-
-  const buttons = items
-    .map((f) => {
-      const label = esc(f.name);
-      const target = f.favoriteId !== undefined
-        ? `data-fav-id="${esc(f.favoriteId)}"`
-        : `data-fav-entity="${esc(f.entityId ?? '')}"`;
-      // v3.1 (U32): the visible name is the button's name; the star is decoration.
-      return `<button class="rpc-fav-btn" ${target}><span aria-hidden="true">★</span> ${label}</button>`;
-    })
-    .join('');
-
-  return `
-    <div class="rpc-settings-divider"></div>
-    <div class="rpc-fav-section">
-      <div class="rpc-fav-label">${t(resolveLang(hass.language), 'favorites.label')}</div>
-      <div class="rpc-fav-row">${buttons}</div>
-    </div>
-  `;
 }

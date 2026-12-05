@@ -26,8 +26,8 @@ export interface CardConfig {
   // ── v2.0 ──────────────────────────────────────────────────────────────────
   /** 'standalone' (default): card owns the Map tab and room selection.
    *  'companion': card assumes an external map card (e.g. XVMC) handles the
-   *  spatial view and room selection — Map tab is hidden, header room picker
-   *  is disabled. Cannot be auto-detected; the user opts in explicitly. */
+   *  spatial view and room selection — Map tab is hidden, the header's
+   *  "Choose …" (clean dialog) is hidden. Cannot be auto-detected; the user opts in explicitly. */
   mode?: 'standalone' | 'companion';
   /** Optional override for which tab is shown on first render.
    *  Default: 'map' for standalone SMART/EPHEMERAL, 'history' otherwise.
@@ -441,6 +441,9 @@ export interface HomeAssistant {
    *  (here `exceptions`) and resolves with a localize that knows them. */
   loadBackendTranslation?(category: string, integration?: string): Promise<(key: string, values?: Record<string, unknown>) => string>;
   callWS(msg: Record<string, unknown>): Promise<unknown>;
+  /** HA frontend: the registered actions per domain. Optional for test
+   *  harnesses; v3.2 checks it for `roomba_plus.plan_clean`. */
+  services?: Record<string, Record<string, unknown>>;
   fetchWithAuth(url: string, init?: RequestInit): Promise<Response>;
   language: string;
   /** v3.0.1 (#30): the user's locale profile settings. `first_weekday` is

@@ -5,9 +5,14 @@ Better Xiaomi Vacuum Map Card
 https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card
 (a fork of https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card)
 
-Used in: src/room-pill-palette.ts (from src/model/room-pill-palette.ts,
-commit 567298f22832ef2ecdfeeaff7811fc53642c1e04) and its tests,
-tests/room-pill-palette.test.ts.
+Used in (all from commit 567298f22832ef2ecdfeeaff7811fc53642c1e04):
+- src/room-pill-palette.ts (from src/model/room-pill-palette.ts) and its
+  tests, tests/room-pill-palette.test.ts;
+- src/active-room-run.ts (from src/model/active-room-run.ts, in part) and
+  four of its tests in tests/active-room-run.test.ts (from
+  test/regressions/active-room-run.test.ts).
+- src/map-view-store.ts (from src/model/map-view-store.ts, in part) and
+  tests/map-view-store.test.ts (after test/map-view-store.test.ts).
 
 MIT License
 

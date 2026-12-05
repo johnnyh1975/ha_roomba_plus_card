@@ -406,15 +406,43 @@ export function batteryRole(hass: HomeAssistant, n: string, r: RobotEntities = r
 
 export type CleanSwitchKey = 'edge_clean' | 'always_finish' | 'gentle_mode';
 
+/** What `clean_room`/`clean_zone` take as `cleaning_mode` (services.yaml). */
+export type CleaningMode = 'vacuum' | 'mop' | 'vacuum_and_mop' | 'vacuum_then_mop';
+
 export interface CleanOptionsRole {
-  /** `select.*_cleaning_passes` (Classic). */
+  /** `select.*_cleaning_passes` (Classic) — the standing setting. */
   passes: { id: string; state: string } | null;
   /** On/off settings that shape how the robot cleans. */
   switches: { key: CleanSwitchKey; id: string; on: boolean }[];
   /** Carpet boost; since integration 4.2.15 only where the robot reports
    *  the capability. A row left `unavailable` counts as absent (v2.5.0 F9). */
   carpetBoost: { id: string; state: string; options: string[] } | null;
+  /** v3.2 (R2): what can be chosen for one run (clean dialog). Nothing
+   *  here writes a setting; the values go with `clean_room`/`clean_zone`. */
+  run: {
+    /** Modes the robot can do; empty: no choice to offer. The cleaning-mode
+     *  select's options where it has more than one (the integration filters
+     *  them by the robot's capability); a Classic combo (pad and brush)
+     *  without that select: all four. A vacuum or a Braava: none. */
+    modes: CleaningMode[];
+    /** The robot's own current mode, as the default. */
+    currentMode: CleaningMode | null;
+    /** Two passes can be asked for (passes select or Prime two-pass switch). */
+    twoPass: boolean;
+    /** The robot's own two-pass setting, for "as set". */
+    twoPassNow: boolean | null;
+    /** Pad wetness 1–3 (`clean_room`: Classic mopping robots). */
+    wetness: boolean;
+    wetnessNow: string | null;
+    /** Smart scrub (`smart_scrub`): offered where the robot mops. The
+     *  integration has no standing setting for it — "as set" leaves the
+     *  robot's own per-room choice. */
+    smartScrub: boolean;
+  };
 }
+
+const MODES: CleaningMode[] = ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop'];
+const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
 export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {
   const sw = (key: CleanSwitchKey, s: HAState | undefined, id: string | null) =>
@@ -424,6 +452,21 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const passesId = r.id('select', 'cleaning_passes');
   const carpet = r.st('select', 'carpet_boost_select');
   const carpetId = r.id('select', 'carpet_boost_select');
+  // v3.2 (R2): per-run choices.
+  const isPrime = r.generation === 'prime';
+  const modeSel = r.st('select', 'prime_cleaning_mode');
+  const modeOpts = live(modeSel) && Array.isArray(modeSel.attributes?.options)
+    ? (modeSel.attributes.options as unknown[]).filter(isMode) : [];
+  const classicCombo = !isPrime && !!r.st('sensor', 'mop_pad') && !!r.st('sensor', 'brush_remaining_hours');
+  const modes: CleaningMode[] = modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
+  const currentMode = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
+  const primeTwoPass = r.st('switch', 'prime_two_pass');
+  // The passes select's options are "Auto", "One pass", "Two passes"
+  // (select.py OPT_*); "Auto" lets the robot decide — no yes or no.
+  const twoPassNow = live(primeTwoPass) ? primeTwoPass.state === 'on'
+    : live(passes) ? (passes.state === 'Two passes' ? true : passes.state === 'One pass' ? false : null) : null;
+  const wet = r.st('select', 'reusable_pad_wetness') ?? r.st('select', 'disposable_pad_wetness');
+  const wetness = !isPrime && live(wet);
   return {
     passes: passes && passesId ? { id: passesId, state: passes.state } : null,
     switches: [
@@ -434,7 +477,87 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
     carpetBoost: carpet && carpetId && carpet.state !== 'unavailable'
       ? { id: carpetId, state: carpet.state, options: Array.isArray(carpet.attributes?.options) ? carpet.attributes.options.map(String) : [] }
       : null,
+    run: {
+      modes,
+      currentMode,
+      twoPass: live(passes) || live(primeTwoPass),
+      twoPassNow,
+      wetness,
+      wetnessNow: wetness ? wet!.state : null,
+      smartScrub: modes.some(m => m !== 'vacuum') || wetness,
+    },
   };
+}
+
+// ── segments: what the clean dialog lists (v3.2, R1) ─────────────────────
+
+export interface Segment {
+  /** Stable key: the room's id on the rooms map where known, so a renamed
+   *  room keeps its place in a selection (X3); else `name:<name>`. */
+  key: string;
+  /** What `clean_room` / `clean_zone` is sent (the select's own name). */
+  name: string;
+  kind: 'room' | 'zone';
+  /** Classic: the room a zone lies in (`zone_room`, integration 4.6.3). */
+  parent: string | null;
+  icon: string | null;
+  areaM2: number | null;
+}
+
+export interface SegmentsRole {
+  /** Rooms in the select's order, each followed by its zones (Classic);
+   *  zones without a room, and Prime zones, at the end. */
+  segments: Segment[];
+  /** Classic: zones go into `clean_room` with the rooms. Prime: a zone run
+   *  goes through `clean_zone`, alone (until Plan I19). */
+  zonesWithRooms: boolean;
+}
+
+export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): SegmentsRole {
+  const isPrime = r.generation === 'prime';
+  const selId = isPrime ? r.id('select', 'prime_zone_select') : zoneSelectId(hass, n);
+  const sel = selId ? hass.states[selId] : undefined;
+  if (!sel || sel.state === 'unavailable') return { segments: [], zonesWithRooms: !isPrime };
+  const options = Array.isArray(sel.attributes?.options) ? (sel.attributes.options as unknown[]).map(String) : [];
+  const segType = objAttr<string>(sel, 'segment_type');
+  const zoneRoom = objAttr<string>(sel, 'zone_room');
+  const icons = objAttr<string>(sel, 'region_icons');
+  const areas = objAttr<number>(sel, 'region_areas_m2');
+  const floors = objAttr<string>(sel, 'segment_map');
+  const robotFloor = typeof sel.attributes?.robot_on_map === 'string' ? sel.attributes.robot_on_map as string : null;
+
+  // Ids from the rooms map (both generations): {id: {name}}.
+  const mapRooms = objAttr<{ name?: string }>(r.st('image', 'rooms_map'), 'rooms');
+  const idByName = new Map<string, string>();
+  for (const [id, v] of Object.entries(mapRooms)) if (v?.name) idByName.set(v.name, id);
+
+  const prime = isPrime ? new Set(roomsRole(hass, n, r).rooms) : null;
+  const kindOf = (o: string): 'room' | 'zone' => {
+    if (segType[o] === 'zone' || segType[o] === 'room') return segType[o] as 'room' | 'zone';
+    if (prime) return prime.has(o) ? 'room' : 'zone';
+    return 'room';
+  };
+  // Prime: the floor the robot is on (one clean_room cannot span floors).
+  const onFloor = (o: string) => !isPrime || !robotFloor || !floors[o] || floors[o] === robotFloor;
+  const seg = (o: string): Segment => ({
+    key: idByName.has(o) ? `id:${idByName.get(o)}` : `name:${o}`,
+    name: o,
+    kind: kindOf(o),
+    parent: !isPrime && kindOf(o) === 'zone' && typeof zoneRoom[o] === 'string' ? zoneRoom[o] : null,
+    icon: typeof icons[o] === 'string' ? icons[o] : null,
+    areaM2: typeof areas[o] === 'number' ? areas[o] : null,
+  });
+  const all = options.filter(onFloor).map(seg);
+  const rooms = all.filter(s => s.kind === 'room');
+  const zones = all.filter(s => s.kind === 'zone');
+  const ordered: Segment[] = [];
+  for (const room of rooms) {
+    ordered.push(room);
+    if (!isPrime) ordered.push(...zones.filter(z => z.parent === room.name));
+  }
+  const roomNames = new Set(rooms.map(x => x.name));
+  ordered.push(...zones.filter(z => isPrime || !z.parent || !roomNames.has(z.parent)));
+  return { segments: ordered, zonesWithRooms: !isPrime };
 }
 
 // ── whole model ───────────────────────────────────────────────────────────

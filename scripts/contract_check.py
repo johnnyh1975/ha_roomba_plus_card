@@ -51,7 +51,12 @@ SUFFIX_KEY_RE = re.compile(r"\[\s*/[^/]+/\s*,\s*'(\w+)'\s*(?:,\s*'(\w+)')?\s*\]"
 # leading argument before the domain is allowed. (3.1 nearly lost
 # clean_room and run_favorite from the guard when the call shape changed —
 # tests/service-contract.test.ts now checks the payloads at run time too.)
-SERVICE_RE = re.compile(r"(?:callService|runService)\(\s*(?:[^,()'{}]+,\s*|'[\w:-]+'\s*,\s*)?'roomba_plus'\s*,\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
+SERVICE_RE = re.compile(r"(?:callService(?:WithResponse(?:<[^(]*?>)?)?|runService)\(\s*(?:[^,()'{}]+,\s*|'[\w:-]+'\s*,\s*)?'roomba_plus'\s*,\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
+# v3.2: the clean dialog builds its request as data (clean-draft.ts):
+# `service: 'clean_room', data: { … }`, with the run's options collected
+# as `opts.<field> = …` and sent with either action.
+DRAFT_RE = re.compile(r"service:\s*'(\w+)'\s*,\s*data:\s*\{([^}]*)\}")
+OPTS_RE = re.compile(r"\bopts\.(\w+)\s*=")
 RESET_RE = re.compile(r"resetService:\s*'(\w+)'|data-service=\"(\w+)\"")
 NAMED_SVC_RE = re.compile(r"'roomba_plus\.(\w+)'")
 FIELD_RE = re.compile(r"(\w+)\s*:")
@@ -89,6 +94,10 @@ def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
         for action, body in SERVICE_RE.findall(text):
             fields = {f for f in FIELD_RE.findall(body) if f != "entity_id"}
             services.setdefault(action, set()).update(fields)
+        opts = set(OPTS_RE.findall(text))
+        for action, body in DRAFT_RE.findall(text):
+            fields = {f for f in FIELD_RE.findall(body) if f != "entity_id"}
+            services.setdefault(action, set()).update(fields | opts)
         for a, b in RESET_RE.findall(text):
             services.setdefault(a or b, set())
         # Action names shown to the user (maintenance links, ⚙ tab).

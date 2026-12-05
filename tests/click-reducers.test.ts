@@ -9,7 +9,6 @@ import { clickReducer, isPureClickKey, ClickState } from '../src/click-reducers'
 
 function baseState(over: Partial<ClickState> = {}): ClickState {
   return {
-    selectedRooms: new Set<string>(),
     activeTab: 'map',
     tabCollapsed: false,
     viewMode: 'robot',
@@ -39,26 +38,16 @@ describe('isPureClickKey', () => {
     expect(isPureClickKey('heatmap-cell')).toBe(true);
   });
   it('rejects effectful keys', () => {
-    for (const k of ['action', 'pass', 'reset', 'hold-action', 'switch-entity', 'cycle-entity', 'fav-entity']) {
+    for (const k of ['action', 'clean-seg', 'clean-start', 'reset', 'hold-action', 'switch-entity', 'cycle-entity', 'fav-entity']) {
       expect(isPureClickKey(k)).toBe(false);
     }
   });
 });
 
-describe('room / room-overlay toggle', () => {
-  it('adds an unselected room', () => {
-    const s = baseState();
-    const patch = clickReducer('room', s, { room: 'Kitchen' });
-    expect(patch.selectedRooms!.has('Kitchen')).toBe(true);
-  });
-  it('removes a selected room', () => {
-    const s = baseState({ selectedRooms: new Set(['Kitchen']) });
-    clickReducer('room', s, { room: 'Kitchen' });
-    expect(s.selectedRooms.has('Kitchen')).toBe(false);
-  });
-  it('room-overlay with no room is a no-op', () => {
-    const s = baseState();
-    expect(clickReducer('room-overlay', s, {})).toEqual({});
+describe('room taps are not pure (v3.2)', () => {
+  it('room / room-overlay go to the card, which puts them in the clean draft', () => {
+    expect(isPureClickKey('room')).toBe(false);
+    expect(isPureClickKey('room-overlay')).toBe(false);
   });
 });
 

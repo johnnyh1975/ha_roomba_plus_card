@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+/**
+ * v3.2 (R1–R3): the clean dialog as markup — what it offers, what it says
+ * before a start, and what it would send. The card's handling (open, Esc,
+ * focus, start) is in tests/roomba-plus-card.test.ts.
+ */
+import { describe, it, expect } from 'vitest';
+import { renderCleanDialog, precheck, startLabel, tabOwnsOp, CleanDialogProps, CLEAN_RUN_OP } from '../../src/dialogs/clean-dialog';
+import { emptyDraft, toggle, setTab, CleanDraft } from '../../src/clean-draft';
+import type { Segment, ReadinessRole } from '../../src/robot-model';
+import { toHtml, fakeOps } from '../lit-string';
+
+const room = (name: string, id?: string): Segment =>
+  ({ key: id ? `id:${id}` : `name:${name}`, name, kind: 'room', parent: null, icon: null, areaM2: null });
+const zone = (name: string, parent: string | null = null): Segment =>
+  ({ key: `name:${name}`, name, kind: 'zone', parent, icon: null, areaM2: null });
+
+const K = room('Kitchen', '1'), H = room('Hall', '2'), T = zone('Under table', 'Kitchen'), R = zone('Rug');
+const classic = { segments: [K, T, H, R], zonesWithRooms: true };
+
+const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, maintenanceDue: false, notReady: null };
+const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessNow: null, smartScrub: false };
+
+function props(over: Partial<CleanDialogProps> = {}): CleanDialogProps {
+  return {
+    lang: 'en', locale: 'en', timeZone: 'UTC', entityId: 'vacuum.j9', robotLabel: 'j9',
+    draft: emptyDraft(), segs: classic, run: noRun, readiness: ready, connectivity: { state: 'ok' },
+    favorites: [], canRepeat: false, overdue: [], hasSuggestions: false, plan: null,
+    ops: fakeOps(), confirmPending: null, ...over,
+  } as CleanDialogProps;
+}
+const draftOf = (...segs: Segment[]): CleanDraft => segs.reduce((d, s) => toggle(d, s.key, classic.segments, true), emptyDraft());
+const html = (p: CleanDialogProps) => toHtml(renderCleanDialog(p));
+
+describe('clean dialog — rooms tab', () => {
+  it('Classic zones sit under their room; zones without a room in their own group', () => {
+    const h = html(props());
+    expect(h.indexOf('Kitchen')).toBeLessThan(h.indexOf('Under table'));
+    expect(h.indexOf('Under table')).toBeLessThan(h.indexOf('Hall'));
+    expect(h).toMatch(/rpc-clean-row--sub[^]*Under table/);
+    expect(h).toMatch(/Zones[^]*Rug/);
+  });
+
+  it('picked segments carry their number; the start button names them', () => {
+    const h = html(props({ draft: draftOf(H, K) }));
+    const hall = h.match(/<button[^>]*data-clean-seg="id:2"[^>]*>/)?.[0] ?? '';
+    expect(hall).toContain('aria-pressed="true"');
+    expect(hall).toContain('Hall, number 1 in the order');
+    expect(h).toContain('Clean Hall, Kitchen');
+  });
+
+  it('nothing picked: the start button is disabled and asks to choose', () => {
+    const h = html(props());
+    expect(h.match(/<button[^>]*data-clean-start[^>]*>/)?.[0]).toContain('disabled');
+    expect(h).toContain('Choose rooms');
+  });
+
+  it('a room gone from the map is struck through, named, not counted', () => {
+    const d = draftOf(K, H);
+    const h = html(props({ draft: d, segs: { segments: [H], zonesWithRooms: true } }));
+    expect(h).toContain('rpc-clean-chip--stale');
+    expect(h).toContain('1 room is no longer on the map');
+    expect(h).toContain('Clean Hall<');
+  });
+
+  it('Prime: a zone tapped beside rooms asks before switching (E5)', () => {
+    const P = zone('Carpet');
+    const segs = { segments: [K, P], zonesWithRooms: false };
+    const d = toggle(toggle(emptyDraft(), K.key, segs.segments, false), P.key, segs.segments, false);
+    const h = html(props({ draft: d, segs }));
+    expect(h).toContain('Clean only Carpet?');
+    expect(h).toContain('data-clean-switch="yes"');
+  });
+
+  it('options show only what the robot can do; "as set" names the setting', () => {
+    expect(html(props({ draft: draftOf(K) }))).not.toContain('data-clean-opt');
+    const h = html(props({ draft: draftOf(K), run: { ...noRun, twoPass: true, twoPassNow: false, modes: ['vacuum', 'mop'], currentMode: 'mop' } }));
+    expect(h).toContain('data-clean-opt="twoPass"');
+    expect(h).toContain('As set (1×)');
+    expect(h).toContain('data-clean-opt="mode"');
+    expect(h).not.toContain('data-clean-opt="wetness"');
+    expect(h).not.toContain('data-clean-opt="smartScrub"');
+    expect(html(props({ draft: draftOf(K), run: { ...noRun, smartScrub: true } }))).toContain('data-clean-opt="smartScrub"');
+  });
+
+  it('the plan line: duration and end; rooms without an estimate named', () => {
+    const plan = { loading: false, totalSec: 1500, end: '2026-12-05T10:30:00+00:00', withoutEstimate: ['Hall'] };
+    const h = html(props({ draft: draftOf(K, H), plan }));
+    expect(h).toContain('about 25 min');
+    expect(h).toContain('10:30');
+    expect(h).toContain('No estimate yet for Hall.');
+    expect(html(props({ draft: draftOf(K), plan: { ...plan, loading: true } }))).toContain('Estimating');
+  });
+
+  it('a refused start stays in the dialog with the reason', () => {
+    const h = html(props({ draft: draftOf(K), ops: fakeOps({ error: 'Unknown room(s): Kitchen', errorKey: CLEAN_RUN_OP }) }));
+    expect(h).toContain('Unknown room(s): Kitchen');
+    // negative control: another operation's error is not shown here
+    expect(html(props({ draft: draftOf(K), ops: fakeOps({ error: 'Pause refused', errorKey: 'pause' }) }))).not.toContain('Pause refused');
+  });
+});
+
+describe('clean dialog — before the start (R3)', () => {
+  it('no contact blocks; the start stays disabled', () => {
+    const p = props({ draft: draftOf(K), connectivity: { state: 'no_contact' } });
+    expect(precheck(p).block).not.toBeNull();
+    expect(html(p).match(/<button[^>]*data-clean-start[^>]*>/)?.[0]).toContain('disabled');
+  });
+
+  it('a full bin only warns; the start stays possible', () => {
+    const p = props({ draft: draftOf(K), readiness: { ...ready, bin: 'full' } });
+    expect(precheck(p)).toEqual({ block: null, warn: [expect.stringContaining('ull')] });
+    expect(html(p).match(/<button[^>]*data-clean-start[^>]*>/)?.[0]).not.toContain('disabled');
+  });
+
+  it('Prime: a fault with no possible mode blocks; mop wanted but only vacuum possible warns', () => {
+    const blocked = { ...ready, startBlock: { reason: 'Tank missing', availableModes: [] } } as unknown as ReadinessRole;
+    expect(precheck(props({ readiness: blocked })).block).toBe('Tank missing');
+    const vacOnly = { ...ready, startBlock: { reason: 'Pad missing', availableModes: ['vacuum'] } } as unknown as ReadinessRole;
+    let d = draftOf(K);
+    d = { ...d, options: { ...d.options, mode: 'mop' } };
+    expect(precheck(props({ readiness: vacOnly, draft: d })).warn.length).toBe(1);
+    expect(precheck(props({ readiness: vacOnly, draft: draftOf(K) })).warn).toEqual([]);
+  });
+});
+
+describe('clean dialog — start label', () => {
+  it('two names in full, more as "+n"', () => {
+    expect(startLabel(['Kitchen', 'Hall'], 'en')).toBe('Clean Kitchen, Hall');
+    expect(startLabel(['Kitchen', 'Hall', 'Bath', 'Office'], 'en')).toBe('Clean Kitchen, Hall +2');
+  });
+});
+
+describe('clean dialog — favourites and suggestions', () => {
+  it('favourites start on a tap (data-fav-id); repeat last when offered', () => {
+    const h = html(props({ draft: setTab(emptyDraft(), 'favorites'), canRepeat: true, favorites: [{ favoriteId: '42', name: 'After dinner' }] }));
+    expect(h).toContain('data-fav-id="42"');
+    expect(h).toContain('data-action="repeat-last"');
+    expect(h).not.toContain('data-clean-start');
+  });
+
+  it('suggestions: the integration chooses; overdue rooms can be taken over', () => {
+    const h = html(props({ draft: setTab(emptyDraft(), 'suggestions'), hasSuggestions: true, overdue: ['Bath', 'Kitchen'] }));
+    expect(h).toContain('data-service="clean_overdue_rooms"');
+    expect(h).toContain('data-clean-take="overdue"');
+    expect(h).toContain('Bath, Kitchen');
+    expect(h).toContain('data-service="auto_clean_dirty_rooms"');
+  });
+
+  it('nothing overdue: no overdue start and nothing to take over', () => {
+    const h = html(props({ draft: setTab(emptyDraft(), 'suggestions'), hasSuggestions: true, overdue: [] }));
+    expect(h).not.toContain('clean_overdue_rooms');
+    expect(h).not.toContain('data-clean-take');
+  });
+
+  it('each tab shows the refusals of what it started', () => {
+    expect(tabOwnsOp('favorites', 'favorite')).toBe(true);
+    expect(tabOwnsOp('favorites', 'press:button.x')).toBe(true);
+    expect(tabOwnsOp('suggestions', 'reset:overdue-clean')).toBe(true);
+    expect(tabOwnsOp('suggestions', 'favorite')).toBe(false);
+    expect(tabOwnsOp('rooms', CLEAN_RUN_OP)).toBe(true);
+    const h = html(props({ draft: setTab(emptyDraft(), 'favorites'), favorites: [{ favoriteId: '1', name: 'A' }],
+      ops: fakeOps({ error: 'Favourite refused', errorKey: 'favorite' }) }));
+    expect(h).toContain('Favourite refused');
+  });
+});

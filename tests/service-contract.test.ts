@@ -38,6 +38,7 @@ async function cardRecording(): Promise<{ el: Awaited<ReturnType<typeof mountCar
   const hass = makeHass({
     'vacuum.roomba': st('docked', { friendly_name: 'R' }),
     'select.roomba_cleaning_passes': st('two'),
+    'select.roomba_smart_zone_select': st('Kitchen', { options: ['Kitchen', 'Hall'] }),
   });
   hass.callWS = entryWS() as HomeAssistant['callWS'];
   hass.callService = (async (d: string, s: string, data: Record<string, unknown>) => { calls.push([d, s, data]); }) as HomeAssistant['callService'];
@@ -61,12 +62,38 @@ describe('service payloads match the integration (B6)', () => {
     expect(Object.keys(fixture.services).length).toBeGreaterThan(20);
   });
 
-  it('clean_room: rooms and order', async () => {
+  it('clean_room: rooms in tap order, ordered, with this run\'s options (v3.2)', async () => {
     const { el, calls } = await cardRecording();
-    el.selectedRooms = new Set(['Kitchen', 'Hall']);
-    await el.runCleanSelected();
+    for (const [k, v] of [['clean-seg', 'name:Hall'], ['clean-seg', 'name:Kitchen']] as const) {
+      const b = document.createElement('button');
+      b.setAttribute('data-clean-seg', v);
+      el.dispatchClick(k, b);
+    }
+    const opt = document.createElement('button');
+    opt.setAttribute('data-clean-opt', 'twoPass');
+    opt.setAttribute('data-clean-val', 'true');
+    el.dispatchClick('clean-opt', opt);
+    await el.runCleanRun();
     const call = calls.find(c => c[1] === 'clean_room');
-    expect(call?.[2]).toEqual({ entity_id: 'vacuum.roomba', room_name: ['Kitchen', 'Hall'], ordered: false });
+    expect(call?.[2]).toEqual({ entity_id: 'vacuum.roomba', room_name: ['Hall', 'Kitchen'], ordered: true, two_pass: true });
+    checkAgainstIntegration(calls);
+  });
+
+  it('clean_zone: a Prime zone run (v3.2, #256)', async () => {
+    const calls: Call[] = [];
+    const hass = makeHass({
+      'vacuum.roomba': st('docked', { friendly_name: 'R' }),
+      'binary_sensor.roomba_prime_start_blocked': st('off'),   // marks a Prime robot
+      'select.roomba_prime_zone_select': st('Kitchen', { options: ['Kitchen', 'Carpet'], segment_type: { Kitchen: 'room', Carpet: 'zone' } }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    hass.callService = (async (d: string, sv: string, data: Record<string, unknown>) => { calls.push([d, sv, data]); }) as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.roomba', show_history: false }, hass);
+    const b = document.createElement('button');
+    b.setAttribute('data-clean-seg', 'name:Carpet');
+    el.dispatchClick('clean-seg', b);
+    await el.runCleanRun();
+    expect(calls.find(c => c[1] === 'clean_zone')?.[2]).toEqual({ entity_id: 'vacuum.roomba', zone_name: ['Carpet'] });
     checkAgainstIntegration(calls);
   });
 

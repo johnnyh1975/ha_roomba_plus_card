@@ -537,7 +537,7 @@ function renderPrimeParts(hass: HomeAssistant, n: string, lang: string): string 
 // for roomba_plus.auto_clean_dirty_rooms (SMART-ORDER) — a different signal
 // (dirt index) than Clean overdue's rooms_overdue, hence its own button
 // rather than folding into the existing one.
-function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: string, state: HealthZoneState): string {
+function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: string, _state: HealthZoneState): string {
   if (!caps.hasRoomsOverdue) return '';
 
   const entity = hass.states[roomsOverdueId(hass, n) ?? ''];
@@ -602,48 +602,13 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
       ).join('')}</div>`
     : '';
 
-  // v2.3.0 — "Clean overdue" trigger. Reuses the existing generic
-  // data-reset/data-service mechanism (dispatchClick's 'reset' case) rather
-  // than adding a bespoke click case: that handler already calls any
-  // roomba_plus.* service with entity_id: activeRobot and tracks
-  // loading/error by a string key. Hidden entirely when nothing is
-  // overdue — the service itself no-ops safely, but showing an action
-  // button for "nothing to do" is poor UX, not a safety concern.
-  const isCleaning = state.resetting === 'overdue-clean';
-  const cleanBtnHtml = overdueRooms.length > 0 ? `
-    <button class="rpc-btn rpc-btn-secondary rpc-rooms-overdue-btn${isCleaning ? ' rpc-btn-loading' : ''}"
-            data-reset="overdue-clean" data-service="clean_overdue_rooms"
-            ${isCleaning ? 'disabled' : ''}>
-      ${isCleaning ? '<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>' : t(lang, 'health.cleanOverdueBtn')}
-    </button>
-    ${state.resetError === 'overdue-clean' ? `<div class="rpc-send-error">${t(lang, 'health.couldntStart')}</div>` : ''}
-  ` : '';
-
-  // v2.4.0 — "Auto-clean dirty rooms" trigger (integration's SMART-ORDER
-  // service, the sibling of clean_overdue_rooms — same entity_id +
-  // optional max_rooms schema, same generic data-reset/data-service
-  // plumbing). Deliberately NOT gated on any "is something dirty" signal
-  // the way Clean overdue is on overdueRooms.length: no per-room dirt-
-  // index attribute is exposed to the card, and unlike
-  // clean_overdue_rooms (a true no-op when nothing qualifies — verified
-  // against source), auto_clean_dirty_rooms always starts a mission — a
-  // whole-house clean when no room passes the dirt-index trust gate.
-  // "Hide when it would no-op" therefore doesn't apply here; always shown
-  // once the ROOMS block itself renders (same hasRoomsOverdue tier gate).
-  // Own distinct reset key so the two buttons' loading/error states never
-  // collide.
-  const isAutoCleaningDirty = state.resetting === 'auto-clean-dirty';
-  // v3.0.3 (C18): two taps — the first only asks, since a tap here starts a
-  // mission, and a whole-home one when no room qualifies.
-  const confirmingDirty = state.confirmPending === 'auto-clean-dirty';
-  const autoCleanDirtyBtnHtml = `
-    <button class="rpc-btn rpc-btn-secondary rpc-rooms-overdue-btn${isAutoCleaningDirty ? ' rpc-btn-loading' : ''}"
-            data-reset="auto-clean-dirty" data-service="auto_clean_dirty_rooms"
-            ${isAutoCleaningDirty ? 'disabled' : ''}>
-      ${isAutoCleaningDirty ? '<svg class="rpc-spinner" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="31 63"/></svg>' : t(lang, confirmingDirty ? 'health.autoCleanDirtyConfirm' : 'health.autoCleanDirtyBtn')}
-    </button>
-    ${state.resetError === 'auto-clean-dirty' ? `<div class="rpc-send-error">${t(lang, 'health.couldntStart')}</div>` : ''}
-  `;
+  // v3.2 (R1): the two start buttons ("Clean overdue", "Auto-clean dirty
+  // rooms") moved into the clean dialog's suggestions, where the rooms can
+  // also be taken over into the selection. One way in from here.
+  const suggestionsHtml = `
+    <button class="rpc-btn rpc-btn-secondary rpc-rooms-overdue-btn" data-clean-open="suggestions" aria-haspopup="dialog">
+      ${t(lang, 'clean.careOpen')}
+    </button>`;
 
   return `
     <div class="rpc-health-divider"></div>
@@ -652,8 +617,7 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
       ${bodyHtml}
       ${dailyHtml}
       ${suggestedHtml}
-      ${cleanBtnHtml}
-      ${autoCleanDirtyBtnHtml}
+      ${suggestionsHtml}
     </div>
   `;
 }

@@ -55,7 +55,7 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-selected'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -64,16 +64,24 @@ export interface HeaderProps {
   robotName: string;
   todayMissionCount: number | null;
   missionData: DaySummary[] | null;
-  /** v2.0: whether the inline room picker (header "Rooms…") is open */
-  roomPickerOpen: boolean;
-  /** Rooms selected in the picker or on the map; > 0 swaps Start for
-   *  "Clean selected rooms". */
-  selectedRoomCount: number;
+  /** v3.2 (R1, E1): the robot has rooms to choose from — "Choose…" opens
+   *  the clean dialog beside "Whole home". */
+  canChoose: boolean;
   /** v2.1.0: the robot shown (multi-robot); falls back to config.entity. */
   activeRobot?: string;
   ops: OpsView;
   /** v3.1: what the Care tab has to say (`collectAlerts`, category health). */
   attentionCount: number;
+  /** v3.2 (R4): the rooms the card sent, in order, while that run lasts
+   *  (active-room-run.ts) — shown until the integration reports its own. */
+  sentRun?: string[] | null;
+}
+
+export type RunStepState = 'sent' | 'completed' | 'operating' | 'pending' | 'skipped';
+export interface RunLine {
+  /** `sent`: the order as sent; `observed`: as the integration follows it. */
+  source: 'sent' | 'observed';
+  steps: { room: string; state: RunStepState }[];
 }
 
 export type Rank = 'unavailable' | 'problem' | 'blocked' | 'offline' | 'active' | 'station' | 'ready';
@@ -85,8 +93,8 @@ export interface HeaderAction {
   mdi: string;
   emoji: string;
   primary?: boolean;
-  /** "Rooms…" toggles the picker. */
-  expanded?: boolean;
+  /** v3.2: "Choose…" opens a dialog. */
+  haspopup?: boolean;
 }
 
 export interface HeaderModel {
@@ -102,6 +110,8 @@ export interface HeaderModel {
   /** At most two lines of context (where it cleans, last cleaned, next run). */
   context: string[];
   progressPct: number | null;
+  /** v3.2 (R4): the room order of the run. */
+  run: RunLine | null;
   metrics: string[];
   battery: { level: number; charging: boolean; low: boolean } | null;
   attention: number;
@@ -192,7 +202,7 @@ export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Da
 
 /** What the header says, without markup. */
 export function headerModel(props: HeaderProps): HeaderModel {
-  const { hass, config, caps, robotName: n, selectedRoomCount, roomPickerOpen, todayMissionCount } = props;
+  const { hass, config, caps, robotName: n, todayMissionCount } = props;
   const lang = resolveLang(hass.language);
   const locale = hass.language || 'en';
   const entityId = props.activeRobot ?? config.entity;
@@ -342,7 +352,27 @@ export function headerModel(props: HeaderProps): HeaderModel {
       const estimate = Number.isNaN(avgRaw) || avgRaw <= 0 ? null : avgRaw;
       if (!Number.isNaN(pct)) progressPct = Math.max(0, Math.min(100, pct));
       else if (elapsed !== null && estimate !== null) progressPct = Math.min((elapsed / estimate) * 100, 95);
-      if (elapsed !== null && estimate !== null && estimate > elapsed) {
+      // v3.2: the time left from one source. With `mission_progress`, the
+      // integration's own estimate — the one its percentage and the
+      // `estimated_end_time` sensor come from (per room where it has the
+      // rooms' times, else its mean) — and none while it has none. Only
+      // without that sensor the card's own (average mission − elapsed).
+      const intRemaining = mp?.attributes?.estimated_remaining_min;
+      if (mp) {
+        if (typeof intRemaining === 'number' && Number.isFinite(intRemaining) && intRemaining > 0) {
+          const endSt = R.st('sensor', 'estimated_end_time')?.state;
+          const end = known(endSt) ? new Date(endSt) : null;
+          let endText: string | null = null;
+          if (end && !Number.isNaN(end.getTime())) {
+            try {
+              endText = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', ...(hass.config?.time_zone ? { timeZone: hass.config.time_zone } : {}) }).format(end);
+            } catch { endText = null; }
+          }
+          metrics.push(endText
+            ? t(lang, 'header.remainingUntil', { min: Math.round(intRemaining), time: endText })
+            : t(lang, 'header.remainingApprox', { min: Math.round(intRemaining) }));
+        }
+      } else if (elapsed !== null && estimate !== null && estimate > elapsed) {
         metrics.push(t(lang, 'header.remainingApprox', { min: Math.round(estimate - elapsed) }));
       }
       const area = typeof attrs.mission_area_sqft === 'number' ? attrs.mission_area_sqft : null;
@@ -380,6 +410,23 @@ export function headerModel(props: HeaderProps): HeaderModel {
     if (known(ver)) firmware = ver;
   }
 
+  // ── v3.2 (R4): the run's order — observed (`current_room`'s room_states,
+  // integration ≥ 4.6) while it runs, else what the card sent.
+  let run: RunLine | null = null;
+  const STEP: ReadonlySet<string> = new Set(['completed', 'operating', 'pending', 'skipped']);
+  const observed = rank === 'active' ? R.st('sensor', 'current_room')?.attributes?.room_states : undefined;
+  const steps = Array.isArray(observed)
+    ? (observed as unknown[]).flatMap(x => {
+        const o = x as { room?: unknown; state?: unknown };
+        return typeof o?.room === 'string' && typeof o.state === 'string' && STEP.has(o.state)
+          ? [{ room: o.room, state: o.state as RunStepState }] : [];
+      })
+    : [];
+  if (steps.length) run = { source: 'observed', steps };
+  else if (props.sentRun?.length && rank !== 'problem' && rank !== 'unavailable') {
+    run = { source: 'sent', steps: props.sentRun.map(room => ({ room, state: 'sent' as const })) };
+  }
+
   return {
     name: String(attrs.friendly_name ?? entityId),
     isMop: caps.isMop,
@@ -390,13 +437,34 @@ export function headerModel(props: HeaderProps): HeaderModel {
     details: details.filter(Boolean),
     context: context.slice(0, 2),
     progressPct,
+    run,
     metrics,
     battery: battery ? { ...battery, low: battery.level < 20 } : null,
     attention: props.attentionCount,
     firmware,
     cloudOffline: conn.state === 'cloud_offline',
-    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable, selectedRoomCount, roomPickerOpen }),
+    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable }),
   };
+}
+
+const STEP_GLYPH: Record<Exclude<RunStepState, 'sent'>, string> = {
+  completed: '✓', operating: '●', pending: '○', skipped: '⤼',
+};
+const STEP_WORD: Record<Exclude<RunStepState, 'sent'>, Parameters<typeof t>[1]> = {
+  completed: 'header.runCompleted', operating: 'header.runOperating', pending: 'header.runPending', skipped: 'header.runSkipped',
+};
+
+/** "Sent: ① Kitchen → ② Hall" / "Order: ✓ Kitchen → ● Hall → ○ Bath". */
+function renderRunLine(run: RunLine, lang: Lang): TemplateResult {
+  return html`
+    <div class="rpc-run-line">
+      <span class="rpc-run-label" id="rpc-run-label">${t(lang, run.source === 'sent' ? 'header.runSent' : 'header.runOrder')}</span>
+      <ol class="rpc-run" aria-labelledby="rpc-run-label">
+        ${run.steps.map((s, i) => html`<li class="rpc-run-step rpc-run-step--${s.state}">${s.state === 'sent'
+          ? html`<span class="rpc-room-num" aria-hidden="true">${i + 1}</span>`
+          : html`<span class="rpc-run-glyph" aria-hidden="true">${STEP_GLYPH[s.state]}</span><span class="rpc-visually-hidden">${t(lang, STEP_WORD[s.state])}: </span>`}${s.room}</li>`)}
+      </ol>
+    </div>`;
 }
 
 function modesLine(modes: string[], lang: Lang): string {
@@ -428,7 +496,7 @@ function supportsLocate(hass: HomeAssistant, entityId: string): boolean {
 
 function headerActions(a: {
   props: HeaderProps; lang: Lang; vacState: VacuumState; rank: Rank; recharging: boolean;
-  isEmptyingBin: boolean; unavailable: boolean; selectedRoomCount: number; roomPickerOpen: boolean;
+  isEmptyingBin: boolean; unavailable: boolean;
 }): HeaderAction[] {
   const { props, lang, vacState, rank } = a;
   const { hass, config, caps } = props;
@@ -456,15 +524,12 @@ function headerActions(a: {
       act('stop', 'header.stop', 'mdi:stop', '⏹')];
   }
   if (vacState === 'returning' || rank === 'offline') return [];
-  if (a.selectedRoomCount > 0) {
-    return [{ action: 'clean-selected', label: t(lang, 'header.startSelectedRooms', { count: a.selectedRoomCount }), mdi: 'mdi:play', emoji: '▶', primary: true }];
-  }
   const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
   const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', true)];
-  // "Rooms…" opens the multi-select picker that calls clean_room — SMART
-  // maps only (v2.0.2), and not in companion mode, where XVMC owns rooms.
-  if (config.mode !== 'companion' && caps.hasSmartZones) {
-    out.push({ ...act('toggle-room-picker', 'header.roomsEllipsis', 'mdi:floor-plan', '🗺'), expanded: a.roomPickerOpen });
+  // v3.2 (E1): "Choose…" opens the clean dialog (rooms, favorites,
+  // suggestions) — not in companion mode, where XVMC owns rooms.
+  if (config.mode !== 'companion' && props.canChoose) {
+    out.push({ ...act('open-clean', 'clean.choose', 'mdi:format-list-checks', '☰'), haspopup: true });
   }
   return out;
 }
@@ -506,6 +571,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
       ${m.details.map(d => html`<div class="rpc-state-detail">${d}</div>`)}
       ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
           aria-valuenow=${Math.round(m.progressPct)}><div class="rpc-progress-fill" style="width:${m.progressPct}%"></div></div>` : nothing}
+      ${m.run ? renderRunLine(m.run, lang) : nothing}
       ${m.context.map(c => html`<div class="rpc-context-line">${c}</div>`)}
       ${m.metrics.length ? html`<div class="rpc-context-line rpc-metrics">${m.metrics.join(' · ')}</div>` : nothing}
       ${m.firmware ? html`<div class="rpc-firmware-note" title=${m.firmware}>${t(lang, 'header.firmwareUpdatedTitle')}</div>` : nothing}
@@ -513,9 +579,9 @@ export function renderHeader(props: HeaderProps): TemplateResult {
         const busy = ops.busy(a.action);
         return html`<button class="rpc-btn${a.primary ? ' rpc-btn-primary' : ''}${busy ? ' rpc-btn-loading' : ''}"
           data-action=${a.action}
-          ?disabled=${anyPending && a.action !== 'toggle-room-picker'}
+          ?disabled=${anyPending && a.action !== 'open-clean'}
           aria-busy=${busy ? 'true' : 'false'}
-          aria-expanded=${a.expanded === undefined ? nothing : String(a.expanded)}>
+          aria-haspopup=${a.haspopup ? 'dialog' : nothing}>
           ${busy ? spinner() : icon(a.mdi, a.emoji)}<span>${a.label}</span>
         </button>`;
       })}</div>` : nothing}

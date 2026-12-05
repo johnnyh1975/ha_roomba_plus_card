@@ -1,0 +1,53 @@
+[Roomba+ Card](../../README.md) › [Documentation](../README.md) › Robots
+
+# Robots
+
+**Applies to:** all robots.
+
+The card works with every robot the [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus) sets up. It does not ask for a model: it looks at which entities the integration made for your robot and shows what they allow. A robot without a mop gets no mop options; a robot without a room map gets no room map.
+
+## Classic and Prime
+
+The integration talks to iRobot robots in two ways, and the docs use its names for them.
+
+| | Classic | Prime |
+|---|---|---|
+| Robots | 600, 900, i, s and j series, Braava jet m6 | Combo 205/405/505, Max 705 and other robots the integration sets up cloud-only |
+| Connection | Local, in your network; the iRobot cloud adds rooms, maps and favorites | Only through the iRobot cloud |
+| Commands | Answered in about a second | Can take several seconds — the card says "Still waiting for the robot…" |
+
+## What each robot shows
+
+| | 600 | 900 | i, s, j | Braava jet m6 | Prime |
+|---|---|---|---|---|---|
+| Header, start, pause, return | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Rooms in the clean dialog | — | — | ✅ ¹ | ✅ ¹ | ✅ |
+| Zones in the clean dialog | — | — | ✅ ¹ | ✅ ¹ | ✅ |
+| Favorites | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
+| Room map | — | — | ✅ ¹ | — | ✅ |
+| Coverage on the map | — | ✅ ² | ✅ ³ | — | in the picture |
+| Parts in Care | filter | ✅ | ✅ | pad and tank | ✅ |
+| Station in Care | — | — | where it has one | — | ✅ |
+| History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ ⁴ |
+| Overdue rooms | — | — | ✅ ¹ | — | ✅ ⁴ |
+| Several floors | — | — | — | — | ✅ |
+
+¹ With the iRobot cloud set up in the integration.
+² From the robot's own position data; a 980 on firmware 3.20 or later reports none.
+³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
+⁴ Integration 4.2.19 or later.
+
+Which options a run offers — mode, two passes, pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
+
+## Integration versions
+
+The card needs Roomba+ **4.2** and says so at the top of the card if it finds an older one. Newer versions bring more:
+
+| Version | What the card does with it |
+|---|---|
+| 4.2.19 | History, household summary and overdue rooms for installations with only Prime robots |
+| 4.2.20 | Robot position on the room map; a room with an alias can be tapped on the map |
+| 4.6 | How long a run will take, before the start; the room order while the robot cleans |
+| 4.7 | The room map lies on your theme's card colour |
+
+Home Assistant **2025.5** or later.

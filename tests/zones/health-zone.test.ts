@@ -1208,58 +1208,26 @@ describe('renderHealthZone() — v2.3.0 Rooms-Overdue widget', () => {
     expect(html).not.toBe('');
   });
 
-  // ── "Clean overdue" trigger button — reuses the generic data-reset/
-  // data-service mechanism (dispatchClick's 'reset' case), keyed 'overdue-clean'.
-  it('button appears when rooms are overdue', () => {
+  // ── v3.2 (R1): the Care tab no longer starts a clean itself; one button
+  // opens the clean dialog on its suggestions.
+  it('one button opens the clean dialog on the suggestions', () => {
     const html = render({
       [`sensor.${n}_rooms_overdue`]: st('1', {
         rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
         overdue_rooms: ['Kitchen'],
       }),
     }, caps);
-    expect(html).toContain('data-reset="overdue-clean"');
-    expect(html).toContain('data-service="clean_overdue_rooms"');
-    expect(html).toContain('Clean overdue');
+    expect(html).toContain('data-clean-open="suggestions"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).not.toContain('data-reset="overdue-clean"');
+    expect(html).not.toContain('data-reset="auto-clean-dirty"');
   });
 
-  it('button absent when nothing is overdue — no action for nothing to do', () => {
+  it('the button is there when nothing is overdue too (dirty rooms are a different signal)', () => {
     const html = render({
       [`sensor.${n}_rooms_overdue`]: st('0', { rooms: {}, overdue_rooms: [] }),
     }, caps);
-    expect(html).not.toContain('data-reset="overdue-clean"');
-  });
-
-  it('shows a spinner and disables the button while sending', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('1', {
-        rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
-        overdue_rooms: ['Kitchen'],
-      }),
-    }, caps, { resetting: 'overdue-clean' });
-    expect(html).toContain('rpc-spinner');
-    expect(html).toContain('disabled');
-    expect(html).not.toContain('Clean overdue');
-  });
-
-  it('shows an error message when the send failed', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('1', {
-        rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
-        overdue_rooms: ['Kitchen'],
-      }),
-    }, caps, { resetError: 'overdue-clean' });
-    expect(html).toContain("Couldn't start — try again");
-  });
-
-  it('a different reset key\'s loading/error state does not leak onto this button', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('1', {
-        rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
-        overdue_rooms: ['Kitchen'],
-      }),
-    }, caps, { resetting: 'retention', resetError: 'retention' });
-    expect(html).toContain('Clean overdue');
-    expect(html).not.toContain("Couldn't start — try again");
+    expect(html).toContain('data-clean-open="suggestions"');
   });
 
   // ── v2.4.0 — suggested_interval_days (full per-room dict, previously
@@ -1300,53 +1268,6 @@ describe('renderHealthZone() — v2.3.0 Rooms-Overdue widget', () => {
     expect(html).toContain('Kitchen: suggested every 2.1d');
     expect(html).not.toContain('NaN');
     expect(html).not.toContain('Attic');
-  });
-
-  // ── v2.4.0 — "Auto-clean dirty rooms" trigger button — same generic
-  // data-reset/data-service mechanism, own key 'auto-clean-dirty'. Unlike
-  // Clean overdue, deliberately NOT gated on anything overdue-related —
-  // always present once the ROOMS block itself renders.
-  it('button appears even when nothing is overdue (different signal, no no-op case to hide for)', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('0', { rooms: {}, overdue_rooms: [] }),
-    }, caps);
-    expect(html).toContain('data-reset="auto-clean-dirty"');
-    expect(html).toContain('data-service="auto_clean_dirty_rooms"');
-    expect(html).toContain('Auto-clean dirty rooms');
-  });
-
-  it('button appears alongside Clean overdue when rooms are also overdue', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('1', {
-        rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
-        overdue_rooms: ['Kitchen'],
-      }),
-    }, caps);
-    expect(html).toContain('data-reset="overdue-clean"');
-    expect(html).toContain('data-reset="auto-clean-dirty"');
-  });
-
-  it('shows its own spinner/disabled state without affecting the Clean overdue button', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('1', {
-        rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
-        overdue_rooms: ['Kitchen'],
-      }),
-    }, caps, { resetting: 'auto-clean-dirty' });
-    expect(html).toContain('rpc-spinner');
-    expect(html).not.toContain('Auto-clean dirty rooms');
-    expect(html).toContain('Clean overdue'); // unaffected — different key
-  });
-
-  it('shows an error message for its own key without leaking onto Clean overdue', () => {
-    const html = render({
-      [`sensor.${n}_rooms_overdue`]: st('1', {
-        rooms: { Kitchen: { days_since_last: 6, expected_interval_days: 3, source: 'configured', status: 'overdue', overdue_factor: 2 } },
-        overdue_rooms: ['Kitchen'],
-      }),
-    }, caps, { resetError: 'auto-clean-dirty' });
-    expect(html).toContain("Couldn't start — try again");
-    expect(html).toContain('Clean overdue');
   });
 });
 
@@ -1590,10 +1511,5 @@ describe('renderHealthZone() — v3.0.3', () => {
       [`sensor.${n}_rooms_overdue`]: st('1', { overdue_rooms: ['Kitchen'], rooms: { Kitchen: { expected_interval_days: 3 } } }),
     }, caps);
     expect(html).not.toContain('NaN');
-  });
-  it('C18: the armed button asks for the second tap', () => {
-    const states = { [`sensor.${n}_rooms_overdue`]: st('0', { rooms: {}, overdue_rooms: [] }) };
-    expect(render(states, caps)).toContain('Auto-clean dirty rooms');
-    expect(render(states, caps, { confirmPending: 'auto-clean-dirty' })).toContain('Tap again to start');
   });
 });
