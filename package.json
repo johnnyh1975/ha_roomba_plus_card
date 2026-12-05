@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@mdi/js": "^7.4.47",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.65.1",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^4.1.7",
     "esbuild": "^0.28.2",
