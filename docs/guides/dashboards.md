@@ -28,6 +28,8 @@ The card follows your Home Assistant theme through the theme's standard variable
 
 Themes made for Bubble Card or Mushroom work the same way. They set these standard variables too, and the card follows them. The card does not read Bubble Card's or Mushroom's own variables, so its buttons and chips keep their own shape. The colours for the parts in Care (green, amber, red) stay fixed on purpose, because some themes redefine the "active" colour.
 
+Where a theme's secondary text colour is too light to read on the card's background (below a contrast of 4.5 : 1), the card darkens it toward the theme's main text colour just enough, or lightens it on a dark theme. Themes that read keep their colours.
+
 In a sections view the card takes the full width (12 columns, at least 6).
 
 ## A separate map card

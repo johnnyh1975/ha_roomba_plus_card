@@ -10,6 +10,7 @@ import { classicI7, primeCombo } from '../fixtures/robots';
 import { baseConfig, defaultCaps, escapeRegExp } from '../helpers';
 import type { HazardRecord } from '../../src/types';
 import { toHtml } from '../lit-string';
+import { COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../../src/heatmap';
 
 /** v3.2 (R6): the zone is a lit template; the tests read its markup. */
 const renderMapZone = (...a: Parameters<typeof renderMapTemplate>): string => {
@@ -209,6 +210,15 @@ describe('#38 — positions the robot was asked for (trackerOwnPose)', () => {
     const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
     expect(html).toContain('rpc-map-coverage');
     expect(html).not.toContain('rpc-map-robot');
+  });
+  it('v3.2.1: the legend dots are the heatmap\'s own colours, the same as in the coverage view', () => {
+    const hass = classicMap(true, {}, [[...cov], ['device_tracker.i7', 'position', 'Cleaning',
+      { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500 }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).toContain('rpc-map-coverage');
+    expect(html).toContain(`color:${COVERAGE_LEGEND_HIGH}`);
+    expect(html).toContain(`color:${COVERAGE_LEGEND_LOW}`);
+    expect(html).not.toContain('#1e3a5f');
   });
   it('a robot with its own pose keeps both', () => {
     const hass = classicMap(true, {}, [[...cov], ['device_tracker.i7', 'position', 'Cleaning',

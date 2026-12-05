@@ -130,3 +130,16 @@ describe('localDateKey (C2)', () => {
     expect(localDateKey('2026-12-03garbage')).toBe('2026-12-03');
   });
 });
+
+import { weekdayTime } from '../src/utils';
+describe('weekdayTime() — v3.2.1', () => {
+  const when = new Date('2026-12-07T08:00:00Z');   // a Monday
+  it('day and time in the given zone, the clock of the language', () => {
+    expect(weekdayTime(when, 'en', 'Europe/Berlin')).toBe('Mon 09:00 AM');
+    expect(weekdayTime(when, 'de', 'Europe/Berlin')).toMatch(/^Mo\.? 09:00$/);
+  });
+  it('~ before the time of an estimate', () =>
+    expect(weekdayTime(when, 'de', 'Europe/Berlin', true)).toMatch(/^Mo\.? ~09:00$/));
+  it('an unknown zone falls back to the browser\'s', () =>
+    expect(weekdayTime(when, 'en', 'Nowhere/Nothing')).toMatch(/^Mon \d\d:\d\d (AM|PM)$/));
+});

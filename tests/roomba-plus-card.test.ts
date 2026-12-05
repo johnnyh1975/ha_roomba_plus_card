@@ -667,3 +667,19 @@ describe('map layers are kept per robot (v3.2, X9)', () => {
     expect(again.hiddenMapLayers.has('coverage')).toBe(false);
   });
 });
+
+describe('secondary text that reads (3.2.1)', () => {
+  it('a theme with too light secondary text gets a readable one inside the card, the host keeps the theme', async () => {
+    const hass = twoRobots();
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    // The theme, as Home Assistant hands it down to the card.
+    el.style.setProperty('--card-background-color', '#ffffff');
+    el.style.setProperty('--primary-text-color', '#565a5f');
+    el.style.setProperty('--secondary-text-color', '#bdbfc3');
+    el.hass = { ...hass, states: { ...hass.states } };
+    await flush(20);
+    const mount = el.shadowRoot!.querySelector('.rpc-mount') as HTMLElement;
+    expect(mount.style.getPropertyValue('--secondary-text-color')).not.toBe('');
+    expect(el.style.getPropertyValue('--secondary-text-color')).toBe('#bdbfc3');
+  });
+});

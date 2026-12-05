@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { renderHistoryZone, HistoryZoneState } from '../../src/zones/history-zone';
 import { makeHass, defaultCaps, fullCaps, baseConfig, st } from '../helpers';
 import type { DaySummary, MissionRecord } from '../../src/types';
+import { COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../../src/heatmap';
 
 const n = 'roomba';
 
@@ -1343,6 +1344,13 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
       { historyTab: 'coverage' },
     );
     expect(html).toContain('grid accumulating');
+  });
+
+  it('v3.2.1: the legend dots are the heatmap\'s own colours (3.2.0: rarely cleaned was grey)', () => {
+    const html = renderWithCoverage({ [`image.${n}_coverage_map`]: imageState }, { historyTab: 'coverage' });
+    expect(html).toContain(`color:${COVERAGE_LEGEND_HIGH}`);
+    expect(html).toContain(`color:${COVERAGE_LEGEND_LOW}`);
+    expect(html).not.toContain('#9ca3af');
   });
 
   it('legend shows entries only for pin sources that are present', () => {

@@ -360,6 +360,21 @@ export function mmToImagePctNum(
  * pixel frame of a DIFFERENT, 600 px picture — which is why they never
  * lined up with the heatmap underneath.
  */
+/**
+ * v3.2.1: the colour of a coverage cell with visit weight `w` (0–1), as the
+ * integration paints it (grid_store.py `render_heatmap`: red 30·(1−w),
+ * green 100·(1−w), blue 255·w). The legends take their dots from here, so
+ * "Rarely cleaned" shows the dark green-grey a rarely visited cell has —
+ * up to 3.2.0 one legend showed grey, the other dark blue.
+ */
+export function coverageCellColour(w: number): string {
+  const k = Math.min(1, Math.max(0, w));
+  return `rgb(${Math.round(30 * (1 - k))}, ${Math.round(100 * (1 - k))}, ${Math.round(255 * k)})`;
+}
+/** Legend dots: a cell visited on nearly every run, and one rarely. */
+export const COVERAGE_LEGEND_HIGH = coverageCellColour(1);
+export const COVERAGE_LEGEND_LOW = coverageCellColour(0.15);
+
 export interface CoverageExtent {
   xMin: number; xMax: number; yMin: number; yMax: number;
   /** GridStore cell edge in mm; absent on very old integrations. */

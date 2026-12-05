@@ -138,3 +138,25 @@ export function localDateKey(iso: string, timeZone?: string): string {
     return fmt(undefined);   // unknown zone name
   }
 }
+
+/**
+ * v3.2.1: a run's day and time — "Mo. 09:00", "Sun 09:30 AM", with `~`
+ * before the time for an estimate ("So. ~08:00"). One format for the
+ * header's next run and the schedule panel: up to 3.2.0 the header said
+ * "Mo., 09:00" in Home Assistant's time zone and the panel "Mo 09:00" in
+ * the browser's, always on a 24-hour clock. Shown in `timeZone` (Home
+ * Assistant's) where it is valid, else the browser's; the clock follows
+ * the language.
+ */
+export function weekdayTime(when: Date, locale: string, timeZone?: string, approx = false): string {
+  const fmt = (tz?: string) => {
+    const day = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: tz }).format(when);
+    const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(when);
+    return `${day} ${approx ? '~' : ''}${time}`;
+  };
+  try {
+    return fmt(timeZone || undefined);
+  } catch {
+    return fmt(undefined);   // unknown zone name or locale
+  }
+}

@@ -36,7 +36,7 @@ import type { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord, HAStat
 import { robot, Generation } from '../registry.js';
 import { roomsRole } from '../robot-model.js';
 import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX, Affine, affineFrom3, invertAffine, composeAffine } from '../calibration.js';
-import { coverageExtentFromAttrs, coverageUnit } from '../heatmap.js';
+import { coverageExtentFromAttrs, coverageUnit, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../heatmap.js';
 import { html, svg, nothing, TemplateResult } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { timeSince, roomLabelText, isMetricSystem } from '../utils.js';
@@ -403,10 +403,11 @@ export function renderMapZone(
 
   const hasCoverage = coverage !== nothing;
   const legend = [
-    // The heatmap paints coverage in blue (brighter = more often) and stuck
-    // cells red (grid_store.py render_heatmap).
-    hasCoverage ? html`<span class="rpc-legend-item"><span style="color:#2f6bff" aria-hidden="true">●</span> ${t(lang, 'history.highCoverage')}</span>` : nothing,
-    hasCoverage ? html`<span class="rpc-legend-item"><span style="color:#1e3a5f" aria-hidden="true">●</span> ${t(lang, 'history.rarelyCleaned')}</span>` : nothing,
+    // The heatmap paints often visited cells blue, rarely visited ones dark
+    // green-grey and stuck cells red (grid_store.py render_heatmap); the dots
+    // come from the same formula (heatmap.ts coverageCellColour).
+    hasCoverage ? html`<span class="rpc-legend-item"><span style=${`color:${COVERAGE_LEGEND_HIGH}`} aria-hidden="true">●</span> ${t(lang, 'history.highCoverage')}</span>` : nothing,
+    hasCoverage ? html`<span class="rpc-legend-item"><span style=${`color:${COVERAGE_LEGEND_LOW}`} aria-hidden="true">●</span> ${t(lang, 'history.rarelyCleaned')}</span>` : nothing,
     stuck.length ? html`<span class="rpc-legend-item"><span aria-hidden="true">📍</span> ${t(lang, 'history.pinStuckHotspot')}</span>` : nothing,
   ];
   const hasLegend = hasCoverage || stuck.length > 0;
