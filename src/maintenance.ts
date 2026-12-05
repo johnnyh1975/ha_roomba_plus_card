@@ -94,6 +94,14 @@ export function maintenanceItems(hass: HomeAssistant, n: string): MaintItem[] | 
   return raw.map(parseItem).filter((i): i is MaintItem => i !== null);
 }
 
+/** Whether the integration's "Cleaning reminders" are on (attribute
+ *  `care_reminders`, integration 4.8.0b2); undefined before that. */
+export function careRemindersOn(hass: HomeAssistant, n: string): boolean | undefined {
+  const id = maintenanceStatusId(hass, n);
+  const v = id ? hass.states[id]?.attributes?.care_reminders : undefined;
+  return typeof v === 'boolean' ? v : undefined;
+}
+
 export function isSnoozed(item: MaintItem, now = Date.now()): boolean {
   if (!item.snoozed_until) return false;
   const until = Date.parse(item.snoozed_until);

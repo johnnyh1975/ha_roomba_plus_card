@@ -65,7 +65,7 @@ export interface TabContentContext {
 
   /** v3.3: the integration's maintenance entries (null: none to read), the
    *  entry armed for its second tap, and whether an operation waits. */
-  care?: { items: MaintItem[] | null; armed: string | null; laterOpen?: string | null; pending: (key: string) => boolean };
+  care?: { items: MaintItem[] | null; armed: string | null; laterOpen?: string | null; checkSnooze?: boolean; pending: (key: string) => boolean };
 
   // settings state
   holdTooltipVisible: boolean;
@@ -125,7 +125,8 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       const hs = { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, confirmPending: ctx.confirmPending, legendShown: ctx.legendShown,
         healthDetailsExpanded: ctx.healthDetailsExpanded, openMaintPopover: ctx.openMaintPopover, navDetailsExpanded: ctx.navDetailsExpanded };
       const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
-        armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, pending: ctx.care?.pending ?? (() => false),
+        armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, checkSnooze: ctx.care?.checkSnooze,
+        pending: ctx.care?.pending ?? (() => false),
         areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric) };
       return html`<div class="rpc-zone rpc-zone3 rpc-care">
         ${unsafeHTML(ctx.alertZoneHtml)}

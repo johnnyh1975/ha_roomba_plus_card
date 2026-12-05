@@ -74,6 +74,16 @@ const SUFFIX_TO_KEY: Array<[RegExp, string, string?]> = [
   [/^schedule_(?!hold$).+$/, 'prime_schedule', 'switch'],
 ];
 
+/** Fallback only, Prime robots: entity ids that integration 4.8 gives a
+ *  new Prime robot the Classic way, whose translation_key stays Prime's
+ *  (integration `const.NEUTRAL_PRIME_KEYS`; the other nine share the key). */
+const PRIME_KEYS_UNDER_CLASSIC_IDS: Array<[string, string]> = [
+  ['sensor:dock_tank_level', 'sensor:prime_dock_tank_level'],
+  ['sensor:firmware_version', 'sensor:prime_firmware_version'],
+  ['switch:child_lock', 'switch:prime_child_lock'],
+  ['switch:eco_charge', 'switch:prime_eco_charge'],
+];
+
 function keyForSuffix(domain: string, suffix: string): string {
   for (const [re, key, dom] of SUFFIX_TO_KEY) {
     if (dom && dom !== domain) continue;
@@ -152,6 +162,18 @@ function buildFromStates(states: Record<string, HAState>, vacuumId: string, n: s
   if (generation === 'prime' && byKey.has('image:map')) {
     byKey.set('image:raw_map', byKey.get('image:map')!);
     byKey.delete('image:map');
+  }
+  // v3.3 (integration 4.8-5): a Prime robot set up from 4.8 on has the
+  // Classic entity ids. Four of them keep a Prime translation_key — the
+  // fresh-water tank is not the Classic station tank.
+  if (generation === 'prime') {
+    for (const [plain, key] of PRIME_KEYS_UNDER_CLASSIC_IDS) {
+      const ids = byKey.get(plain);
+      if (!ids) continue;
+      const prime = byKey.get(key) ?? [];
+      byKey.set(key, [...new Set([...prime, ...ids])].sort());
+      byKey.delete(plain);
+    }
   }
   return { vacuumId, n, deviceId: null, source: 'states', generation, byKey, entityIds };
 }

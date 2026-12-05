@@ -43,7 +43,7 @@ import { roomsOverdueId } from './entity-ids.js';
 import { getMapView, setMapView } from './map-view-store.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -495,10 +495,10 @@ class RoombaPlusCard extends HTMLElement {
     fetchIntegrationVersion(this._hass).then(integrationVersion => {
       this.integrationVersion = integrationVersion;
       const problems = checkMinimums(haVersion, integrationVersion);
-      if (problems.length > 0) {
-        this.versionProblems = problems;
-        this.requestUpdate();
-      }
+      if (problems.length > 0) this.versionProblems = problems;
+      // v3.3: what depends on the version (mixed Prime runs, Later for a
+      // check) shows now, not only at the next state change.
+      this.requestUpdate();
     }).catch(() => { /* no version, no notice */ });
   }
 
@@ -647,7 +647,11 @@ class RoombaPlusCard extends HTMLElement {
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
       holdTooltipVisible: this.holdTooltipVisible, holdToggling: this.ops.pending('hold'),
       settingsPanelOpen: this.settingsPanelOpen,
-      care: { items: maintItems, armed: this.maintArmed, laterOpen: this.maintLaterOpen, pending: (k: string) => this.ops.pending(k) },
+      care: {
+        items: maintItems, armed: this.maintArmed, laterOpen: this.maintLaterOpen,
+        checkSnooze: (compareVersions(this.integrationVersion, CHECK_SNOOZE_FROM) ?? -1) >= 0,
+        pending: (k: string) => this.ops.pending(k),
+      },
       diagnosticsHtml: panelTab === 'settings' && !this.tabCollapsed
         ? renderDiagnostics(this.diagOpen ? diagnosticsData(this._hass, this.robotName, this.integrationVersion, apiVersionSeen()) : null,
             this.diagOpen, this.diagCopied, lang)

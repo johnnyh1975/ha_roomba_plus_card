@@ -159,3 +159,30 @@ describe('fallback mode — v3.0 bug-hunt fixes', () => {
     expect(robotIndex(hass, 'vacuum.roomba_2').entityIds).toContain('sensor.roomba_2_phase');
   });
 });
+
+// v3.3 (integration 4.8-5): a Prime robot set up from 4.8 on has the Classic
+// entity ids; without the registry the card must not take its fresh-water
+// tank, firmware, child lock or eco charging for the Classic ones.
+describe('states fallback — Prime with the Classic entity ids (4.8)', () => {
+  const hass = makeHass({
+    'vacuum.combo': st('docked'),
+    'sensor.combo_phase': st('charge'),
+    'sensor.combo_prime_dock_status': st('idle'),
+    'sensor.combo_prime_part_202': st('80'),
+    'sensor.combo_dock_tank_level': st('60'),
+    'sensor.combo_firmware_version': st('24.29.4'),
+    'switch.combo_child_lock': st('off'),
+    'switch.combo_eco_charge': st('on'),
+  });
+  const r = robot(hass, 'combo');
+  it('keeps the four under their Prime key, the rest under the shared one', () => {
+    expect(r.generation).toBe('prime');
+    expect(r.id('sensor', 'prime_dock_tank_level')).toBe('sensor.combo_dock_tank_level');
+    expect(r.index.byKey.has('sensor:dock_tank_level')).toBe(false);
+    expect(r.id('switch', 'prime_child_lock')).toBe('switch.combo_child_lock');
+    expect(r.id('sensor', 'phase')).toBe('sensor.combo_phase');
+  });
+  it('a Classic lookup still reaches them as an alias, as with the registry', () => {
+    expect(r.lookup('sensor', 'firmware_version')).toEqual({ via: 'alias', id: 'sensor.combo_firmware_version' });
+  });
+});

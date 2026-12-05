@@ -25,7 +25,7 @@ import { primeDockRole, statusRole } from '../robot-model.js';
 import { icon } from '../icons.js';
 import {
   MaintItem, MaintLevel, todoItems, partItems, taskItems, itemTitle, partName,
-  doneAction, remainingText, dueText, levelWord, isSnoozed,
+  doneAction, remainingText, dueText, levelWord, isSnoozed, careRemindersOn,
 } from '../maintenance.js';
 
 export interface CareProps {
@@ -40,6 +40,8 @@ export interface CareProps {
   laterOpen?: string | null;
   /** Areas in m² (else ft²); default: Home Assistant's unit system. */
   areaMetric?: boolean;
+  /** The integration can put off a check the robot asked for (4.8.0b2). */
+  checkSnooze?: boolean;
   /** An operation for `key` is waiting for its answer. */
   pending: (key: string) => boolean;
   now?: number;
@@ -125,7 +127,7 @@ export function renderCareTodo(p: CareProps): TemplateResult | typeof nothing {
           ${levelMark(item.level, lang)}
         </div>
         ${because || when ? html`<div class="rpc-care-sub">${[because, when].filter(Boolean).join(' · ')}</div>` : nothing}
-        ${actions(p, item, item.action !== 'check')}
+        ${actions(p, item, item.action !== 'check' || !!p.checkSnooze)}
       </div>`;
     })}
   </section>`;
@@ -189,7 +191,10 @@ export function renderCareTasks(p: CareProps): TemplateResult | typeof nothing {
   const now = p.now ?? Date.now();
   // Review F1: cleaning on a calendar comes only with the integration's
   // "Cleaning reminders" (off by default); without them the card says how.
-  const calendar = tasks.some(i => i.action === 'clean');
+  // From 4.8.0b2 the integration says whether they are on; before, no
+  // cleaning entry is the sign.
+  const reminders = careRemindersOn(p.hass, p.n);
+  const calendar = reminders ?? tasks.some(i => i.action === 'clean');
   if (tasks.length === 0 && p.items.length === 0) return nothing;
   return html`<section class="rpc-care-tasks" aria-labelledby="rpc-care-tasks-h">
     <div class="rpc-zone-header" id="rpc-care-tasks-h">${t(p.lang, 'care.tasks')}</div>

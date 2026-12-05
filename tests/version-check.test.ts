@@ -15,10 +15,11 @@ describe('minimums', () => {
 
 describe('parseVersion() / compareVersions()', () => {
   it('parses release, beta, dev and two-part versions', () => {
-    expect(parseVersion('2025.5.0')).toEqual({ nums: [2025, 5, 0], pre: false });
-    expect(parseVersion('4.3.0b6')).toEqual({ nums: [4, 3, 0], pre: true });
-    expect(parseVersion('2025.10.0.dev20251001')).toEqual({ nums: [2025, 10, 0], pre: true });
-    expect(parseVersion('4.2')).toEqual({ nums: [4, 2, 0], pre: false });
+    expect(parseVersion('2025.5.0')).toMatchObject({ nums: [2025, 5, 0], pre: false });
+    expect(parseVersion('4.3.0b6')).toMatchObject({ nums: [4, 3, 0], pre: true, preNum: 6 });
+    expect(parseVersion('2025.10.0.dev20251001')).toMatchObject({ nums: [2025, 10, 0], pre: true });
+    expect(parseVersion('4.2')).toMatchObject({ nums: [4, 2, 0], pre: false });
+    expect(parseVersion('3.3.0-b2')).toMatchObject({ nums: [3, 3, 0], pre: true, preNum: 2 });
   });
   it('rejects garbage', () => {
     expect(parseVersion('unknown')).toBeNull();
@@ -79,5 +80,20 @@ describe('fetchIntegrationVersion()', () => {
   it('a failing request yields null (quiet)', async () => {
     const hass = { callWS: async () => { throw new Error('not found'); } };
     expect(await fetchIntegrationVersion(hass)).toBeNull();
+  });
+});
+
+describe('v3.3: betas compare among themselves', () => {
+  it('4.8.0b1 is before 4.8.0b2 — a feature from b2 stays off on b1', () => {
+    expect(compareVersions('4.8.0b1', '4.8.0b2')).toBe(-1);
+    expect(compareVersions('4.8.0b2', '4.8.0b2')).toBe(0);
+    expect(compareVersions('4.8.0b10', '4.8.0b9')).toBe(1);
+    expect(compareVersions('4.8.0', '4.8.0b2')).toBe(1);
+  });
+  it('dev < a < b < rc < release', () => {
+    expect(compareVersions('4.8.0.dev1', '4.8.0a1')).toBe(-1);
+    expect(compareVersions('4.8.0a3', '4.8.0b1')).toBe(-1);
+    expect(compareVersions('4.8.0b5', '4.8.0rc1')).toBe(-1);
+    expect(compareVersions('4.8.0rc2', '4.8.0')).toBe(-1);
   });
 });

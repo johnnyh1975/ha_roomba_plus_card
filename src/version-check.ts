@@ -24,28 +24,44 @@ export const MIN_INTEGRATION_VERSION = '4.5.0';
 /** v3.3: integration 4.8 takes Prime zones in `clean_room` and names each
  *  Prime zone's room (card plan I19, I20). */
 export const PRIME_MIXED_RUNS_FROM = '4.8.0b1';
+/** v3.3: integration 4.8.0b2 can put off a check the robot asked for
+ *  (`snoozed_until` on `check.*`), so the card offers "Later" there too. */
+export const CHECK_SNOOZE_FROM = '4.8.0b2';
 /** v3.3 (M7): the newest Roomba+ REST API version this card reads
  *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
  *  A higher one changed something a reader can trip over. */
 export const KNOWN_API_VERSION = 2;
 
-interface ParsedVersion { nums: number[]; pre: boolean }
+interface ParsedVersion {
+  nums: number[];
+  pre: boolean;
+  /** Pre-release order: dev 0, a 1, b 2, rc 3; the release itself 4. */
+  preRank: number;
+  /** The pre-release's number ("b2" → 2); 0 without one. */
+  preNum: number;
+}
 
-/** "2025.5.0", "4.3.0b6", "2025.10.0.dev20251001", "4.2" → parsed, else null.
- *  A pre-release (b/rc/a/dev suffix) sorts before its release. */
+const PRE_RANK: Record<string, number> = { dev: 0, a: 1, b: 2, rc: 3 };
+
+/** "2025.5.0", "4.3.0b6", "2025.10.0.dev20251001", "4.2", "3.3.0-b2" →
+ *  parsed, else null. A pre-release sorts before its release, and
+ *  pre-releases sort among themselves: dev < a < b < rc, then by number. */
 export function parseVersion(v: unknown): ParsedVersion | null {
   if (typeof v !== 'string') return null;
   const m = v.trim().match(/^(\d+)\.(\d+)(?:\.(\d+))?(.*)$/);
   if (!m) return null;
-  const rest = m[4] ?? '';
+  const pre = /^[.-]?(dev|a|b|rc)(\d*)/i.exec(m[4] ?? '');
   return {
     nums: [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)],
-    pre: /^\.?(a|b|rc|dev)/i.test(rest),
+    pre: !!pre,
+    preRank: pre ? PRE_RANK[pre[1].toLowerCase()] : 4,
+    preNum: pre && pre[2] ? Number(pre[2]) : 0,
   };
 }
 
-/** -1 / 0 / 1, or null when either side is unparsable. Pre-release suffixes
- *  are compared only as "before the release", not against each other. */
+/** -1 / 0 / 1, or null when either side is unparsable. v3.3: betas compare
+ *  among themselves — 4.8.0b1 is before 4.8.0b2 (a feature "from b2" must
+ *  not switch on for b1). */
 export function compareVersions(a: unknown, b: unknown): number | null {
   const pa = parseVersion(a);
   const pb = parseVersion(b);
@@ -53,7 +69,8 @@ export function compareVersions(a: unknown, b: unknown): number | null {
   for (let i = 0; i < 3; i++) {
     if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] < pb.nums[i] ? -1 : 1;
   }
-  if (pa.pre !== pb.pre) return pa.pre ? -1 : 1;
+  if (pa.preRank !== pb.preRank) return pa.preRank < pb.preRank ? -1 : 1;
+  if (pa.preNum !== pb.preNum) return pa.preNum < pb.preNum ? -1 : 1;
   return 0;
 }
 

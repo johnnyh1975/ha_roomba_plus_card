@@ -841,3 +841,28 @@ describe('diagnostics — REST API version without a history client (M7)', () =>
     expect(el.shadowRoot!.innerHTML).toContain('REST API 2');
   });
 });
+
+// ── Integration 4.8.0b2: a check can be put off ──────────────────────────
+describe('Later for a check, by integration version', () => {
+  const check = { id: 'check.brushes', action: 'check', part: 'brushes', level: 'due', used: null, remaining: null, unit: null,
+    due: null, interval: null, interval_unit: null, last_done: null, wear_rate: null, part_id: null, guide_url: null,
+    help_url: null, done: 'local', snoozed_until: null, error: 2, reason: null };
+  const mount = async (version: string) => {
+    const { _resetIntegrationVersionCache } = await import('../src/version-check');
+    _resetIntegrationVersionCache();
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'sensor.a_maintenance_status': st('due', { items: [check] }),
+    });
+    hass.callWS = entryWS({ 'manifest/get': { version } }) as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false, default_tab: 'health' }, hass);
+    await flush(10);
+    return el;
+  };
+  it('4.8.0b1: no Later (the integration could not put a check off)', async () => {
+    expect((await mount('4.8.0b1')).shadowRoot!.querySelector('[data-maint-later="check.brushes"]')).toBeNull();
+  });
+  it('4.8.0b2: Later', async () => {
+    expect((await mount('4.8.0b2')).shadowRoot!.querySelector('[data-maint-later="check.brushes"]')).not.toBeNull();
+  });
+});

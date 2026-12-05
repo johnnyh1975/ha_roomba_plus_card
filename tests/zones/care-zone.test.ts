@@ -135,3 +135,21 @@ describe('review b1', () => {
     expect(html).toContain('Cleaning reminders');
   });
 });
+
+// ── Integration 4.8.0b2 ───────────────────────────────────────────────────
+describe('integration 4.8.0b2', () => {
+  const check = parseItem(entry({ id: 'check.brushes', action: 'check', part: 'brushes', level: 'due', error: 2 }))!;
+  it('from 4.8.0b2 a check can be put off too', () => {
+    expect(out(renderCareTodo(props({ items: [check], checkSnooze: true })))).toContain('data-maint-later="check.brushes"');
+  });
+  const withReminders = (on: boolean) => {
+    const p = props({ items: [parseItem(entry({ id: 'replace.filter', action: 'replace', part: 'filter', level: 'ok' }))!] });
+    const id = Object.keys(p.hass.states).find(k => k.includes('maintenance'))!;
+    p.hass.states[id] = { ...p.hass.states[id], attributes: { ...p.hass.states[id].attributes, care_reminders: on } };
+    return p;
+  };
+  it('care_reminders: false → the hint; true → none, even without a cleaning entry', () => {
+    expect(out(renderCareTasks(withReminders(false)))).toContain('Cleaning reminders');
+    expect(out(renderCareTasks(withReminders(true)))).not.toContain('Cleaning reminders');
+  });
+});
