@@ -75,18 +75,26 @@ export interface ErrorRole {
   code: string | null;
   title: string | null;
   description: string | null;
-  /** Classic: what to do (`action`). */
+  /** What to do: Classic `action`; Prime `error_action` (when the
+   *  integration sends it). */
   action: string | null;
+  /** iRobot's help article for the code (`help_url`), https only. */
+  helpUrl: string | null;
   /** Prime: severity bucket and what still works. */
   severity: string | null;
   partiallyOperable: boolean;
   availableModes: string[];
 }
 
+const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null;
+/** A link the card may open: https only, so an attribute cannot inject a
+ *  `javascript:` or other scheme into an `href`. */
+const httpsUrl = (v: unknown): string | null => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null;
+
 export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ErrorRole {
   const vacuum = hass.states[r.vacuumId];
   const none: ErrorRole = {
-    active: false, code: null, title: null, description: null, action: null,
+    active: false, code: null, title: null, description: null, action: null, helpUrl: null,
     severity: null, partiallyOperable: false, availableModes: [],
   };
   if (r.generation === 'prime') {
@@ -102,8 +110,9 @@ export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = rob
       active: true,
       code,
       title: typeof a.error_title === 'string' ? a.error_title : null,
-      description: typeof a.error_description === 'string' ? a.error_description : null,
-      action: null,
+      description: text(a.error_description),
+      action: text(a.error_action),
+      helpUrl: httpsUrl(a.help_url),
       severity: typeof a.severity === 'string' ? a.severity : null,
       partiallyOperable: a.partially_operable === true,
       availableModes: Array.isArray(a.available_modes) ? a.available_modes.map(String) : [],
@@ -126,14 +135,20 @@ export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = rob
   const usable = live(last) && last.state !== '0' && last.state !== ''
     && (vcode == null || String(vcode) === last.state);
   const la = usable ? last.attributes : {};
+  // `label` (the app's short line in the UI language) is the title where the
+  // integration sends it; the description is then the text under it. Without
+  // it the description stands in as the title, as before: the error
+  // sensor's state is the English label, kept stable for automations.
+  const label = text(la.label);
   return {
     active: true,
     code: usable ? last.state : (vcode != null && vcode !== 0 ? String(vcode) : null),
-    title: typeof la.description === 'string' && la.description ? la.description
-      : (live(errSensor) ? errSensor.state
+    title: label ?? text(la.description)
+      ?? (live(errSensor) ? errSensor.state
         : (typeof vacuum?.attributes?.error === 'string' ? vacuum.attributes.error as string : null)),
-    description: null,
-    action: typeof la.action === 'string' ? la.action : null,
+    description: label ? text(la.description) : null,
+    action: text(la.action),
+    helpUrl: httpsUrl(la.help_url) ?? (live(errSensor) ? httpsUrl(errSensor.attributes?.help_url) : null),
     severity: null,
     partiallyOperable: false,
     availableModes: [],

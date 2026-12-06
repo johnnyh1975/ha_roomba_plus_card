@@ -68,6 +68,34 @@ describe('errorRole', () => {
     ]);
     expect(errorRole(hass, 'i7')).toMatchObject({ active: true, code: '15', title: 'Reboot required', action: 'Restart the robot' });
   });
+  // v3.3: the label in the UI language as title where the integration sends
+  // it, the description under it, the help article; https only.
+  it('Classic: label as title, description and action under it, the help article', () => {
+    const hass = classicI7([
+      ['vacuum.i7', null, 'error', { friendly_name: 'i7', error_code: 2 }],
+      ['sensor.i7_last_error_code', 'last_error_code', '2', {
+        label: 'Bürsten reinigen', description: 'Haare blockieren die Bürsten.', action: 'Bürsten herausnehmen und reinigen.',
+        help_url: 'https://homesupport.irobot.com/article/0000',
+      }],
+    ]);
+    expect(errorRole(hass, 'i7')).toMatchObject({
+      title: 'Bürsten reinigen', description: 'Haare blockieren die Bürsten.',
+      action: 'Bürsten herausnehmen und reinigen.', helpUrl: 'https://homesupport.irobot.com/article/0000',
+    });
+  });
+  it('Prime: what to do and the help article when the integration sends them', () => {
+    const hass = primeCombo([['sensor.combo_prime_error', 'error', 'Error 44', {
+      error_code: 44, error_title: 'Pump blocked', error_description: 'The pump cannot draw water.',
+      error_action: 'Rinse the tank.', help_url: 'https://homesupport.irobot.com/article/0044',
+    }]]);
+    expect(errorRole(hass, 'combo')).toMatchObject({ action: 'Rinse the tank.', helpUrl: 'https://homesupport.irobot.com/article/0044' });
+  });
+  it('a help link that is not https is not offered', () => {
+    for (const url of ['javascript:alert(1)', 'http://example.com/x', 'https://example.com/"onmouseover=x']) {
+      const hass = primeCombo([['sensor.combo_prime_error', 'error', 'Error 44', { error_code: 44, help_url: url }]]);
+      expect(errorRole(hass, 'combo').helpUrl).toBeNull();
+    }
+  });
   it('Classic: a stored last error without a live one is not active', () => {
     const hass = classicI7([['sensor.i7_last_error_code', 'last_error_code', '15', { description: 'old' }]]);
     expect(errorRole(hass, 'i7').active).toBe(false);

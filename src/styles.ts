@@ -538,6 +538,7 @@ export const STYLES = `
   .rpc-alert-icon    { font-size: var(--rpc-fs-l); flex-shrink: 0; line-height: 1.4; }
   .rpc-alert-text    { font-size: var(--rpc-fs-m); font-weight: 500; }
   .rpc-alert-sub     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }
+  .rpc-alert-link    { display: inline-block; font-size: var(--rpc-fs-m); color: var(--rpc-blue-text); padding: 10px 0; }
   /* v2.2.0 B1 — resolved-error info line: informational, deliberately unalarming */
   .rpc-last-error-info { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin: 4px 0 8px; }
 

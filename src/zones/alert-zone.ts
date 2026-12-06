@@ -21,6 +21,10 @@ interface Alert {
   category: AlertCategory;
   /** v3.3: what the note is about, where the To-do list can say the same. */
   about?: 'bin';
+  /** v3.3: a further line (an error's what-to-do), already escaped. */
+  action?: string;
+  /** v3.3: iRobot's help article for an error, https only. */
+  helpUrl?: string;
 }
 
 /**
@@ -64,11 +68,17 @@ export function collectAlerts(
     const label = e.title ? esc(e.title)
       : e.code ? t(lang, 'alert.errorFallback', { code: esc(e.code) })
       : '';
+    // v3.3: what it is and what to do, both — up to 3.2 only the first of
+    // the two. With Roomba+ 4.8.0b4 these are our words where the app only
+    // pointed to a guide.
     const sub = e.description ?? e.action;
+    const action = e.description && e.action && e.action !== e.description ? e.action : null;
     alerts.push({
       priority: 1,
       text: label ? t(lang, 'alert.errorPrefixed', { label }) : t(lang, 'header.robotErrorCheckApp'),
       subtext: sub ? esc(sub) : undefined,
+      action: action ? esc(action) : undefined,
+      helpUrl: e.helpUrl ?? undefined,
       category: 'none',
     });
   }
@@ -226,6 +236,8 @@ export function renderAlertZone(
         <div class="rpc-alert-content">
           <div class="rpc-alert-text">${top.text}</div>
           ${top.subtext ? `<div class="rpc-alert-sub">${top.subtext}</div>` : ''}
+          ${top.action ? `<div class="rpc-alert-sub">${top.action}</div>` : ''}
+          ${top.helpUrl ? `<a class="rpc-alert-link" href="${esc(top.helpUrl)}" target="_blank" rel="noopener noreferrer">${t(resolveLang(hass.language), 'care.irobotHelp')}</a>` : ''}
         </div>
       </div>
     </div>

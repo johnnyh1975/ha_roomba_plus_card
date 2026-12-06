@@ -58,6 +58,7 @@ Without a health score the details are always shown.
 
 At the top of the tab, things that are not maintenance:
 
+- the robot's error: what happened, what to do, and **iRobot help** for its article where there is one
 - a full or missing bin (counted once on the ⚠, also when To do lists it as *Check bin*)
 - cleans that were blocked several times in a row
 - navigation that got worse

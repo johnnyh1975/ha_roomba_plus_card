@@ -15,7 +15,7 @@ The first of these that applies is what the header says. A problem is never hidd
 | | The header says | Buttons |
 |---|---|---|
 | 1 | **Unavailable** | — |
-| 2 | **An error** — iRobot's title and code, what happened, what to do, and "Where: Kitchen". Without a title: "Robot error — check the iRobot app" | Retry · Locate (where the robot can) · Return to dock |
+| 2 | **An error** — the robot's title and code, what happened, what to do, and "Where: Kitchen"; the note in Care adds **iRobot help** where there is an article. Without a title: "Robot error — check the iRobot app" | Retry · Locate (where the robot can) · Return to dock |
 | 3 | **A start that would not go**, with a warning colour: a Prime fault that leaves one mode working ("Mopping not possible — vacuuming only"), the robot's own reason not to start, "Bin missing — put it back", "Bin full — empty it before the next clean", or a Classic start that waits for one of your blocking sensors ("Start waiting for: Kitchen window") | Start full clean · Choose … |
 | 4 | **No contact with robot** or **Robot offline** | — |
 | 5 | **The station at work** — "Emptying bin", or what the station reports | — |

@@ -31,6 +31,23 @@ describe('renderAlertZone()', () => {
     expect(html).toContain('Clear hair');
   });
 
+  // v3.3: what it is and what to do, both, and iRobot's article; up to 3.2
+  // the banner showed only the first of description and action.
+  it('shows the description, what to do and the help article', () => {
+    const html = render({
+      [`vacuum.${n}`]:                 st('error', { error_code: 2 }),
+      [`sensor.${n}_last_error_code`]: st('2', {
+        label: 'Brushes need cleaning', description: 'Hair is wound round the brushes.', action: 'Take the brushes out and clean them.',
+        help_url: 'https://homesupport.irobot.com/article/0002',
+      }),
+    });
+    expect(html).toContain('Error: Brushes need cleaning');
+    expect(html).toContain('Hair is wound round the brushes.');
+    expect(html).toContain('Take the brushes out and clean them.');
+    expect(html).toContain('href="https://homesupport.irobot.com/article/0002"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
   it('B1: NO alert from persistent last_error_code alone (resolved error)', () => {
     // Field report: brush-jam banner stayed for a week after the jam was
     // cleared. last_error_code is persistent by design — without an active
