@@ -25,7 +25,7 @@ export const OPTIONS: Record<string, OptionInfo> = {
   area_unit: { default: '`auto`', does: 'Unit for areas. `auto` follows the unit system of Home Assistant.' },
   look: { default: '`auto`', does: 'Whose look the card takes: Home Assistant\'s own cards, Bubble Card\'s or Mushroom\'s. `auto` goes by the theme — one with Bubble Card variables gets Bubble, one with only Mushroom variables Mushroom, any other Home Assistant. → [Themes](../guides/dashboards.md#themes)' },
   history_days: { default: '`28`', does: 'How many days the History calendar shows.' },
-  presence_entities: { default: '—', does: 'People shown beside the schedule in the ⚙ tab.' },
+  presence_entities: { default: '—', does: 'People shown, at home or away, at the end of the Plan tab.' },
   mode: { default: '`standalone`', does: '`companion` hides the Map tab and **Choose …** — for dashboards where xiaomi-vacuum-map-card shows the map and picks the rooms.' },
   map_room_labels: { default: '`full`', does: 'What a room label on the map shows. On a small map a label shortens to what fits; with `none` the rooms can still be tapped and name themselves on hover.' },
   mission_map_rotate: { default: '`0`', does: 'Turns the map of a past mission (History → a day → **Map**). The Map tab follows the integration’s own map settings instead.' },

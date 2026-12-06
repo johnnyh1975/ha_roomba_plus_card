@@ -342,7 +342,7 @@ export const de: TranslationDict = {
   'plan.nextRun': 'Nächster Lauf',
   'plan.noNext': 'Keiner geplant',
   'plan.paused': 'Pausiert — der Roboter startet nicht von selbst',
-  'plan.pausedPresence': 'Pausiert, solange niemand zu Hause ist',
+  'plan.pausedPresence': 'Pausiert, solange jemand zu Hause ist',
   'plan.schedule': 'Zeitplan',
   'plan.goodTimes': 'Gute Zeiten zum Putzen',
   'plan.everyDay': 'Täglich',

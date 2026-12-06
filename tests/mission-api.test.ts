@@ -278,6 +278,10 @@ describe('MissionApiClient — plans', () => {
     expect(hass.fetchWithAuth).toHaveBeenCalledWith('/api/roomba_plus/entry-abc/schedules');
     (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(404, null));
     await expect(client.fetchSchedules()).resolves.toBeUndefined();
+    // Review P5: 4.9 answers 503 while starting and on Prime before its
+    // first read — not ready yet, the calendar stands in.
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(503, null));
+    await expect(client.fetchSchedules()).resolves.toBeUndefined();
     (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(500, null));
     await expect(client.fetchSchedules()).rejects.toThrow('HTTP 500');
   });

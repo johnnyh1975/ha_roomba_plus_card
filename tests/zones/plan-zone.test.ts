@@ -65,7 +65,7 @@ describe('the schedule switch (Classic: one schedule)', () => {
   });
   it('paused by presence: explained, and not switchable here', () => {
     const html = out(props({}, hold(true, 'presence_manager')));
-    expect(html).toContain('Paused while nobody is home');
+    expect(html).toContain('Paused while someone is home');
     expect(html).toContain('controlled automatically');
     expect(button(html, 'data-hold-action')).toContain('disabled');
   });

@@ -338,7 +338,7 @@ export const nl: TranslationDict = {
   'plan.nextRun': 'Volgende beurt',
   'plan.noNext': 'Geen gepland',
   'plan.paused': 'Gepauzeerd — de robot start niet vanzelf',
-  'plan.pausedPresence': 'Gepauzeerd zolang er niemand thuis is',
+  'plan.pausedPresence': 'Gepauzeerd zolang er iemand thuis is',
   'plan.schedule': 'Planning',
   'plan.goodTimes': 'Goede momenten om te schoonmaken',
   'plan.everyDay': 'Elke dag',

@@ -352,7 +352,7 @@ export const en = {
   'plan.nextRun': 'Next run',
   'plan.noNext': 'None planned',
   'plan.paused': 'Paused — the robot does not start by itself',
-  'plan.pausedPresence': 'Paused while nobody is home',
+  'plan.pausedPresence': 'Paused while someone is home',
   'plan.schedule': 'Schedule',
   'plan.goodTimes': 'Good times to clean',
   'plan.everyDay': 'Every day',

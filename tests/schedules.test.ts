@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
-import { parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule } from '../src/schedules';
+import { parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug } from '../src/schedules';
 
 const n = 'robo';
 
@@ -118,3 +118,35 @@ describe('plan switches and the Plan tab', () => {
     expect(plansOn([p('a', '08:00')], 'tue')).toEqual([]);
   });
 });
+
+describe('review of 3.4.0-b1', () => {
+  const ev = (uid: string, start: string) => ({ uid, start: { dateTime: start } });
+  it('P3: a plan deleted in the app (switch unavailable) is no plan that is off', () => {
+    const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`switch.${n}_schedule_gone`]: st('unavailable', { friendly_name: 'Robo Schedule – Kitchen Mon 09:00' }) });
+    expect(plansFromCalendar([], hass, n, 'UTC').plans).toEqual([]);
+  });
+  it('P9: a plan id is matched to its switch as Home Assistant spells it (S-1 → schedule_s_1)', () => {
+    expect(slug('S-1')).toBe('s_1');
+    const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`switch.${n}_schedule_s_1`]: st('on') });
+    const set = plansFromCalendar([ev('S-1', '2026-12-07T09:00:00Z')], hass, n, 'UTC');
+    expect(set.plans).toHaveLength(1);
+    expect(set.plans[0]).toMatchObject({ id: 'S-1', switchId: `switch.${n}_schedule_s_1`, days: ['mon'] });
+  });
+  it('P7: the coming week ends at midnight seven days on, also the week the clocks go back', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      const { start, end } = comingWeek(new Date('2026-10-19T10:00:00+02:00'));
+      expect(start.toISOString()).toBe('2026-10-18T22:00:00.000Z');   // Mon 00:00 CEST
+      expect(end.toISOString()).toBe('2026-10-25T23:00:00.000Z');     // next Mon 00:00 CET
+    } finally {
+      if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+    }
+  });
+  it('P2: one answer to "paused?" — by the switch, or by presence (someone is home)', () => {
+    expect(schedulePause(makeHass({ [`switch.${n}_schedule_hold`]: st('on') }), n)).toEqual({ held: true, byPresence: false });
+    expect(schedulePause(makeHass({ [`binary_sensor.${n}_schedule_hold_active`]: st('on', { source: 'presence_manager' }) }), n)).toEqual({ held: true, byPresence: true });
+    expect(schedulePause(makeHass({ [`switch.${n}_schedule_hold`]: st('off') }), n)).toEqual({ held: false, byPresence: false });
+  });
+});
+

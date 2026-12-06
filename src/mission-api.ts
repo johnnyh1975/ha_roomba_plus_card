@@ -176,13 +176,15 @@ export class MissionApiClient {
   /**
    * v3.4: the robot's plans as data (Roomba+ 4.9, card request I27).
    * `undefined` when the integration has no such endpoint (404: older than
-   * 4.9 — the card falls back to the schedule calendar); throws on any
-   * other failure, so the Plan tab can offer a retry.
+   * 4.9) or has not read the plans yet (503: starting, or Prime before its
+   * first read — review P5); the card then falls back to the schedule
+   * calendar and asks again on the next change. Throws on any other
+   * failure, so the Plan tab can offer a retry.
    */
   async fetchSchedules(signal?: AbortSignal): Promise<unknown | undefined> {
     const entryId = await this.resolveEntryId();
     const resp = await this.get(`/api/roomba_plus/${entryId}/schedules`, signal);
-    if (resp.status === 404) return undefined;
+    if (resp.status === 404 || resp.status === 503) return undefined;
     if (!resp.ok) throw new Error(`schedules: HTTP ${resp.status}`);
     return resp.json();
   }

@@ -9,7 +9,7 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
 import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient, apiVersionSeen } from './mission-api.js';
-import { parseSchedules, plansFromCalendar, planSwitchIds, PlanSet, CalendarEventLite } from './schedules.js';
+import { parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite } from './schedules.js';
 import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
@@ -545,7 +545,8 @@ class RoombaPlusCard extends HTMLElement {
   private plansSignature(): string {
     const hass = this._hass;
     const r = robot(hass, this.robotName);
-    const ids = [r.id('calendar', 'schedule'), r.id('switch', 'schedule_hold'), ...planSwitchIds(hass, this.robotName)]
+    const ids = [r.id('calendar', 'schedule'), r.id('switch', 'schedule_hold'), r.id('binary_sensor', 'prime_quiet_hours'),
+      ...planSwitchIds(hass, this.robotName)]
       .filter((id): id is string => !!id);
     return ids.map(id => `${id}=${hass.states[id]?.state}@${hass.states[id]?.last_updated}`).join('|');
   }
@@ -576,9 +577,7 @@ class RoombaPlusCard extends HTMLElement {
       if (json !== undefined) set = parseSchedules(json);
       if (!set) {
         const cal = robot(hass, n).id('calendar', 'schedule');
-        const start = new Date();
-        start.setHours(0, 0, 0, 0);
-        const end = new Date(start.getTime() + 7 * 86_400_000);
+        const { start, end } = comingWeek();
         const events = cal ? await client.fetchCalendarEvents(cal, start, end) : [];
         set = plansFromCalendar(events as CalendarEventLite[], hass, n, hass.config?.time_zone);
       }
@@ -623,13 +622,14 @@ class RoombaPlusCard extends HTMLElement {
     const todayMissionCount = todaySummary?.total ?? null;
 
     // v2.0: pick the default tab on first render / after a robot switch reset it to null.
+    const tabs = availableTabs(this.config, caps, lang, planTabFor(this._hass, this.robotName));
+    const tabIds = tabs.map(tb => tb.id);
     if (this.activeTab === null) {
-      this.activeTab = defaultTab(this.config, caps);
+      this.activeTab = defaultTab(this.config, caps, tabIds);
       this.tabCollapsed = startsCollapsed(this.config);
     }
-    const tabs = availableTabs(this.config, caps, lang, planTabFor(this._hass, this.robotName));
-    if (!tabs.some(tb => tb.id === this.activeTab)) {
-      this.activeTab = defaultTab(this.config, caps);
+    if (!tabIds.includes(this.activeTab!)) {
+      this.activeTab = defaultTab(this.config, caps, tabIds);
     }
 
     // Alerts live in the Care tab, debounced by 100 ms so they do not flap.

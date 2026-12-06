@@ -2,7 +2,7 @@
 
 # Look after the robot
 
-The **Care** tab shows what the robot needs from you, as the Roomba+ integration works it out: one entry for each part to replace and each care task, for Classic and Prime alike. The card has no rules of its own about when something is due. The **⚙** tab holds the robot's schedule and its standing settings.
+The **Care** tab shows what the robot needs from you, as the Roomba+ integration works it out: one entry for each part to replace and each care task, for Classic and Prime alike. The card has no rules of its own about when something is due. The **Plan** tab holds the robot's schedule, the **⚙** tab its standing settings.
 
 When something is to do, the header shows **⚠ 1** (or more) beside the battery, and the tab has a dot. Tap the chip to open Care at its **To do**.
 

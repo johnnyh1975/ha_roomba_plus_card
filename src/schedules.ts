@@ -52,6 +52,11 @@ export interface PlanSet {
   quietHours: QuietWindow[];
 }
 
+/** An id as Home Assistant puts it into an entity id (slugify): lower
+ *  case, every run of other characters one `_` (review P9: `S-1` →
+ *  `switch.robo_schedule_s_1`). */
+export const slug = (v: string): string => v.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
 const str = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null;
 const isDay = (v: unknown): v is Weekday => typeof v === 'string' && (WEEKDAYS as readonly string[]).includes(v);
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -165,7 +170,7 @@ export function plansFromCalendar(events: CalendarEventLite[], hass: HomeAssista
     // One plan has one time; should the week hold two (a plan moved), each
     // time is its own row so nothing is hidden.
     for (const time of [...g.times].sort()) {
-      const sw = switches.find(id => id.toLowerCase().endsWith(`_schedule_${uid.toLowerCase()}`)) ?? null;
+      const sw = switches.find(id => id.endsWith(`_schedule_${slug(uid)}`)) ?? null;
       if (sw) used.add(sw);
       const s = sw ? hass.states[sw] : undefined;
       plans.push({
@@ -184,7 +189,9 @@ export function plansFromCalendar(events: CalendarEventLite[], hass: HomeAssista
   for (const sw of switches) {
     if (used.has(sw)) continue;
     const s = hass.states[sw];
-    if (!s) continue;
+    // Review P3: a plan deleted in the iRobot app leaves its switch
+    // unavailable — it is no plan that is off.
+    if (!s || s.state === 'unavailable' || s.state === 'unknown') continue;
     const name = str(s.attributes?.friendly_name);
     const stamp = name?.match(/(?:^|\s)(\d{2}:\d{2})$/)?.[1] ?? null;
     plans.push({
@@ -218,3 +225,29 @@ export function hasSchedule(hass: HomeAssistant, n: string): boolean {
     || r.id('sensor', 'next_clean') || r.id('sensor', 'next_likely_clean_window') || r.id('sensor', 'optimal_clean_window')
     || planSwitchIds(hass, n).length);
 }
+
+/** Whether the robot's schedule is paused (Classic `schedHold`), and
+ *  whether the integration's presence automation paused it — which it
+ *  does while someone is home. One answer for the header and the Plan tab
+ *  (review P2: the header named a next run while the tab said paused;
+ *  `next_clean` does not know the pause). */
+export function schedulePause(hass: HomeAssistant, n: string): { held: boolean; byPresence: boolean } {
+  const R = robot(hass, n);
+  const sensor = R.st('binary_sensor', 'schedule_hold_active');
+  const sw = R.id('switch', 'schedule_hold');
+  const held = sensor?.state === 'on' || (!!sw && hass.states[sw]?.state === 'on');
+  return { held, byPresence: held && sensor?.attributes?.source === 'presence_manager' };
+}
+
+/** Today's midnight to the same time seven days on — a calendar week, not
+ *  7 × 24 h (review P7: the week the clocks go back has 169 hours, and a
+ *  late run on its last day fell outside). Local time, as the calendar API
+ *  is asked. */
+export function comingWeek(now = new Date()): { start: Date; end: Date } {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 7);
+  return { start, end };
+}
+

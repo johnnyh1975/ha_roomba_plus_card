@@ -38,6 +38,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './type
 import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, whenText } from './utils.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
 import { trackerId } from './entity-ids.js';
+import { schedulePause } from './schedules.js';
 import { t, resolveLang } from './i18n/index.js';
 
 type Lang = string;
@@ -179,6 +180,9 @@ export function ordinal(n: number, lang = 'en'): string {
 /** The next scheduled run: Classic `next_clean` (timestamp), else the
  *  schedule calendar's next event (both generations). */
 export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Date.now()): string | null {
+  // v3.4 (review P2): a paused schedule has no next run — `next_clean`
+  // does not know the pause, the Plan tab says "Paused".
+  if (schedulePause(hass, n).held) return null;
   const R = robot(hass, n);
   const next = R.st('sensor', 'next_clean')?.state;
   let when: Date | null = known(next) ? new Date(next) : null;

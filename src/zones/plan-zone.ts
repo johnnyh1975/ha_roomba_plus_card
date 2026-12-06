@@ -25,7 +25,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { t } from '../i18n/index.js';
 import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
-import { Plan, PlanSet, Weekday, WEEKDAYS } from '../schedules.js';
+import { Plan, PlanSet, Weekday, WEEKDAYS, schedulePause } from '../schedules.js';
 
 export interface PlanProps {
   hass: HomeAssistant;
@@ -136,10 +136,8 @@ function summary(props: PlanProps): TemplateResult {
   const locale = hass.language || 'en';
   const now = props.now ?? Date.now();
   const R = robot(hass, n);
-  const holdSensor = R.st('binary_sensor', 'schedule_hold_active');
   const holdSwitch = R.id('switch', 'schedule_hold');
-  const held = holdSensor?.state === 'on' || (!!holdSwitch && hass.states[holdSwitch]?.state === 'on');
-  const byPresence = held && holdSensor?.attributes?.source === 'presence_manager';
+  const { held, byPresence } = schedulePause(hass, n);
   const next = held ? null : nextRunAt(hass, n, now);
   const line = held
     ? t(lang, byPresence ? 'plan.pausedPresence' : 'plan.paused')

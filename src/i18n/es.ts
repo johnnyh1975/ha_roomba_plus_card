@@ -338,7 +338,7 @@ export const es: TranslationDict = {
   'plan.nextRun': 'Próxima limpieza',
   'plan.noNext': 'Ninguna prevista',
   'plan.paused': 'En pausa: el robot no arranca solo',
-  'plan.pausedPresence': 'En pausa mientras no hay nadie en casa',
+  'plan.pausedPresence': 'En pausa mientras haya alguien en casa',
   'plan.schedule': 'Programación',
   'plan.goodTimes': 'Buenos momentos para limpiar',
   'plan.everyDay': 'Todos los días',

@@ -938,6 +938,65 @@ describe('Plan tab (v3.4)', () => {
     expect(el.schedulePlans?.source).toBe('integration');
   });
 
+  // Review P4: `default_tab: plan` where the tab is hidden opens the usual
+  // tab and loads no plans.
+  it('default_tab: plan with show_schedule: false opens the usual tab and loads nothing', async () => {
+    const fetches: string[] = [];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan', show_schedule: false }, primeRobot(fetches, () => jsonResponse(null, 404)));
+    await flush(40);
+    expect(el.activeTab).not.toBe('plan');
+    expect(fetches.some(u => u.includes('/schedules') || u.startsWith('/api/calendars/'))).toBe(false);
+  });
+
+  // Review P5: a 503 (4.9 not ready yet) falls back to the calendar.
+  it('a 503 from /schedules falls back to the calendar, no error', async () => {
+    const fetches: string[] = [];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, primeRobot(fetches, () => jsonResponse(null, 503)));
+    await flush(40);
+    expect(el.schedulePlansError).toBe(false);
+    expect(el.schedulePlans?.source).toBe('calendar');
+  });
+
+  // Review P8: changed quiet hours load the plans again.
+  it('a change of the quiet hours loads the plans again', async () => {
+    const fetches: string[] = [];
+    const hass = primeRobot(fetches, () => jsonResponse(null, 404));
+    hass.states['binary_sensor.a_prime_quiet_hours'] = { ...st('off', { windows: [] }), entity_id: 'binary_sensor.a_prime_quiet_hours' };
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
+    await flush(40);
+    const before = fetches.filter(u => u.startsWith('/api/calendars/')).length;
+    el.hass = { ...hass, states: { ...hass.states, 'binary_sensor.a_prime_quiet_hours': { ...st('off', { windows: [{ start: '22:00:00', end: '07:00:00' }] }), last_updated: 'later' } } } as HomeAssistant;
+    await flush(40);
+    expect(fetches.filter(u => u.startsWith('/api/calendars/')).length).toBe(before + 1);
+    expect(el.schedulePlans?.quietHours).toEqual([{ start: '22:00', end: '07:00', enabled: null }]);
+  });
+
+  // Review P12: an answer for robot A that comes after the switch to B is
+  // dropped; B keeps its plans and its load state.
+  it('a late plans answer for the robot left behind is dropped', async () => {
+    const late = deferred<Response>();
+    const fetches: string[] = [];
+    const hass = twoRobots();
+    hass.states['calendar.a_schedule'] = { ...st('off'), entity_id: 'calendar.a_schedule' };
+    hass.states['calendar.b_schedule'] = { ...st('off'), entity_id: 'calendar.b_schedule' };
+    hass.fetchWithAuth = (async (url: string) => {
+      fetches.push(url);
+      if (url.includes('/entry_a/schedules')) return late.promise;
+      if (url.includes('/schedules')) return jsonResponse({ schedules: [{ id: 'b1', enabled: true, days: ['tue'], time: '10:00', rooms: [] }] });
+      return jsonResponse([]);
+    }) as HomeAssistant['fetchWithAuth'];
+    const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b'], default_tab: 'plan' }, hass);
+    await flush(20);
+    await el.switchRobot('vacuum.b');
+    await flush(40);
+    expect(el.schedulePlans?.plans.map((p: { id: string }) => p.id)).toEqual(['b1']);
+    late.resolve(jsonResponse({ schedules: [{ id: 'a1', enabled: true, days: ['mon'], time: '09:00', rooms: [] }] }));
+    await flush(40);
+    expect(el.activeRobot).toBe('vacuum.b');
+    expect(el.schedulePlans?.plans.map((p: { id: string }) => p.id)).toEqual(['b1']);
+    expect(el.schedulePlansLoading).toBe(false);
+  });
+
   it('other tabs load no plans', async () => {
     const fetches: string[] = [];
     await mountCard({ entity: 'vacuum.a', default_tab: 'history' }, primeRobot(fetches, () => jsonResponse(null, 404)));

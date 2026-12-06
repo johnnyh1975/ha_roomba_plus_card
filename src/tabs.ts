@@ -58,8 +58,10 @@ export function planTabFor(hass: HomeAssistant | undefined, robotName: string): 
 /** Default active tab for first render, honouring config.default_tab override.
  *  `default_tab: none` (v3.0.1 #31) still yields the tab a tap on the bar
  *  would expand to first; startsCollapsed() says the panel starts closed. */
-export function defaultTab(config: CardConfig, caps: RobotCapabilities): TabId {
-  if (config.default_tab && config.default_tab !== 'none') return config.default_tab;
+export function defaultTab(config: CardConfig, caps: RobotCapabilities, available?: TabId[]): TabId {
+  // Review P4: a configured tab this robot does not have (`plan` with
+  // `show_schedule: false`, a second robot) falls back to the usual one.
+  if (config.default_tab && config.default_tab !== 'none' && (!available || available.includes(config.default_tab))) return config.default_tab;
   const showMap = config.mode !== 'companion' && (caps.hasRoomsMap || caps.hasCoverageImage);
   return showMap ? 'map' : 'history';
 }

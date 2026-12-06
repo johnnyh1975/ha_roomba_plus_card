@@ -19,7 +19,7 @@ entity: vacuum.downstairs
 | `area_unit` | Display › Area unit | `auto`, `m2`, `sqft` | `auto` | Unit for areas. `auto` follows the unit system of Home Assistant. |
 | `look` | Display › Look | `auto`, `ha`, `bubble`, `mushroom` | `auto` | Whose look the card takes: Home Assistant's own cards, Bubble Card's or Mushroom's. `auto` goes by the theme — one with Bubble Card variables gets Bubble, one with only Mushroom variables Mushroom, any other Home Assistant. → [Themes](../guides/dashboards.md#themes) |
 | `history_days` | Display › History shows | `7`, `14`, `28` | `28` | How many days the History calendar shows. |
-| `presence_entities` | Display › People at home | list of `person.*` | — | People shown beside the schedule in the ⚙ tab. |
+| `presence_entities` | Display › People at home | list of `person.*` | — | People shown, at home or away, at the end of the Plan tab. |
 | `mode` | Map › Rooms and map | `standalone`, `companion` | `standalone` | `companion` hides the Map tab and **Choose …** — for dashboards where xiaomi-vacuum-map-card shows the map and picks the rooms. |
 | `map_room_labels` | Map › Room names on the map | `full`, `name`, `none` | `full` | What a room label on the map shows. On a small map a label shortens to what fits; with `none` the rooms can still be tapped and name themselves on hover. |
 | `mission_map_rotate` | Map › Turn the map of a past mission | `0`, `90`, `180`, `270` | `0` | Turns the map of a past mission (History → a day → **Map**). The Map tab follows the integration’s own map settings instead. |

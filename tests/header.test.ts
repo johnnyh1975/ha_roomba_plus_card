@@ -925,6 +925,18 @@ describe('header — v3.1 honest header', () => {
     expect(nextRun(hass, n, 'en-GB', now)).toBe('Tomorrow, 08:30');
     expect(nextRun(hass, n, 'de', now)).toBe('Morgen, 08:30');
   });
+  // Review P2: next_clean does not know the pause; neither line names a run.
+  it('a paused schedule names no next run', () => {
+    const when = new Date(Date.now() + 26 * 3600e3).toISOString();
+    for (const paused of <Record<string, ReturnType<typeof st>>[]>[
+      { [`switch.${n}_schedule_hold`]: st('on') },
+      { [`binary_sensor.${n}_schedule_hold_active`]: st('on', { source: 'presence_manager' }) },
+    ]) {
+      const hass = makeHass({ [`sensor.${n}_next_clean`]: st(when), ...paused });
+      expect(nextRun(hass, n, 'en')).toBeNull();
+    }
+    expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st(when), [`switch.${n}_schedule_hold`]: st('off') }), n, 'en')).not.toBeNull();
+  });
   it('U23: a past or missing next clean gives no line', () => {
     const hass = makeHass({ [`sensor.${n}_next_clean`]: st(new Date(Date.now() - 3600e3).toISOString()) });
     expect(nextRun(hass, n, 'en')).toBeNull();
