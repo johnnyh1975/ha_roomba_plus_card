@@ -48,6 +48,22 @@ describe('renderAlertZone()', () => {
     expect(html).toContain('rel="noopener noreferrer"');
   });
 
+  // Review R6: what to do is escaped like the description, and said once
+  // where the integration gives the same text for both.
+  it('escapes what to do and does not repeat it when it is the description', () => {
+    const html = render({
+      [`vacuum.${n}`]:                 st('error', { error_code: 2 }),
+      [`sensor.${n}_last_error_code`]: st('2', { label: 'Brushes', description: 'Clean them.', action: '<img src=x onerror=alert(1)>' }),
+    });
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img src=x');
+    const same = render({
+      [`vacuum.${n}`]:                 st('error', { error_code: 2 }),
+      [`sensor.${n}_last_error_code`]: st('2', { label: 'Brushes', description: 'Clean them.', action: 'Clean them.' }),
+    });
+    expect(same.split('Clean them.').length - 1).toBe(1);
+  });
+
   it('B1: NO alert from persistent last_error_code alone (resolved error)', () => {
     // Field report: brush-jam banner stayed for a week after the jam was
     // cleared. last_error_code is persistent by design — without an active

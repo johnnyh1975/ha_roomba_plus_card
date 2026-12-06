@@ -90,6 +90,16 @@ describe('errorRole', () => {
     }]]);
     expect(errorRole(hass, 'combo')).toMatchObject({ action: 'Rinse the tank.', helpUrl: 'https://homesupport.irobot.com/article/0044' });
   });
+  // Review R6: a Classic error's article from the error sensor where
+  // last_error_code has none.
+  it('Classic: the help article from the error sensor where last_error_code has none', () => {
+    const hass = classicI7([
+      ['vacuum.i7', null, 'error', { friendly_name: 'i7', error_code: 15 }],
+      ['sensor.i7_last_error_code', 'last_error_code', '15', { description: 'Reboot required' }],
+      ['sensor.i7_error', 'error', 'Reboot required', { help_url: 'https://homesupport.irobot.com/article/0015' }],
+    ]);
+    expect(errorRole(hass, 'i7').helpUrl).toBe('https://homesupport.irobot.com/article/0015');
+  });
   it('a help link that is not https is not offered', () => {
     for (const url of ['javascript:alert(1)', 'http://example.com/x', 'https://example.com/"onmouseover=x']) {
       const hass = primeCombo([['sensor.combo_prime_error', 'error', 'Error 44', { error_code: 44, help_url: url }]]);

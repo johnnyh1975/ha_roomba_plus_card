@@ -19,7 +19,7 @@
 import type { HomeAssistant } from './types.js';
 import { robot } from './registry.js';
 import { t, TranslationKey } from './i18n/index.js';
-import { humanizeSlug } from './utils.js';
+import { humanizeSlug, careLinkUrl, httpsUrl } from './utils.js';
 
 export type MaintLevel = 'ok' | 'soon' | 'due' | 'overdue';
 export type MaintAction = 'replace' | 'clean' | 'check';
@@ -70,7 +70,7 @@ export function parseItem(raw: unknown): MaintItem | null {
     used: num(r.used), remaining: num(r.remaining), unit: str(r.unit),
     due: str(r.due), interval: num(r.interval), interval_unit: str(r.interval_unit),
     last_done: str(r.last_done), wear_rate: num(r.wear_rate), part_id: str(r.part_id),
-    guide_url: str(r.guide_url), help_url: str(r.help_url),
+    guide_url: careLinkUrl(r.guide_url), help_url: httpsUrl(r.help_url),
     done: str(r.done) ?? 'local', snoozed_until: str(r.snoozed_until),
     error: num(r.error), reason: str(r.reason),
   };

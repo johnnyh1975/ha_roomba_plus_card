@@ -61,8 +61,8 @@ export function collectAlerts(
   // errorRole): Prime from the error sensor's help-catalogue words; Classic
   // live only while the `error` sensor says so — the vacuum's error_code
   // attribute outlives the error after docking (sensor_helpers.py:150), which
-  // kept a banner up for days. Words: Classic last_error_code `description`
-  // and `action` (it has no `label`, so 2.x always fell back to "Error N").
+  // kept a banner up for days. Words: Classic last_error_code `label` (from
+  // Roomba+ 4.8.0b4), `description` and `action`.
   const e = errorRole(hass, n, robot(hass, n));
   if (e.active) {
     const label = e.title ? esc(e.title)

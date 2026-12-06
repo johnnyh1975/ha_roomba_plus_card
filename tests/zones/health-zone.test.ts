@@ -618,6 +618,17 @@ describe('renderHealthZone() — v2.2.0 B1 resolved-error info line', () => {
     expect(html).toMatch(/6 days ago|6d ago/);
   });
 
+  // Review R1: the same name as the header and the note had while it was
+  // active — the label from Roomba+ 4.8.0b4, not the description.
+  it('names a resolved error by its label where Roomba+ sends one', () => {
+    const html = render({
+      [`vacuum.${n}`]:                 st('docked', {}),
+      [`sensor.${n}_last_error_code`]: st('2', { label: 'Brushes need cleaning', description: 'Hair is wound round the brushes.' }),
+    });
+    expect(html).toContain('Last error: Brushes need cleaning');
+    expect(html).not.toContain('Hair is wound round the brushes.');
+  });
+
   it('omits the info line while the error is still ACTIVE (banner owns it)', () => {
     const html = render({
       [`vacuum.${n}`]:                 st('error', { error_code: 2 }),

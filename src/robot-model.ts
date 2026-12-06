@@ -17,6 +17,7 @@ import { zoneSelectId } from './entity-ids.js';
 import { favoriteList, FavoriteItem } from './favorites.js';
 import { OFFLINE_PHASES, READINESS } from './slugs.js';
 import { batterySensorId } from './entity-ids.js';
+import { httpsUrl } from './utils.js';
 
 const live = (s: HAState | undefined): s is HAState =>
   !!s && s.state !== 'unavailable' && s.state !== 'unknown';
@@ -87,9 +88,6 @@ export interface ErrorRole {
 }
 
 const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null;
-/** A link the card may open: https only, so an attribute cannot inject a
- *  `javascript:` or other scheme into an `href`. */
-const httpsUrl = (v: unknown): string | null => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null;
 
 export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ErrorRole {
   const vacuum = hass.states[r.vacuumId];

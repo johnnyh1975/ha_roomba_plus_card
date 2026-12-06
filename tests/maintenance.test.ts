@@ -12,6 +12,24 @@ const n = 'roomba';
 const hassWith = (items: unknown[] | undefined, state = 'overdue') =>
   makeHass({ [`sensor.${n}_maintenance_status`]: st(state, items ? { items } : {}) });
 
+// Review R7: a care link goes into an href, and lit does not filter
+// `javascript:`; only iRobot's https pages and the integration's own
+// signed guide pages are offered.
+describe('care links', () => {
+  it('keeps https and the integration\'s own guide pages, drops anything else', () => {
+    const links = (guide_url: unknown, help_url: unknown) => {
+      const i = parseItem(entry({ guide_url, help_url }))!;
+      return [i.guide_url, i.help_url];
+    };
+    expect(links('/api/roomba_plus/care/abc/filter?sig=x', 'https://homesupport.irobot.com/article/1'))
+      .toEqual(['/api/roomba_plus/care/abc/filter?sig=x', 'https://homesupport.irobot.com/article/1']);
+    expect(links('https://example.com/guide', 'https://example.com/help')).toEqual(['https://example.com/guide', 'https://example.com/help']);
+    expect(links('javascript:alert(1)', 'javascript:alert(1)')).toEqual([null, null]);
+    expect(links('/local/x', 'http://example.com/x')).toEqual([null, null]);
+    expect(links(null, 'https://example.com/"onmouseover=x')).toEqual([null, null]);
+  });
+});
+
 describe('maintenanceItems', () => {
   it('reads the entries from sensor.*_maintenance_status', () => {
     const items = maintenanceItems(hassWith(ITEMS), n)!;

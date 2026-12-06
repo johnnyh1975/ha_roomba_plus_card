@@ -60,6 +60,6 @@ The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — 
 |---|---|
 | 4.6 | How long a run will take, before the start; the room order while the robot cleans |
 | 4.7 | The room map lies on your theme's card colour |
-| 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms; **Later** for a check the robot asked for, and Care knows whether cleaning reminders are on (4.8.0b2); the passes in your language, and the robot's error with its name in your language and, on Prime, what to do (4.8.0b4) |
+| 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms; **Later** for a check the robot asked for, and Care knows whether cleaning reminders are on (4.8.0b2); **As set** 1× or 2× in the clean dialog, and the robot's error with its name in your language and, on Prime, what to do (4.8.0b4) |
 
 Home Assistant **2025.5** or later.

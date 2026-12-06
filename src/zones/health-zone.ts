@@ -474,9 +474,13 @@ export function renderHealthTop(
         && errSensor.state !== ''
         && errSensor.state !== 'unknown'
         && errSensor.state !== 'unavailable') {
-      // last_error_code carries `description` (no `label`, sensor_core.py:2035).
-      const desc = errSensor.attributes.description;
-      const label = esc(typeof desc === 'string' && desc ? desc : t(lang, 'alert.errorFallback', { code: errSensor.state }));
+      // The same name as the header and the note while it was active
+      // (errorRole): last_error_code's `label` from Roomba+ 4.8.0b4, else
+      // its `description`.
+      const { label: lbl, description: desc } = errSensor.attributes;
+      const name = typeof lbl === 'string' && lbl.trim() ? lbl
+        : typeof desc === 'string' && desc ? desc : t(lang, 'alert.errorFallback', { code: errSensor.state });
+      const label = esc(name);
       const atState = robot(hass, n).st('sensor', 'last_error_at')?.state;
       const ago = (atState && atState !== 'unknown' && atState !== 'unavailable')
         ? timeSince(atState, hass.language)
