@@ -15,7 +15,7 @@ When something is to do, the header shows **⚠ 1** (or more) beside the battery
 Everything that is **due** or **overdue**, overdue first, each with how long it has been due and, where the robot asked for it, its error ("Robot error 2"). For each entry:
 
 - **Replaced** or **Cleaned** tells the integration it is done. It resets the counter, and on Prime robots (and Classic parts known to the iRobot cloud) the counter in the cloud too. This cannot be undone, so the first tap asks "Really replaced?" and only the second tap sends. After 5 seconds without a second tap, the button goes back.
-- **Later** opens **For 1 day** and **For 1 week**; either puts the entry off, and it comes back on its own. A check the robot asked for (its error, a full bin) has **Later** from Roomba+ 4.8.0b2 on, and it lasts only while that error does; before, the check has no **Later** and goes away when the robot stops reporting it.
+- **Later** opens **For 1 day** and **For 1 week**; either puts the entry off, and it comes back on its own. A check the robot asked for (its error, a full bin) has **Later** from Roomba+ 4.8 on, and it lasts only while that error does; before, the check has no **Later** and goes away when the robot stops reporting it.
 - **How to** opens the integration's care guide for the task, in your language. **iRobot help** opens iRobot's article for the robot's error where there is one.
 
 A part counts as *soon* from 80 % of its life by default. You change that in the integration under *Configure → Maintenance → Settings* (“Report a part as "soon" from”). *Soon* shows in Parts, not in To do.

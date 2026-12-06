@@ -30,7 +30,7 @@ The integration decides when a part counts as soon (default 80 %). → [Look aft
 
 **Nothing to configure.** Your configuration keeps working.
 
-**Needed with Roomba+ 4.8.0b4 or later.** Its passes setting takes new values; 3.1 and older set the old ones, Home Assistant refuses them, and a room picked with ×1 or ×2 is not cleaned.
+**Needed with Roomba+ 4.8 or later.** Its passes setting takes new values; 3.1 and older set the old ones, Home Assistant refuses them, and a room picked with ×1 or ×2 is not cleaned.
 
 **Every clean starts in one place now**, the clean dialog. Where you find what used to be elsewhere:
 
