@@ -230,6 +230,9 @@ for (const [lang, width] of [['fr', 320], ['de', 320], ['pl', 320], ['fr', 380],
     expect(names).toHaveLength(5);
     expect(names.every(n => !!n)).toBe(true);
     expect(scroll).toBeLessThanOrEqual(client);
+    // The open tab's word is whole, not cut to "Ca…".
+    const label = page.locator('roomba-plus-card .rpc-tab-btn--active .rpc-tab-label');
+    expect(await label.evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 }
 

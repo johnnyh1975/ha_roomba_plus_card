@@ -929,6 +929,8 @@ export const STYLES = `
      (aria-label). Long words ("Historique", "Entretien") would overflow. */
   @container rpc (max-width: 360px) {
     .rpc-tab-btn:not(.rpc-tab-btn--active) .rpc-tab-label { display: none; }
+    /* Icons take their own width; the open tab keeps its whole word. */
+    .rpc-tab-btn:not(.rpc-tab-btn--active) { flex: 0 0 44px; }
   }
   .rpc-tab-badge {
     position: absolute; top: 4px; right: 18%;
