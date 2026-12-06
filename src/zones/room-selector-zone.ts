@@ -1,18 +1,23 @@
 import { HomeAssistant, CardConfig } from '../types.js';
 import { esc } from '../utils.js';
-import { cleanOptionsRole, CleanSwitchKey } from '../robot-model.js';
+import { cleanOptionsRole, CleanSwitchKey, passesValue } from '../robot-model.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { entitySelectHtml } from '../entity-select.js';
 
-/** v3.3 (K2): the passes select's options are English display texts
- *  ("Auto", "One pass", "Two passes"), which Home Assistant cannot
- *  translate — "Auto" stood beside a translated "Automatisch". Translated
- *  here until the integration sends keys (card plan I26). */
+/** v3.3 (K2): up to integration 4.8.0b3 the passes select's options are
+ *  English display texts ("Auto", "One pass", "Two passes"), which Home
+ *  Assistant cannot translate — "Auto" stood beside a translated
+ *  "Automatisch". From 4.8.0b4 they are keys (`auto`, `one_pass`,
+ *  `two_passes`, card plan I26). The card names both the same way, so the
+ *  setting reads alike on every version; it always sends the value from the
+ *  entity's `options`. */
 export function passesLabel(option: string, lang: string): string | null {
-  return option === 'Auto' ? t(lang, 'settings.passesAuto')
-    : option === 'One pass' ? t(lang, 'settings.passesOne')
-    : option === 'Two passes' ? t(lang, 'settings.passesTwo') : null;
+  const v = passesValue(option);
+  return v === 'auto' ? t(lang, 'settings.passesAuto')
+    : v === 'one_pass' ? t(lang, 'settings.passesOne')
+    : v === 'two_passes' ? t(lang, 'settings.passesTwo') : null;
 }
+
 
 /**
  * F3b: Render the settings panel (edge clean, always finish, carpet boost,

@@ -404,6 +404,14 @@ describe('cleanOptionsRole.run', () => {
     expect(now('Auto')).toBeNull();
   });
 
+  // Integration 4.8.0b4 (I26): the options are keys.
+  it('"as set" reads the keys from integration 4.8.0b4', () => {
+    const now = (state: string) => cleanOptionsRole(makeHass({ 'vacuum.roomba': st('docked'), 'select.roomba_cleaning_passes': st(state) }), 'roomba').run.twoPassNow;
+    expect(now('two_passes')).toBe(true);
+    expect(now('one_pass')).toBe(false);
+    expect(now('auto')).toBeNull();
+  });
+
   it('an unavailable cleaning-mode select offers no modes', () => {
     const o = cleanOptionsRole(primeCombo([['select.combo_prime_cleaning_mode', 'prime_cleaning_mode', 'unavailable', { options: ['vacuum', 'mop'] }]]), 'combo');
     expect(o.run.modes).toEqual([]);

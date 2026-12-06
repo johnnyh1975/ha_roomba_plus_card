@@ -441,6 +441,16 @@ export interface CleanOptionsRole {
   };
 }
 
+/** The passes option as a key, for the texts before 4.8.0b4 and the keys after. */
+export function passesValue(option: string): 'auto' | 'one_pass' | 'two_passes' | null {
+  switch (option) {
+    case 'auto': case 'Auto': return 'auto';
+    case 'one_pass': case 'One pass': return 'one_pass';
+    case 'two_passes': case 'Two passes': return 'two_passes';
+    default: return null;
+  }
+}
+
 const MODES: CleaningMode[] = ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop'];
 const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
@@ -461,10 +471,12 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const modes: CleaningMode[] = modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
   const currentMode = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
   const primeTwoPass = r.st('switch', 'prime_two_pass');
-  // The passes select's options are "Auto", "One pass", "Two passes"
-  // (select.py OPT_*); "Auto" lets the robot decide — no yes or no.
+  // The passes select's options are "Auto", "One pass", "Two passes" up to
+  // integration 4.8.0b3 and `auto`, `one_pass`, `two_passes` from 4.8.0b4;
+  // auto lets the robot decide — no yes or no.
+  const passesNow = live(passes) ? passesValue(passes.state) : null;
   const twoPassNow = live(primeTwoPass) ? primeTwoPass.state === 'on'
-    : live(passes) ? (passes.state === 'Two passes' ? true : passes.state === 'One pass' ? false : null) : null;
+    : passesNow === 'two_passes' ? true : passesNow === 'one_pass' ? false : null;
   const wet = r.st('select', 'reusable_pad_wetness') ?? r.st('select', 'disposable_pad_wetness');
   const wetness = !isPrime && live(wet);
   return {
