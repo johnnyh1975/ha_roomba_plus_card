@@ -65,6 +65,10 @@ interface RoomGeom {
   /** Label anchor in map coordinates. */
   cx: number; cy: number;
   icon: string | null;
+  /** v3.3 (K1): the room's floor area from the map itself, where the
+   *  integration sends it (a 900's learned rooms, integration 4.8 I24) —
+   *  such a robot has no room select carrying `region_areas_m2`. */
+  areaM2: number | null;
 }
 
 /** Pixel box of the map content (600 px canvas units). */
@@ -100,7 +104,7 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
   const rawRooms = attrs.rooms && typeof attrs.rooms === 'object' ? attrs.rooms as Record<string, unknown> : {};
   const rooms: RoomGeom[] = [];
   for (const v of Object.values(rawRooms)) {
-    const r = v as { outline?: unknown; name?: unknown; x?: unknown; y?: unknown; icon?: unknown };
+    const r = v as { outline?: unknown; name?: unknown; x?: unknown; y?: unknown; icon?: unknown; area_m2?: unknown };
     if (!Array.isArray(r.outline) || r.outline.length < 3 || typeof r.name !== 'string') continue;
     const outline = (r.outline as unknown[]).filter((p): p is [number, number] =>
       Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -109,7 +113,8 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
     // what the Classic integration computes too (image.py rooms[...]).
     const cx = typeof r.x === 'number' ? r.x : outline.reduce((a, p) => a + p[0], 0) / outline.length;
     const cy = typeof r.y === 'number' ? r.y : outline.reduce((a, p) => a + p[1], 0) / outline.length;
-    rooms.push({ name: r.name, outline, cx, cy, icon: typeof r.icon === 'string' ? r.icon : null });
+    rooms.push({ name: r.name, outline, cx, cy, icon: typeof r.icon === 'string' ? r.icon : null,
+      areaM2: typeof r.area_m2 === 'number' && Number.isFinite(r.area_m2) ? r.area_m2 : null });
   }
   if (rooms.length === 0) return null;
   // Degenerate outlines (no area on the canvas): not usable — decided here
@@ -120,7 +125,8 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
     entityId, picture, cal, rooms, generation, attrs, state: s,
     // Prime polygons are in the robot's own coordinates (prime_room_map.py,
     // nothing to align); Classic only once the aligner has run.
-    poseSpace: generation === 'prime' || attrs.alignment_pending === false,
+    // v3.3: the integration names the frame since 4.8 (`frame`).
+    poseSpace: generation === 'prime' || (typeof attrs.frame === 'string' ? attrs.frame === 'pose' : attrs.alignment_pending === false),
   };
 }
 
@@ -163,6 +169,22 @@ export function trackerOwnPose(attrs: Record<string, unknown> | undefined): bool
   const a = attrs ?? {};
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   return num(a.x_mm) && num(a.y_mm) && a.position_source !== 'request';
+}
+
+/**
+ * v3.3 (integration 4.8, card I18): the frame a position is in, as the
+ * integration says it — `pose` (the robot's own, the aligned rooms map's)
+ * or `cloud_map`. Since 4.8 a position the robot was asked for is in the
+ * pose frame once the map is aligned, so it can be drawn (the i8+ of #38).
+ * Before 4.8 there is no `frame`: the card infers it as since 3.0.2 — the
+ * robot's own pose only. null: no position.
+ */
+export function trackerFrame(attrs: Record<string, unknown> | undefined): string | null {
+  const a = attrs ?? {};
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  if (!num(a.map_x_mm) && !num(a.x_mm)) return null;
+  if (typeof a.frame === 'string') return a.frame;
+  return trackerOwnPose(a) ? 'pose' : 'cloud_map';
 }
 
 /** A Classic rooms map whose coordinates are still the cloud map's own
@@ -285,7 +307,7 @@ export function renderMapZone(
     return [{
       name: room.name, x: p.x, y: p.y,
       roomW: Math.max(...xs) - Math.min(...xs), roomH: Math.max(...ys) - Math.min(...ys),
-      full: roomLabelText(room.name, rr.areasM2[room.name], config, isMetric), short: room.name,
+      full: roomLabelText(room.name, rr.areasM2[room.name] ?? room.areaM2 ?? undefined, config, isMetric), short: room.name,
       hasIcon: !!roomIconHtml(room.icon ?? rr.icons[room.name]), picked: state.mapOrder.has(room.name),
     }];
   });
@@ -321,13 +343,16 @@ export function renderMapZone(
   // trackerOwnPose; a Smart Map robot that is asked for its position fills
   // the grid in the cloud map's frame.
   const tracker = R.st('device_tracker', 'position');
-  const ownPose = model.generation === 'classic' && trackerOwnPose(tracker?.attributes);
+  const ownPose = model.generation === 'classic' && trackerFrame(tracker?.attributes) === 'pose';
   // The heatmap needs no position of its own: without a tracker entity
   // (disabled) it is drawn as up to 3.0.1; a tracker that shows no pose
   // of the robot's own — asked for, or none between requests — says the
-  // grid is in the cloud map's frame.
-  const gridInPoseFrame = !tracker || ownPose;
-  const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? R.st('image', 'coverage_map') : undefined;
+  // grid is in the cloud map's frame. v3.3: where the integration names the
+  // grid's frame (4.8, `frame` on coverage_map — always `pose`), that decides.
+  const covState = R.st('image', 'coverage_map');
+  const covFrame = covState?.attributes?.frame;
+  const gridInPoseFrame = typeof covFrame === 'string' ? covFrame === 'pose' : (!tracker || ownPose);
+  const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? covState : undefined;
   const covPic = cov?.attributes?.entity_picture;
   if (cov && typeof covPic === 'string') {
     const m = coverageLayerMatrix(cal, box, cov.attributes);

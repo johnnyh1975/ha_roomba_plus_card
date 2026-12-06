@@ -22,7 +22,7 @@ A Classic robot measures its way in its own coordinates, starting at the dock. T
 | Classic, matched | Rooms, labels, coverage, stuck spots, doors, furniture, robot |
 | Classic, not yet matched | Rooms and labels; the coverage view below with a note |
 
-A Smart Map robot that does not report its own position (i series on older firmware, S9+, i3) is asked for it by the integration, and the answer comes in the cloud map's coordinates. The integration does not publish how to place those, so the card leaves the robot and the coverage off this map rather than draw them in the wrong place. History still shows the coverage.
+A Smart Map robot that does not report its own position (i series on older firmware, S9+, i3) is asked for it by the integration. From Roomba+ 4.8 every position, the coverage and the room map carry a `frame`: `pose` (the robot's own, the matched map's) or `cloud_map`. The card draws a position only on a map in the same frame. Before the map is matched, the robot and the coverage stay off it. Before 4.8 there is no `frame`; the card then draws only the positions a robot reports itself.
 
 Where something cannot be placed safely, the card leaves it out. A marker in the wrong room is worse than no marker.
 

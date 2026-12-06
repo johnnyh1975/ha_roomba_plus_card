@@ -38,4 +38,4 @@ Plurals follow each language's rules (Polish has forms for "few" and "many"), an
 
 - **The robot's error texts** (title, what happened, what to do) come from the integration, in its languages.
 - **Room names, favorite names and zone names** are yours, as they are in the iRobot app or the integration.
-- **The states of select entities** (cleaning mode, carpet boost, passes) come from the integration's translations.
+- **The states of select entities** (cleaning mode, carpet boost) come from the integration's translations. The passes (*Auto*, *One pass*, *Two passes*) the card names itself, with every Roomba+ version.

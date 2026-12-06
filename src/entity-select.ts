@@ -18,7 +18,7 @@ export function entitySelectHtml(
   hass: HomeAssistant,
   entityId: string,
   options: string[],
-  opts: { labelledBy?: string; label?: string; className?: string } = {},
+  opts: { labelledBy?: string; label?: string; className?: string; optionLabel?: (option: string) => string | null } = {},
 ): string {
   const s = hass.states[entityId];
   const current = s?.state ?? '';
@@ -26,6 +26,6 @@ export function entitySelectHtml(
   // A current value outside the list (unknown, a stale option) stays shown.
   const list = options.includes(current) || !current ? options : [current, ...options];
   return `<select class="rpc-select${opts.className ? ` ${opts.className}` : ''}" data-select-entity="${esc(entityId)}" data-current="${esc(current)}"${name}${s?.state === 'unavailable' ? ' disabled' : ''}>`
-    + list.map(o => `<option value="${esc(o)}"${o === current ? ' selected' : ''}>${esc(formatState(hass, entityId, o))}</option>`).join('')
+    + list.map(o => `<option value="${esc(o)}"${o === current ? ' selected' : ''}>${esc(opts.optionLabel?.(o) ?? formatState(hass, entityId, o))}</option>`).join('')
     + '</select>';
 }

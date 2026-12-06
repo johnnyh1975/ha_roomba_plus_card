@@ -58,7 +58,7 @@ export function entryWS(extra: Record<string, unknown> = {}) {
     if (msg.type === 'config/entity_registry/get') {
       return { config_entry_id: `entry_${(msg.entity_id ?? '').replace('vacuum.', '')}` };
     }
-    if (msg.type === 'manifest/get') return { version: '4.6.13' };
+    if (msg.type === 'manifest/get') return extra['manifest/get'] ?? { version: '4.6.13' };
     return extra[msg.type] ?? {};
   };
 }

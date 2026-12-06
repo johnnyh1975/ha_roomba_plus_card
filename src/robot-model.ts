@@ -17,6 +17,7 @@ import { zoneSelectId } from './entity-ids.js';
 import { favoriteList, FavoriteItem } from './favorites.js';
 import { OFFLINE_PHASES, READINESS } from './slugs.js';
 import { batterySensorId } from './entity-ids.js';
+import { httpsUrl } from './utils.js';
 
 const live = (s: HAState | undefined): s is HAState =>
   !!s && s.state !== 'unavailable' && s.state !== 'unknown';
@@ -75,18 +76,23 @@ export interface ErrorRole {
   code: string | null;
   title: string | null;
   description: string | null;
-  /** Classic: what to do (`action`). */
+  /** What to do: Classic `action`; Prime `error_action` (when the
+   *  integration sends it). */
   action: string | null;
+  /** iRobot's help article for the code (`help_url`), https only. */
+  helpUrl: string | null;
   /** Prime: severity bucket and what still works. */
   severity: string | null;
   partiallyOperable: boolean;
   availableModes: string[];
 }
 
+const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null;
+
 export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ErrorRole {
   const vacuum = hass.states[r.vacuumId];
   const none: ErrorRole = {
-    active: false, code: null, title: null, description: null, action: null,
+    active: false, code: null, title: null, description: null, action: null, helpUrl: null,
     severity: null, partiallyOperable: false, availableModes: [],
   };
   if (r.generation === 'prime') {
@@ -102,8 +108,9 @@ export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = rob
       active: true,
       code,
       title: typeof a.error_title === 'string' ? a.error_title : null,
-      description: typeof a.error_description === 'string' ? a.error_description : null,
-      action: null,
+      description: text(a.error_description),
+      action: text(a.error_action),
+      helpUrl: httpsUrl(a.help_url),
       severity: typeof a.severity === 'string' ? a.severity : null,
       partiallyOperable: a.partially_operable === true,
       availableModes: Array.isArray(a.available_modes) ? a.available_modes.map(String) : [],
@@ -126,14 +133,20 @@ export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = rob
   const usable = live(last) && last.state !== '0' && last.state !== ''
     && (vcode == null || String(vcode) === last.state);
   const la = usable ? last.attributes : {};
+  // `label` (the app's short line in the UI language) is the title where the
+  // integration sends it; the description is then the text under it. Without
+  // it the description stands in as the title, as before: the error
+  // sensor's state is the English label, kept stable for automations.
+  const label = text(la.label);
   return {
     active: true,
     code: usable ? last.state : (vcode != null && vcode !== 0 ? String(vcode) : null),
-    title: typeof la.description === 'string' && la.description ? la.description
-      : (live(errSensor) ? errSensor.state
+    title: label ?? text(la.description)
+      ?? (live(errSensor) ? errSensor.state
         : (typeof vacuum?.attributes?.error === 'string' ? vacuum.attributes.error as string : null)),
-    description: null,
-    action: typeof la.action === 'string' ? la.action : null,
+    description: label ? text(la.description) : null,
+    action: text(la.action),
+    helpUrl: httpsUrl(la.help_url) ?? (live(errSensor) ? httpsUrl(errSensor.attributes?.help_url) : null),
     severity: null,
     partiallyOperable: false,
     availableModes: [],
@@ -441,6 +454,16 @@ export interface CleanOptionsRole {
   };
 }
 
+/** The passes option as a key, for the texts before 4.8.0b4 and the keys after. */
+export function passesValue(option: string): 'auto' | 'one_pass' | 'two_passes' | null {
+  switch (option) {
+    case 'auto': case 'Auto': return 'auto';
+    case 'one_pass': case 'One pass': return 'one_pass';
+    case 'two_passes': case 'Two passes': return 'two_passes';
+    default: return null;
+  }
+}
+
 const MODES: CleaningMode[] = ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop'];
 const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
@@ -461,10 +484,12 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const modes: CleaningMode[] = modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
   const currentMode = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
   const primeTwoPass = r.st('switch', 'prime_two_pass');
-  // The passes select's options are "Auto", "One pass", "Two passes"
-  // (select.py OPT_*); "Auto" lets the robot decide — no yes or no.
+  // The passes select's options are "Auto", "One pass", "Two passes" up to
+  // integration 4.8.0b3 and `auto`, `one_pass`, `two_passes` from 4.8.0b4;
+  // auto lets the robot decide — no yes or no.
+  const passesNow = live(passes) ? passesValue(passes.state) : null;
   const twoPassNow = live(primeTwoPass) ? primeTwoPass.state === 'on'
-    : live(passes) ? (passes.state === 'Two passes' ? true : passes.state === 'One pass' ? false : null) : null;
+    : passesNow === 'two_passes' ? true : passesNow === 'one_pass' ? false : null;
   const wet = r.st('select', 'reusable_pad_wetness') ?? r.st('select', 'disposable_pad_wetness');
   const wetness = !isPrime && live(wet);
   return {
@@ -513,11 +538,19 @@ export interface SegmentsRole {
   zonesWithRooms: boolean;
 }
 
-export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): SegmentsRole {
+/**
+ * v3.3 (integration 4.8, I19/I20): `primeMixed` — the integration's
+ * `clean_room` takes Prime zones among the rooms (4.8-17) and names each
+ * Prime zone's room (`zone_room`, 4.8-19). Then a Prime run may mix rooms
+ * and zones like a Classic one, and zones sit under their room. Before 4.8
+ * a Prime run is rooms or zones (`clean_zone`).
+ */
+export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n), opts: { primeMixed?: boolean } = {}): SegmentsRole {
   const isPrime = r.generation === 'prime';
+  const mixed = !isPrime || !!opts.primeMixed;
   const selId = isPrime ? r.id('select', 'prime_zone_select') : zoneSelectId(hass, n);
   const sel = selId ? hass.states[selId] : undefined;
-  if (!sel || sel.state === 'unavailable') return { segments: [], zonesWithRooms: !isPrime };
+  if (!sel || sel.state === 'unavailable') return { segments: [], zonesWithRooms: mixed };
   const options = Array.isArray(sel.attributes?.options) ? (sel.attributes.options as unknown[]).map(String) : [];
   const segType = objAttr<string>(sel, 'segment_type');
   const zoneRoom = objAttr<string>(sel, 'zone_room');
@@ -543,7 +576,7 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
     key: idByName.has(o) ? `id:${idByName.get(o)}` : `name:${o}`,
     name: o,
     kind: kindOf(o),
-    parent: !isPrime && kindOf(o) === 'zone' && typeof zoneRoom[o] === 'string' ? zoneRoom[o] : null,
+    parent: mixed && kindOf(o) === 'zone' && typeof zoneRoom[o] === 'string' ? zoneRoom[o] : null,
     icon: typeof icons[o] === 'string' ? icons[o] : null,
     areaM2: typeof areas[o] === 'number' ? areas[o] : null,
   });
@@ -553,11 +586,11 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
   const ordered: Segment[] = [];
   for (const room of rooms) {
     ordered.push(room);
-    if (!isPrime) ordered.push(...zones.filter(z => z.parent === room.name));
+    if (mixed) ordered.push(...zones.filter(z => z.parent === room.name));
   }
   const roomNames = new Set(rooms.map(x => x.name));
-  ordered.push(...zones.filter(z => isPrime || !z.parent || !roomNames.has(z.parent)));
-  return { segments: ordered, zonesWithRooms: !isPrime };
+  ordered.push(...zones.filter(z => !mixed || !z.parent || !roomNames.has(z.parent)));
+  return { segments: ordered, zonesWithRooms: mixed };
 }
 
 // ── whole model ───────────────────────────────────────────────────────────

@@ -155,5 +155,6 @@ jobs:
           name: ${{ steps.version.outputs.tag }}
           body_path: ${{ steps.notes.outputs.found == 'true' && steps.notes.outputs.path || '' }}
           draft: false
-          prerelease: ${{ contains(steps.version.outputs.tag, 'b') || contains(steps.version.outputs.tag, 'rc') }}
+          # Every suffix the tag check allows (-a, -b, -rc) is a pre-release.
+          prerelease: ${{ contains(steps.version.outputs.tag, '-') }}
           files: dist/roomba-plus-card.js

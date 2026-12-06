@@ -131,3 +131,87 @@ test('room labels with areas do not overlap on a 200 px card', async ({ page }) 
   const wrap = await page.locator('roomba-plus-card .rpc-map-wrap').boundingBox();
   for (const b of boxes) expect(b.x1).toBeLessThanOrEqual(wrap!.x + wrap!.width + 1);
 });
+
+// v3.3 (T1, D5): card-mod, inside a hui-card as on a dashboard. Its styles
+// reach the card, stay through a state update and a tab change, and the
+// card's own variables can be set with it — in the clean dialog too.
+test('card-mod styles the card and sets its variables', async ({ page }) => {
+  const errors = await openCard(page, { cardMod: { style: `
+    ha-card { border: 3px solid rgb(255, 0, 0); }
+    :host { --roomba-plus-button-radius: 0px; }` } });
+  const card = page.locator('roomba-plus-card');
+  const border = () => card.locator('ha-card.rpc-card').evaluate(e => getComputedStyle(e).borderTopColor);
+  const radius = (sel: string) => card.locator(sel).first().evaluate(e => getComputedStyle(e).borderTopLeftRadius);
+  await expect.poll(border).toBe('rgb(255, 0, 0)');
+  expect(await radius('[data-action="open-clean"]')).toBe('0px');
+
+  // A state update re-renders the card; a tab change replaces its content.
+  await page.evaluate(() => {
+    const el = document.querySelector('roomba-plus-card') as any;
+    const h = (window as any).__hass;
+    el.hass = { ...h, states: { ...h.states, 'sensor.i7_battery': { ...h.states['sensor.i7_battery'], state: '87' } } };
+  });
+  await card.locator('[role="tab"]').nth(1).click();
+  expect(await border()).toBe('rgb(255, 0, 0)');
+
+  await card.locator('[data-action="open-clean"]').click();
+  const dialog = card.locator('dialog.rpc-clean-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await radius('dialog.rpc-clean-dialog .rpc-btn')).toBe('0px');
+  expect(errors).toEqual([]);
+});
+
+// v3.3: Bubble Card's and Mushroom's look, by the theme (auto) or the option.
+const css = (sel: string, prop: string) => async (page: import('@playwright/test').Page) =>
+  page.locator(`roomba-plus-card ${sel}`).first().evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
+const choose = css('[data-action="open-clean"]', 'background-color');
+const chooseRim = css('[data-action="open-clean"]', 'border-top-color');
+const chipOn = css('.rpc-pass-chip--selected', 'background-color');
+const chipOnRim = css('.rpc-pass-chip--selected', 'border-top-color');
+const chipOff = css('.rpc-pass-chip:not(.rpc-pass-chip--selected)', 'border-top-color');
+
+test('look: a Bubble Card theme fills buttons and chips like its sub-buttons, without a rim', async ({ page }) => {
+  // Many Bubble Card themes set the secondary background transparent; the
+  // bar under the map took it up to 3.3.0-b1 and vanished.
+  await openCard(page, { themeVars: '--bubble-icon-background-color: rgb(230, 230, 230); --bubble-accent-color: rgb(120, 60, 20); --bubble-secondary-background-color: transparent;' });
+  await expect(page.locator('roomba-plus-card')).toHaveAttribute('data-look', 'bubble');
+  await page.locator('roomba-plus-card [data-room-label="Kitchen"]').click();
+  expect(await css('.rpc-map-selbar', 'background-color')(page)).toBe('rgb(230, 230, 230)');
+  expect(await choose(page)).toBe('rgb(230, 230, 230)');
+  expect(await chooseRim(page)).toBe('rgba(0, 0, 0, 0)');
+  expect(await chipOn(page)).toBe('rgb(120, 60, 20)');          // on: Bubble's accent
+  expect(await chipOnRim(page)).toBe('rgba(0, 0, 0, 0)');
+  expect(await page.locator('roomba-plus-card .rpc-robot-icon').first().evaluate(e => getComputedStyle(e).borderRadius)).not.toBe('0px');
+});
+
+test('look: a Mushroom theme gives chips its rim, buttons a faint fill', async ({ page }) => {
+  await openCard(page, { themeVars: '--mush-chip-border-color: rgb(1, 2, 3); --mush-chip-background: rgb(250, 250, 250);' });
+  const card = page.locator('roomba-plus-card');
+  await expect(card).toHaveAttribute('data-look', 'mushroom');
+  await card.locator('.rpc-pass-chip--selected').first().click();      // one layer off: a chip at rest
+  expect(await chipOff(page)).toBe('rgb(1, 2, 3)');
+  expect(await chooseRim(page)).toBe('rgba(0, 0, 0, 0)');
+  expect(await choose(page)).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+test('look: the option wins, and without such a theme the card keeps its own look', async ({ page }) => {
+  await openCard(page, { themeVars: '--bubble-icon-background-color: rgb(230, 230, 230);', look: 'ha' });
+  await expect(page.locator('roomba-plus-card')).toHaveAttribute('data-look', 'ha');
+  expect(await choose(page)).toBe('rgba(0, 0, 0, 0)');
+  expect(await chooseRim(page)).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+// v3.3: inside a Bubble Card pop-up (it closes on any Escape on window) Esc
+// closes the clean dialog only; with the dialog closed it reaches the page.
+test('Esc closes the clean dialog without reaching the page (a Bubble pop-up stays open)', async ({ page }) => {
+  await openCard(page);
+  await page.evaluate(() => { (window as any).__esc = 0; window.addEventListener('keydown', e => { if (e.key === 'Escape') (window as any).__esc++; }); });
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[data-action="open-clean"]').click();
+  await expect(card.locator('dialog.rpc-clean-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card.locator('dialog.rpc-clean-dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__esc)).toBe(0);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as any).__esc)).toBe(1);
+});

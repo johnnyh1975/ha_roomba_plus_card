@@ -683,3 +683,186 @@ describe('secondary text that reads (3.2.1)', () => {
     expect(el.style.getPropertyValue('--secondary-text-color')).toBe('#bdbfc3');
   });
 });
+
+describe('Care counts in the header (3.3, M1)', () => {
+  it('the ⚠ chip shows how many maintenance entries are to do', async () => {
+    const { ITEMS } = await import('./fixtures/maintenance');
+    // The card reads "put off" against the real clock: keep it put off.
+    const items = ITEMS.map(i => i.id === 'clean.filter' ? { ...i, snoozed_until: '2100-01-01T00:00:00Z' } : i);
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'sensor.a_maintenance_status': st('overdue', { items }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false }, hass);
+    await flush(10);
+    const chip = el.shadowRoot!.querySelector('[data-attention]');
+    // filter overdue, wheels due, brushes check — the put-off filter clean is not counted.
+    expect(chip?.textContent).toMatch(/\b3\b/);
+  });
+
+  // Review of b1.
+  const binCheck = { id: 'check.bin', action: 'check', part: 'bin', level: 'overdue', used: null, remaining: null, unit: null,
+    due: null, interval: null, interval_unit: null, last_done: null, wear_rate: null, part_id: null, guide_url: null,
+    help_url: null, done: 'local', snoozed_until: null, error: null, reason: 'bin_full' };
+  it('F3: a full bin is counted once — the note and the integration\'s "Check bin" are the same thing', async () => {
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'binary_sensor.a_bin_full': st('on'),
+      'sensor.a_maintenance_status': st('overdue', { items: [binCheck] }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false }, hass);
+    await flush(10);
+    expect(el.shadowRoot!.querySelector('[data-attention]')?.textContent).toMatch(/\b1\b/);
+  });
+  it('F7: with show_alerts: false the obstacle note is neither shown nor counted', async () => {
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'sensor.a_obstacle_review': st('ready_for_review'),
+      'sensor.a_maintenance_status': st('ok', { items: [] }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false, show_alerts: false, default_tab: 'health' }, hass);
+    await flush(10);
+    expect(el.shadowRoot!.querySelector('[data-attention]')).toBeNull();
+    expect(el.shadowRoot!.innerHTML).not.toContain('rpc-care-note');
+  });
+  it('F10: "Later" opens its two choices, a choice sends and closes them', async () => {
+    const { ITEMS } = await import('./fixtures/maintenance');
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'sensor.a_maintenance_status': st('overdue', { items: ITEMS }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    hass.callService = vi.fn().mockResolvedValue(undefined) as unknown as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false, default_tab: 'health' }, hass);
+    const later = el.shadowRoot!.querySelector<HTMLElement>('[data-maint-later="replace.filter"]')!;
+    el.dispatchClick('maint-later', later);
+    await flush();
+    const pick = el.shadowRoot!.querySelector<HTMLElement>('[data-maint-snooze="replace.filter"][data-days="7"]')!;
+    expect(pick).not.toBeNull();
+    el.dispatchClick('maint-snooze', pick);
+    await flush();
+    expect(hass.callService).toHaveBeenCalledWith('roomba_plus', 'maintenance_snooze', { entity_id: 'vacuum.a', item: 'replace.filter', days: 7 }, undefined, false);
+    expect(el.shadowRoot!.querySelector('[data-maint-snooze]')).toBeNull();
+  });
+});
+
+// ── v3.3 (M7): diagnostics ask for the REST API version ──────────────────
+describe('diagnostics — REST API version (M7)', () => {
+  it('opening them asks for one day of summary when no answer came yet, and shows the version', async () => {
+    const { _resetApiVersionSeen, API_VERSION_HEADER } = await import('../src/mission-api');
+    const hass = twoRobots();
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    hass.fetchWithAuth = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ [API_VERSION_HEADER]: '2' }), json: async () => [] }) as unknown as HomeAssistant['fetchWithAuth'];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'settings' }, hass);
+    await flush();
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockClear();
+    _resetApiVersionSeen();          // as on a page where nothing was loaded yet
+    el.dispatchClick('diag-toggle', document.createElement('button'));
+    await flush();
+    expect(hass.fetchWithAuth).toHaveBeenCalledWith(expect.stringContaining('format=summary&days=1'));
+    expect(el.shadowRoot!.innerHTML).toContain('REST API 2');
+  });
+});
+
+// ── v3.3: the card takes Bubble Card's or Mushroom's look ───────────────
+describe('look', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it('the option sets data-look on the card', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', look: 'mushroom' }, twoRobots());
+    expect(el.getAttribute('data-look')).toBe('mushroom');
+  });
+  it('auto goes by the theme: Bubble Card variables give the Bubble look', async () => {
+    // happy-dom does not inherit custom properties into getComputedStyle; the
+    // real browser case is in tests/e2e (look per theme).
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((elt: Element) => {
+      const cs = real(elt);
+      if (elt.localName !== 'roomba-plus-card') return cs;
+      return new Proxy(cs, { get: (o, k) => k === 'getPropertyValue'
+        ? (n: string) => (n === '--bubble-icon-background-color' ? 'rgba(0, 0, 0, 0.08)' : o.getPropertyValue(n))
+        : Reflect.get(o, k) }) as CSSStyleDeclaration;
+    });
+    const el = await mountCard({ entity: 'vacuum.a' }, twoRobots());
+    expect(el.getAttribute('data-look')).toBe('bubble');
+  });
+  /** getComputedStyle that reports Bubble Card variables once `on()` is true. */
+  function bubbleThemeWhen(on: () => boolean): void {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((elt: Element) => {
+      const cs = real(elt);
+      if (elt.localName !== 'roomba-plus-card' || !on()) return cs;
+      return new Proxy(cs, { get: (o, k) => k === 'getPropertyValue'
+        ? (n: string) => (n === '--bubble-icon-background-color' ? 'rgba(0, 0, 0, 0.08)' : o.getPropertyValue(n))
+        : Reflect.get(o, k) }) as CSSStyleDeclaration;
+    });
+  }
+  it('a theme switch in Home Assistant (new hass.themes) re-renders and the look follows', async () => {
+    let bubble = false;
+    bubbleThemeWhen(() => bubble);
+    const hass = twoRobots();
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    expect(el.getAttribute('data-look')).toBe('ha');
+    bubble = true;
+    el.hass = { ...hass, themes: { theme: 'Casa5HeyneV2' } } as HomeAssistant;
+    await flush();
+    expect(el.getAttribute('data-look')).toBe('bubble');
+  });
+  it('a theme applied to the page later (variables on <html>) is picked up too', async () => {
+    let bubble = false;
+    bubbleThemeWhen(() => bubble);
+    const el = await mountCard({ entity: 'vacuum.a' }, twoRobots());
+    bubble = true;
+    document.documentElement.style.setProperty('--bubble-icon-background-color', 'rgba(0, 0, 0, 0.08)');
+    await new Promise(r => setTimeout(r, 0));
+    await flush();
+    document.documentElement.style.removeProperty('--bubble-icon-background-color');
+    expect(el.getAttribute('data-look')).toBe('bubble');
+  });
+  it('without such a theme the card keeps Home Assistant\'s look', async () => {
+    const el = await mountCard({ entity: 'vacuum.a' }, twoRobots());
+    expect(el.getAttribute('data-look')).toBe('ha');
+  });
+});
+
+describe('diagnostics — REST API version without a history client (M7)', () => {
+  it('asks for it with show_history: false too', async () => {
+    const { _resetApiVersionSeen } = await import('../src/mission-api');
+    const hass = twoRobots();
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    hass.fetchWithAuth = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ 'X-Roomba-Plus-Api-Version': '2' }), json: async () => [] }) as unknown as HomeAssistant['fetchWithAuth'];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'settings', show_history: false }, hass);
+    _resetApiVersionSeen();
+    el.dispatchClick('diag-toggle', document.createElement('button'));
+    await flush();
+    expect(hass.fetchWithAuth).toHaveBeenCalledWith(expect.stringContaining('format=summary&days=1'));
+    expect(el.shadowRoot!.innerHTML).toContain('REST API 2');
+  });
+});
+
+// ── Integration 4.8.0b2: a check can be put off ──────────────────────────
+describe('Later for a check, by integration version', () => {
+  const check = { id: 'check.brushes', action: 'check', part: 'brushes', level: 'due', used: null, remaining: null, unit: null,
+    due: null, interval: null, interval_unit: null, last_done: null, wear_rate: null, part_id: null, guide_url: null,
+    help_url: null, done: 'local', snoozed_until: null, error: 2, reason: null };
+  const mount = async (version: string) => {
+    const { _resetIntegrationVersionCache } = await import('../src/version-check');
+    _resetIntegrationVersionCache();
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'sensor.a_maintenance_status': st('due', { items: [check] }),
+    });
+    hass.callWS = entryWS({ 'manifest/get': { version } }) as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false, default_tab: 'health' }, hass);
+    await flush(10);
+    return el;
+  };
+  it('4.8.0b1: no Later (the integration could not put a check off)', async () => {
+    expect((await mount('4.8.0b1')).shadowRoot!.querySelector('[data-maint-later="check.brushes"]')).toBeNull();
+  });
+  it('4.8.0b2: Later', async () => {
+    expect((await mount('4.8.0b2')).shadowRoot!.querySelector('[data-maint-later="check.brushes"]')).not.toBeNull();
+  });
+});

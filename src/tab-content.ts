@@ -14,8 +14,11 @@ import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, Rob
 import { html, nothing, TemplateResult } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { TabId } from './tabs.js';
+import { resolveLang } from './i18n/index.js';
 import { renderHistoryZone } from './zones/history-zone.js';
-import { renderHealthZone } from './zones/health-zone.js';
+import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones/health-zone.js';
+import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
+import type { MaintItem } from './maintenance.js';
 import { renderScheduleZone } from './zones/schedule-zone.js';
 import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
@@ -60,13 +63,16 @@ export interface TabContentContext {
   openMaintPopover: string | null;
   navDetailsExpanded: boolean;
 
+  /** v3.3: the integration's maintenance entries (null: none to read), the
+   *  entry armed for its second tap, and whether an operation waits. */
+  care?: { items: MaintItem[] | null; armed: string | null; laterOpen?: string | null; checkSnooze?: boolean; pending: (key: string) => boolean };
+
   // settings state
   holdTooltipVisible: boolean;
   holdToggling: boolean;
   settingsPanelOpen: boolean;
 
   // injected pre-rendered strings (depend on class internals)
-  maintenanceLinksHtml: string;
   /** v3.0 A5: rendering the map column of a wide card (not the Map tab). */
   mapColumn?: boolean;
   /** v3.0 A4: card diagnostics (⚙ tab), rendered by the card. */
@@ -112,14 +118,29 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
           suppressSubTabToggle: config.mode !== 'companion' },
         isMetric);
 
-    case 'health':
-      return `
-          ${ctx.alertZoneHtml}
-          ${renderHealthZone(hass, config, caps, robotName,
-            { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, confirmPending: ctx.confirmPending, legendShown: ctx.legendShown,
-              healthDetailsExpanded: ctx.healthDetailsExpanded, openMaintPopover: ctx.openMaintPopover,
-              navDetailsExpanded: ctx.navDetailsExpanded })}
-        `;
+    case 'health': {
+      // v3.3: the Care tab on the integration's maintenance model — to do,
+      // health score, parts, care tasks, station, rooms, details.
+      if (config.show_health === false) return ctx.alertZoneHtml ? html`${unsafeHTML(ctx.alertZoneHtml)}` : '';
+      const hs = { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, confirmPending: ctx.confirmPending, legendShown: ctx.legendShown,
+        healthDetailsExpanded: ctx.healthDetailsExpanded, openMaintPopover: ctx.openMaintPopover, navDetailsExpanded: ctx.navDetailsExpanded };
+      const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
+        armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, checkSnooze: ctx.care?.checkSnooze,
+        pending: ctx.care?.pending ?? (() => false),
+        areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric) };
+      return html`<div class="rpc-zone rpc-zone3 rpc-care">
+        ${unsafeHTML(ctx.alertZoneHtml)}
+        ${renderCareMissing(cp)}
+        ${config.show_alerts === false ? nothing : renderObstacleReview(cp)}
+        ${renderCareTodo(cp)}
+        ${unsafeHTML(renderHealthTop(hass, config, caps, robotName, hs))}
+        ${renderCareParts(cp)}
+        ${renderCareTasks(cp)}
+        ${renderCareStation(cp)}
+        ${unsafeHTML(renderHealthRooms(hass, config, caps, robotName, hs))}
+        ${unsafeHTML(renderHealthDetails(hass, config, caps, robotName, hs))}
+      </div>`;
+    }
 
     case 'settings':
       return `
@@ -127,7 +148,6 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
             { holdTooltipVisible: ctx.holdTooltipVisible, holdToggling: ctx.holdToggling })}
           <div class="rpc-settings-divider"></div>
           ${renderSettingsPanel(hass, config, robotName, ctx.settingsPanelOpen)}
-          ${ctx.maintenanceLinksHtml}
           ${ctx.diagnosticsHtml ?? ''}
         `;
 

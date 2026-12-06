@@ -16,6 +16,8 @@
 | id fallback | By the default entity id, because the registry was not available to the card |
 | missing | Not found — what depends on it is not shown |
 
+**REST API** is the version of the integration's interface for history and map details, as the integration last answered (Roomba+ 4.6 and later; `?` before). If it is newer than the card reads, a warning says so: history and map details can then be missing or wrong until you update the card.
+
 **Copy for issue** puts all of this on your clipboard, without addresses or passwords, ready to paste into an issue.
 
 ## A tab, a section or a button is missing
@@ -44,7 +46,7 @@ Update the integration to 4.7. Older versions draw their own dark background int
 **Applies to:** Classic robots.
 
 - The map is not matched to the robot's position yet: the tab says so and shows the coverage view below. It resolves after a few missions.
-- The robot does not report its own position (i series on older firmware, S9+, i3). → [How the map is drawn](explanations/map.md#whose-coordinates)
+- The robot does not report its own position (i series on older firmware, S9+, i3), and the integration is older than 4.8 or has not matched the map yet. → [How the map is drawn](explanations/map.md#whose-coordinates)
 - You switched the layer off: the chips below the map switch it back on.
 
 ## Areas in the wrong unit
@@ -53,7 +55,15 @@ Update the integration to 4.7. Older versions draw their own dark background int
 
 ## "History isn't available for this robot yet"
 
-The integration answered that it has no history for this robot. With **only Prime robots**, integration versions before 4.2.19 have none — update. Any other failure says "History temporarily unavailable" and resolves on its own.
+The integration answered that it has no history for this robot. Restart Home Assistant once after updating the integration; if it stays, open an issue with **Card diagnostics → Copy for issue**. Any other failure says "History temporarily unavailable" and resolves on its own.
+
+## Care says it needs the maintenance status
+
+The Care tab reads the integration's **Maintenance status** sensor (Roomba+ 4.5 or later). If you disabled it, enable it again under *Settings → Devices & services → Roomba+ → your robot*.
+
+## A part shows "soon" earlier or later than I expect
+
+The integration decides that, not the card: by default from 80 % of the part's life. Change it under *Configure → Maintenance → Maintenance settings* in the integration.
 
 ## "Calibrating… (needs more mission history)"
 

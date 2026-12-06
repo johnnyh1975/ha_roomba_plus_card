@@ -17,6 +17,7 @@ entity: vacuum.downstairs
 | `entities` | Several robots | list of `vacuum.*` | — | Several robots. The card gets a robot switcher and a **Household summary**. This list replaces `entity` — include the robot from `entity` in it. |
 | `default_tab` | Tab shown first | `map`, `history`, `health`, `settings`, `none` | Map where the robot has a map, else History | The tab the card opens on. `none` starts folded: only the header and the tab bar. |
 | `area_unit` | Display › Area unit | `auto`, `m2`, `sqft` | `auto` | Unit for areas. `auto` follows the unit system of Home Assistant. |
+| `look` | Display › Look | `auto`, `ha`, `bubble`, `mushroom` | `auto` | Whose look the card takes: Home Assistant's own cards, Bubble Card's or Mushroom's. `auto` goes by the theme — one with Bubble Card variables gets Bubble, one with only Mushroom variables Mushroom, any other Home Assistant. → [Themes](../guides/dashboards.md#themes) |
 | `history_days` | Display › History shows | `7`, `14`, `28` | `28` | How many days the History calendar shows. |
 | `presence_entities` | Display › People at home | list of `person.*` | — | People shown beside the schedule in the ⚙ tab. |
 | `mode` | Map › Rooms and map | `standalone`, `companion` | `standalone` | `companion` hides the Map tab and **Choose …** — for dashboards where xiaomi-vacuum-map-card shows the map and picks the rooms. |

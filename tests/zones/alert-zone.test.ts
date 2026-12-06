@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderAlertZone, hasAlertForTab, collectAlerts } from '../../src/zones/alert-zone';
-import { makeHass, defaultCaps, fullCaps, baseConfig, st } from '../helpers';
+import { makeHass, defaultCaps, baseConfig, st } from '../helpers';
 
 const n = 'roomba';
 
@@ -29,6 +29,39 @@ describe('renderAlertZone()', () => {
     });
     expect(html).toContain('Error: Brush stuck');
     expect(html).toContain('Clear hair');
+  });
+
+  // v3.3: what it is and what to do, both, and iRobot's article; up to 3.2
+  // the banner showed only the first of description and action.
+  it('shows the description, what to do and the help article', () => {
+    const html = render({
+      [`vacuum.${n}`]:                 st('error', { error_code: 2 }),
+      [`sensor.${n}_last_error_code`]: st('2', {
+        label: 'Brushes need cleaning', description: 'Hair is wound round the brushes.', action: 'Take the brushes out and clean them.',
+        help_url: 'https://homesupport.irobot.com/article/0002',
+      }),
+    });
+    expect(html).toContain('Error: Brushes need cleaning');
+    expect(html).toContain('Hair is wound round the brushes.');
+    expect(html).toContain('Take the brushes out and clean them.');
+    expect(html).toContain('href="https://homesupport.irobot.com/article/0002"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  // Review R6: what to do is escaped like the description, and said once
+  // where the integration gives the same text for both.
+  it('escapes what to do and does not repeat it when it is the description', () => {
+    const html = render({
+      [`vacuum.${n}`]:                 st('error', { error_code: 2 }),
+      [`sensor.${n}_last_error_code`]: st('2', { label: 'Brushes', description: 'Clean them.', action: '<img src=x onerror=alert(1)>' }),
+    });
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img src=x');
+    const same = render({
+      [`vacuum.${n}`]:                 st('error', { error_code: 2 }),
+      [`sensor.${n}_last_error_code`]: st('2', { label: 'Brushes', description: 'Clean them.', action: 'Clean them.' }),
+    });
+    expect(same.split('Clean them.').length - 1).toBe(1);
   });
 
   it('B1: NO alert from persistent last_error_code alone (resolved error)', () => {
@@ -92,11 +125,9 @@ describe('renderAlertZone()', () => {
     expect(html).not.toContain('<script>');
   });
 
-  // ── Priority 2 — maintenance ────────────────────
-  it('renders maintenance alert when binary sensor is on', () => {
-    const html = render({ [`binary_sensor.${n}_maintenance_due`]: st('on') });
-    expect(html).toContain('Maintenance due');
-  });
+  // ── v3.3: maintenance is the Care tab's "To do" now ─────────────
+  it('v3.3: maintenance_due raises no alert — Care shows the integration\'s entries instead', () =>
+    expect(render({ [`binary_sensor.${n}_maintenance_due`]: st('on'), [`sensor.${n}_readiness`]: st('ready') })).toBe(''));
 
   it('Wave A5: bin_full readiness → "Bin full — empty to continue"', () => {
     const html = render({
@@ -105,58 +136,6 @@ describe('renderAlertZone()', () => {
     });
     expect(html).toContain('Bin full — empty to continue');
     expect(html).not.toContain('Maintenance due');
-  });
-
-  // v2.5.0 F1 (#17): readiness is a SLUG (`ready`, `lid_open`, …). The old
-  // fixture used 'Ready' — the display text the integration stopped sending
-  // in 4.1.8 — which is why the broken comparison passed CI. Fixtures now
-  // use the real slugs; the reason text comes from HA's formatter.
-  it('v2.5.0 F1: not-ready slug → "Robot not ready: <integration text>"', () => {
-    const hass = makeHass({
-      [`binary_sensor.${n}_maintenance_due`]: st('on'),
-      [`sensor.${n}_readiness`]:             st('lid_open'),
-    });
-    const html = renderAlertZone(hass, baseConfig, defaultCaps, n);
-    // No formatEntityState in the harness → humanised slug fallback.
-    expect(html).toContain('Robot not ready: Lid open');
-  });
-
-  it('v2.5.0 F1: reason text comes from hass.formatEntityState when HA provides it', () => {
-    const hass = makeHass({
-      [`binary_sensor.${n}_maintenance_due`]: st('on'),
-      [`sensor.${n}_readiness`]:             st('lid_open'),
-    });
-    hass.formatEntityState = (obj) => obj.state === 'lid_open' ? 'Deckel offen' : obj.state;
-    expect(renderAlertZone(hass, baseConfig, defaultCaps, n)).toContain('Deckel offen');
-  });
-
-  it('v2.5.0 F1 (#17): readiness `ready` → generic "Maintenance due", never "not ready"', () => {
-    const html = render({
-      [`binary_sensor.${n}_maintenance_due`]: st('on'),
-      [`sensor.${n}_readiness`]:             st('ready'),
-    });
-    expect(html).toContain('Maintenance due');
-    expect(html).not.toContain('not ready');
-  });
-
-  it('v2.5.0 F1: readiness `none` is treated like ready', () => {
-    const html = render({
-      [`binary_sensor.${n}_maintenance_due`]: st('on'),
-      [`sensor.${n}_readiness`]:             st('none'),
-    });
-    expect(html).toContain('Maintenance due');
-  });
-
-  // Negative control for #17: the pre-2.5.0 display string is NOT a slug the
-  // integration sends — if someone reintroduces a comparison against it, the
-  // `ready` test above goes red; this one documents that 'Ready' itself is
-  // just an unknown value now (shown, not silently treated as ready).
-  it('v2.5.0 F1: the legacy display string "Ready" is not treated as the ready slug', () => {
-    const html = render({
-      [`binary_sensor.${n}_maintenance_due`]: st('on'),
-      [`sensor.${n}_readiness`]:             st('Ready'),
-    });
-    expect(html).toContain('Robot not ready');
   });
 
   // ── Priority ordering ───────────────────────────
@@ -170,51 +149,11 @@ describe('renderAlertZone()', () => {
     expect(html).not.toContain('Maintenance due');
   });
 
-  it('maintenance (P2) takes priority over filter wear (P3)', () => {
-    const html = render({
-      [`binary_sensor.${n}_maintenance_due`]:  st('on'),
-      [`sensor.${n}_filter_wear_rate`]:        st('2.0'),
-      [`sensor.${n}_filter_remaining_hours`]:  st('20', { threshold_hours: 200 }),
-    }, fullCaps);
-    expect(html).toContain('Maintenance due');
-    expect(html).not.toContain('Filter wearing');
-  });
-
-  // ── Priority 3/4 — wear rates ───────────────────
-  it('filter wear >1.5× baseline → alert', () => {
-    const html = render({
-      [`sensor.${n}_filter_wear_rate`]:       st('3.5'),  // 3.5 vs baseline 200/90 ≈ 2.22 → ratio 1.57
-      [`sensor.${n}_filter_remaining_hours`]: st('50', { threshold_hours: 200 }),
-    }, { ...defaultCaps, hasWearRate: true });
-    expect(html).toContain('Filter wearing');
-  });
-
-  it('filter wear at 1.0× baseline → no alert', () => {
-    const html = render({
-      [`sensor.${n}_filter_wear_rate`]:       st('2.2'),  // ≈ baseline
-      [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
-    }, { ...defaultCaps, hasWearRate: true });
-    expect(html).toBe('');
-  });
-
-  it('brush wear >1.5× baseline → alert', () => {
-    const html = render({
-      [`sensor.${n}_brush_wear_rate`]:        st('3.5'),
-      [`sensor.${n}_brush_remaining_hours`]:  st('50', { threshold_hours: 200 }),
-    }, { ...defaultCaps, hasWearRate: true });
-    expect(html).toContain('Brush wearing');
-  });
-
-  // v2.5.0 F7: max_hours (cloud full life) is the reference when present.
-  it('v2.5.0 F7: wear ratio uses max_hours over threshold_hours', () => {
-    // 3.5 h/day vs max_hours 400 → baseline 4.44 → ratio 0.79 → no alert.
-    // Against threshold_hours 200 alone it would be 1.57 → alert.
-    const html = render({
+  it('v3.3: a fast-wearing filter raises no alert — its entry carries the wear rate', () =>
+    expect(render({
       [`sensor.${n}_filter_wear_rate`]:       st('3.5'),
-      [`sensor.${n}_filter_remaining_hours`]: st('50', { threshold_hours: 200, max_hours: 400 }),
-    }, { ...defaultCaps, hasWearRate: true });
-    expect(html).not.toContain('Filter wearing');
-  });
+      [`sensor.${n}_filter_remaining_hours`]: st('50', { threshold_hours: 200 }),
+    }, { ...defaultCaps, hasWearRate: true })).toBe(''));
 
   // ── Priority 5 — nav quality (Wave B4) ─────────
   it('Wave B4: nav quality < 60 → alert', () => {
@@ -229,15 +168,6 @@ describe('renderAlertZone()', () => {
   it('Wave B4: nav quality sensor absent → no alert', () =>
     expect(render()).toBe(''));
 
-  it('wear alert (P3) takes priority over nav quality (P5)', () => {
-    const html = render({
-      [`sensor.${n}_filter_wear_rate`]:       st('3.5'),
-      [`sensor.${n}_filter_remaining_hours`]: st('50', { threshold_hours: 200 }),
-      [`sensor.${n}_nav_quality`]:            st('30'),
-    }, { ...defaultCaps, hasWearRate: true });
-    expect(html).toContain('Filter wearing');
-    expect(html).not.toContain('Navigation quality');
-  });
 });
 
 // ── A3: consecutive skips alert (sensor, not binary_sensor) ───────────────────
@@ -394,9 +324,9 @@ describe('hasAlertForTab() — category tagging shared with renderAlertZone()', 
     expect(hasAlertForTab(hass, caps, n, 'history')).toBe(false);
   });
 
-  it('maintenance due alert is tagged health', () => {
+  it('v3.3: maintenance due is no alert of any tab (Care counts the integration\'s entries)', () => {
     const hass = makeHass({ [`binary_sensor.${n}_maintenance_due`]: st('on') });
-    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(true);
+    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(false);
   });
 
   it('navigation quality alert is tagged health', () => {
@@ -534,10 +464,10 @@ describe('collectAlerts() — #33 bin alerts (field report @azrael-229, i7+)', (
   it('robot unreachable (sensor unavailable) → no guess', () =>
     expect(texts({ [`binary_sensor.${n}_bin_full`]: st('unavailable'), [`sensor.${n}_readiness`]: st('bin_full') }))
       .not.toContain('Bin full — empty to continue'));
-  it('bin full and maintenance due: bin first, then the maintenance line (not twice "bin full")', () => {
+  it('bin full and maintenance due: the bin once, no maintenance line (v3.3: that is Care\'s To do)', () => {
     const tx = collectAlerts(makeHass({ [`binary_sensor.${n}_bin_full`]: st('on'), [`binary_sensor.${n}_maintenance_due`]: st('on'),
       [`sensor.${n}_readiness`]: st('bin_full') }), defaultCaps, n).sort((a, b) => a.priority - b.priority).map(a => a.text);
-    expect(tx.slice(0, 2)).toEqual(['Bin full — empty to continue', 'Maintenance due']);
+    expect(tx).toEqual(['Bin full — empty to continue']);
   });
   it('a ready robot raises nothing', () =>
     expect(texts({ [`binary_sensor.${n}_bin_full`]: st('off'), [`binary_sensor.${n}_bin_present`]: st('on'),

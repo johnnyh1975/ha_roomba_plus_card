@@ -14,6 +14,8 @@ export interface CardConfig {
   show_settings?: boolean;
   history_days?: 7 | 14 | 28;
   area_unit?: 'auto' | 'sqft' | 'm2';
+  /** v3.3: whose look the card takes — `auto` goes by the theme (look.ts). */
+  look?: 'auto' | 'ha' | 'bubble' | 'mushroom';
   presence_entities?: string[];
   /** Wave C: show lifetime stats row in history zone (default: true, hidden when cloud sensors absent) */
   show_lifetime?: boolean;
@@ -446,6 +448,10 @@ export interface HomeAssistant {
   services?: Record<string, Record<string, unknown>>;
   fetchWithAuth(url: string, init?: RequestInit): Promise<Response>;
   language: string;
+  /** HA frontend: the themes and the user's choice; a new object when the
+   *  theme or dark mode changes (v3.3: the card's look follows). */
+  themes?: unknown;
+  selectedTheme?: unknown;
   /** v3.0.1 (#30): the user's locale profile settings. `first_weekday` is
    *  'language' (follow the language's convention) or a day name
    *  ('monday' … 'sunday'). Optional for test harnesses and old frontends. */

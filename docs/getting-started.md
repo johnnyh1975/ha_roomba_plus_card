@@ -6,7 +6,7 @@
 
 ## 1. Before you start
 
-The card shows what the [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus) knows about your robot, so set that up first and let the robot report once (it appears as `vacuum.<name>`). You need Home Assistant 2025.5 or later and Roomba+ 4.2 or later; with Roomba+ 4.6 the card also shows how long a clean will take and which room the robot is in.
+The card shows what the [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus) knows about your robot, so set that up first and let the robot report once (it appears as `vacuum.<name>`). You need Home Assistant 2025.5 or later and Roomba+ 4.5 or later; with Roomba+ 4.6 the card also shows how long a clean will take and which room the robot is in.
 
 ## 2. Install the card
 

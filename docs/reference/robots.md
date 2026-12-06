@@ -26,16 +26,16 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 | Favorites | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
 | Room map | — | — | ✅ ¹ | — | ✅ |
 | Coverage on the map | — | ✅ ² | ✅ ³ | — | in the picture |
-| Parts in Care | filter | ✅ | ✅ | pad and tank | ✅ |
-| Station in Care | — | — | where it has one | — | ✅ |
-| History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ ⁴ |
-| Overdue rooms | — | — | ✅ ¹ | — | ✅ ⁴ |
+| Parts and care tasks in Care | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ |
+| Station in Care | — | — | where it has one | tank | ✅ |
+| History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Overdue rooms | — | — | ✅ ¹ | — | ✅ |
 | Several floors | — | — | — | — | ✅ |
 
 ¹ With the iRobot cloud set up in the integration.
 ² From the robot's own position data; a 980 on firmware 3.20 or later reports none.
 ³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
-⁴ Integration 4.2.19 or later.
+⁴ Parts always; care tasks on a calendar with *Cleaning reminders* on in Roomba+ (off by default). → [Look after the robot](../guides/care.md#parts-and-care-tasks)
 
 Which options a run offers — mode, two passes, pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 
@@ -45,22 +45,21 @@ Which options a run offers — mode, two passes, pad wetness, smart scrub — al
 
 A 900 has no rooms of its own: it cleans the whole floor, so the clean dialog has no rooms and the map names rooms without letting you pick them. What the Map tab shows depends on whether the robot reports its own position and whether the integration has matched the iRobot cloud's map to it.
 
-| Firmware 3.20 or later | Own position, no cloud map matched | Own position, cloud map matched |
+| Firmware 3.20 or later | Own position, no room map | Own position, room map |
 |---|---|---|
 | <img src="../images/robot-900-no-position.png" alt="A 900 that reports no position: no Map tab, the card opens on History" width="260"> | <img src="../images/robot-900-coverage.png" alt="A 900 with its own position: the Map tab shows the coverage map with a stuck hotspot, no rooms" width="260"> | <img src="../images/robot-900-room-map.png" alt="A 900 with the cloud map matched: the room map with named rooms, coverage, a stuck spot, a door and the robot" width="260"> |
-| No position, so the integration draws no map: **no Map tab**, the card opens on History | **The coverage map**: where the robot has been, brighter blue more often, red where it got stuck at least three times, with a 📍 to hover | **The room map**, with room names (not tappable), coverage, stuck spots, doors and the robot |
+| No position, so the integration draws no map: **no Map tab**, the card opens on History | **The coverage map**: where the robot has been, brighter blue more often, red where it got stuck at least three times, with a 📍 to hover | **The room map**, with room names and areas (not tappable), coverage, stuck spots, doors and the robot |
 
-Which firmware a 980 has is shown on its device page in Home Assistant. The middle and right pictures need **Enable live map** in the integration's options (on by default). The right one also needs the iRobot cloud set up in the integration, a map of the home in the cloud, and the integration matching that map to the robot's position, which can take a few missions.
+Which firmware a 980 has is shown on its device page in Home Assistant. The middle and right pictures need **Enable live map** in the integration's options (on by default). The room map comes from one of two places: the integration's own rooms learned from the robot's runs (Roomba+ 4.8, no cloud needed, a few missions and the rooms named in the integration), or the iRobot cloud's map once the integration has matched it to the robot's position. **Card diagnostics** shows which (`local` or `cloud`).
 
 ## Integration versions
 
-The card needs Roomba+ **4.2** and says so at the top of the card if it finds an older one. Newer versions bring more:
+The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — and says so at the top of the card if it finds an older one. Newer versions bring more:
 
 | Version | What the card does with it |
 |---|---|
-| 4.2.19 | History, household summary and overdue rooms for installations with only Prime robots |
-| 4.2.20 | Robot position on the room map; a room with an alias can be tapped on the map |
 | 4.6 | How long a run will take, before the start; the room order while the robot cleans |
 | 4.7 | The room map lies on your theme's card colour |
+| 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms; **Later** for a check the robot asked for, and Care knows whether cleaning reminders are on (4.8.0b2); **As set** 1× or 2× in the clean dialog, and the robot's error with its name in your language and, on Prime, what to do (4.8.0b4) |
 
 Home Assistant **2025.5** or later.

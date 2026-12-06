@@ -85,16 +85,8 @@ export function healthTabHasBadge(
     }
   }
 
-  if (caps.hasMaintenanceCalendar) {
-    const ids = [(robot(hass, n).id('sensor', 'wheel_last_cleaned') ?? ''), (robot(hass, n).id('sensor', 'contact_last_cleaned') ?? ''), (robot(hass, n).id('sensor', 'bin_last_cleaned') ?? '')];
-    const now = Date.now();
-    for (const id of ids) {
-      const entity = hass.states[id];
-      if (!entity || entity.state === 'unavailable' || entity.state === 'unknown') continue;
-      const ts = new Date(entity.state).getTime();
-      if (!isNaN(ts) && (now - ts) / 86400000 > 90) return true;
-    }
-  }
+  // v3.3 (review F6): the card's own 90-day rule for wheels, contacts and the
+  // bin is gone — the integration's maintenance model decides (To do).
 
   // v2.3.0 — Rooms-Overdue: same "needs attention" badge philosophy as the
   // health-score/maintenance checks above.

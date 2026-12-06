@@ -44,6 +44,11 @@ jobs:
         with:
           # `actions`: the workflow files too (injection, token rights).
           languages: javascript-typescript, actions
+          # card-mod as released, loaded by the browser tests only
+          # (THIRD_PARTY_NOTICES); not our code and not in the built card.
+          config: |
+            paths-ignore:
+              - tests/e2e/vendor
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

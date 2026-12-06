@@ -8,6 +8,19 @@ export function esc(s: unknown): string {
   );
 }
 
+/** A link the card may open from an attribute: https only, so a value
+ *  cannot put a `javascript:` or other scheme into an `href` (lit does not
+ *  filter them). */
+export function httpsUrl(v: unknown): string | null {
+  return typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null;
+}
+
+/** A care guide link: iRobot's (https) or the integration's own signed
+ *  page under `/api/roomba_plus/` (care_guides.py GUIDE_URL). */
+export function careLinkUrl(v: unknown): string | null {
+  return httpsUrl(v) ?? (typeof v === 'string' && /^\/api\/roomba_plus\/[^\s"'<>]+$/.test(v) ? v : null);
+}
+
 /**
  * Return a locale-aware relative time string: "2 hours ago", "vor 3 Tagen", "il y a 2 heures".
  * Uses Intl.RelativeTimeFormat (available in all ES2020+ environments).

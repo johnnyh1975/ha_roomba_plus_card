@@ -49,3 +49,56 @@ describe('applyPrimarySurface — the secondary text on the content, not the hos
     expect(content.style.getPropertyValue('--secondary-text-color')).toBe('');
   });
 });
+
+describe('applyPrimarySurface — text in the primary colour (3.3, T1)', () => {
+  it('a beige primary on white (about 3:1) is darkened toward the text for text; a primary that reads is left to the card\'s mix', () => {
+    const host = document.createElement('div');
+    const content = document.createElement('div');
+    host.appendChild(content);
+    document.body.appendChild(host);
+    host.style.setProperty('--card-background-color', '#ffffff');
+    host.style.setProperty('--primary-text-color', '#565a5f');
+    host.style.setProperty('--secondary-text-color', '#727272');
+    host.style.setProperty('--primary-color', '#d4bf8f');
+    applyPrimarySurface(host, content);
+    const accent = content.style.getPropertyValue('--rpc-blue-text');
+    expect(ratio(accent, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    host.style.setProperty('--primary-color', '#1565c0');
+    applyPrimarySurface(host, content);
+    expect(content.style.getPropertyValue('--rpc-blue-text')).toBe('');
+  });
+});
+
+// ── v3.3: the Bubble look's "on" colour; translucent theme colours ───────
+import { accentSurface, opaqueOver } from '../src/theme-contrast';
+describe('accentSurface (Bubble look, a chip that is on)', () => {
+  it('keeps a light accent and picks Bubble\'s dark text, as Bubble does — not a darkened surface', () => {
+    // Casa5HeyneV2 dark: accent #d9be8b, text-primary white (1.8:1).
+    expect(accentSurface(['', 'rgb(217, 190, 139)'], 'rgb(255, 255, 255)', 'rgb(37, 43, 56)'))
+      .toEqual({ bg: 'rgb(217, 190, 139)', fg: 'rgba(0, 0, 0, 0.65)' });
+  });
+  it('keeps the theme\'s text where it reads', () => {
+    expect(accentSurface(['rgb(120, 60, 20)'], 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'))
+      .toEqual({ bg: 'rgb(120, 60, 20)', fg: 'rgb(255, 255, 255)' });
+  });
+  it('skips a colour it cannot read and takes the next, instead of Home Assistant blue', () => {
+    expect(accentSurface(['hsl(40 50% 70%)', 'color-mix(in srgb, red 50%, blue)', '#123456'], '#ffffff', '#ffffff')?.bg).toBe('rgb(18, 52, 86)');
+    expect(accentSurface(['oklch(0.7 0.1 80)', ''], '#ffffff', '#ffffff')).toBeNull();
+  });
+  it('a translucent accent is the colour it shows on the card', () => {
+    expect(accentSurface(['rgba(217, 190, 139, 0.25)'], '#000000', 'rgb(255, 255, 255)')?.bg).toBe('rgb(246, 239, 226)');
+  });
+});
+
+describe('readableSecondaryText with a translucent colour', () => {
+  it('judges rgba(37,43,56,0.3) as it shows on white (about 1.8:1) and makes it readable', () => {
+    const out = readableSecondaryText('rgb(255, 255, 255)', 'rgba(37, 43, 56, 0.3)', 'rgb(37, 43, 56)');
+    expect(out).not.toBeNull();
+  });
+  it('opaqueOver blends alpha, leaves opaque colours alone', () => {
+    expect(opaqueOver('rgba(0, 0, 0, 0.5)', [255, 255, 255])).toEqual([128, 128, 128]);
+    expect(opaqueOver('rgb(0 0 0 / 50%)', [255, 255, 255])).toEqual([128, 128, 128]);
+    expect(opaqueOver('#00000080', [255, 255, 255])).toEqual([127, 127, 127]);
+    expect(opaqueOver('rgb(1, 2, 3)', [255, 255, 255])).toEqual([1, 2, 3]);
+  });
+});

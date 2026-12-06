@@ -37,6 +37,9 @@ export const STYLES = `
     --rpc-blue-text:  #0b5cad;
     --rpc-green-text: color-mix(in srgb, #2e9d57 55%, var(--primary-text-color, #212121));
     --rpc-amber-text: color-mix(in srgb, var(--rpc-amber) 55%, var(--primary-text-color, #212121));
+    /* v3.3: "due" between "soon" (amber) and "overdue" (red). */
+    --rpc-orange: #e8710a;
+    --rpc-orange-text: color-mix(in srgb, var(--rpc-orange) 60%, var(--primary-text-color, #212121));
     --rpc-red-text:   color-mix(in srgb, var(--rpc-red) 70%, var(--primary-text-color, #212121));
     --rpc-blue-text:  color-mix(in srgb, var(--rpc-blue) 60%, var(--primary-text-color, #212121));
     /* v3.1 (U38): four text sizes, from the theme where it has them. */
@@ -56,6 +59,93 @@ export const STYLES = `
     --rpc-cell-gap:       3px;
   }
 
+  /* v3.3: the look of Home Assistant's own cards, Bubble Card's or
+     Mushroom's (look.ts sets data-look on the card). Each look takes the
+     library's own variables, the card's --roomba-plus-* first. Declared on
+     the card and on its dialog — not on :host — so a variable set on ha-card
+     itself is seen too.
+       ctl-*      buttons that are not the main one ("Choose …"), menus
+       chip-*     chips (map layers, the run's order, history tabs) at rest
+       chip-on-*  a chip that is on
+       chip-bg    a filled surface (the bar under the map)
+       icon-*     the robot's icon in the header
+     Heights stay the card's own (44 px buttons, 40 px chips — U35), above
+     Bubble's 36 px sub-buttons and Mushroom's 42 px controls. */
+  .rpc-card, .rpc-clean-dialog {
+    --rpc-btn-radius: var(--roomba-plus-button-radius, 8px);
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, 16px);
+    --rpc-panel-radius: var(--roomba-plus-radius, 10px);
+    --rpc-chip-bg: var(--roomba-plus-chip-background, var(--secondary-background-color, #f3f4f6));
+    --rpc-ctl-bg: transparent;
+    --rpc-ctl-border: var(--divider-color, rgba(0,0,0,.15));
+    --rpc-select-bg: var(--secondary-background-color, #f3f4f6);
+    --rpc-chip-rest-bg: transparent;
+    --rpc-chip-border: var(--divider-color, rgba(0,0,0,.2));
+    --rpc-chip-border-width: 1px;
+    --rpc-chip-font: var(--rpc-fs-m);
+    --rpc-chip-weight: 400;
+    --rpc-chip-on-bg: var(--rpc-chip-bg);
+    --rpc-chip-on-fg: var(--primary-text-color);
+    --rpc-chip-on-border: var(--primary-color, #2563eb);
+    --rpc-chip-on-weight: 600;
+    --rpc-icon-box: auto;
+    --rpc-icon-bg: transparent;
+    --rpc-icon-radius: 0;
+    --rpc-act2-bg: transparent;
+    --rpc-act2-fg: var(--rpc-blue-text);
+    --rpc-act2-border: color-mix(in srgb, var(--rpc-blue) 50%, transparent);
+    --rpc-attn-border: var(--rpc-amber);
+  }
+  /* Bubble Card: grey pills without a rim (its sub-buttons), "on" filled in
+     its accent, icons in a circle. */
+  :host([data-look="bubble"]) .rpc-card, :host([data-look="bubble"]) .rpc-clean-dialog {
+    --rpc-btn-radius: var(--roomba-plus-button-radius, var(--bubble-button-border-radius, var(--bubble-border-radius, 18px)));
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, var(--bubble-sub-button-border-radius, var(--bubble-border-radius, 18px)));
+    --rpc-ctl-bg: var(--roomba-plus-chip-background, var(--bubble-sub-button-background-color, var(--bubble-icon-background-color, var(--secondary-background-color, #f3f4f6))));
+    --rpc-chip-bg: var(--rpc-ctl-bg);
+    --rpc-ctl-border: transparent;
+    --rpc-select-bg: var(--rpc-ctl-bg);
+    --rpc-chip-rest-bg: var(--rpc-ctl-bg);
+    --rpc-chip-border: transparent;
+    --rpc-chip-font: var(--rpc-fs-s);
+    --rpc-chip-weight: 500;
+    --rpc-chip-on-bg: var(--rpc-accent-bg, var(--primary-color));
+    --rpc-chip-on-fg: var(--rpc-accent-fg, var(--text-primary-color, #fff));
+    --rpc-chip-on-border: transparent;
+    --rpc-chip-on-weight: 500;
+    --rpc-icon-box: 36px;
+    --rpc-icon-bg: var(--bubble-icon-background-color, var(--rpc-ctl-bg));
+    --rpc-icon-radius: var(--bubble-icon-border-radius, 50%);
+    --rpc-act2-bg: var(--rpc-ctl-bg);
+    --rpc-act2-fg: var(--primary-text-color);
+    --rpc-act2-border: transparent;
+    --rpc-attn-border: transparent;
+  }
+  /* Mushroom: chips in the card's colour with a thin neutral rim, controls a
+     faint fill, icons in a round tint. */
+  :host([data-look="mushroom"]) .rpc-card, :host([data-look="mushroom"]) .rpc-clean-dialog {
+    --rpc-btn-radius: var(--roomba-plus-button-radius, var(--mush-control-border-radius, 12px));
+    --rpc-chip-radius: var(--roomba-plus-chip-radius, var(--mush-chip-border-radius, 19px));
+    --rpc-ctl-bg: var(--roomba-plus-chip-background, color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent));
+    --rpc-chip-bg: var(--rpc-ctl-bg);
+    --rpc-ctl-border: transparent;
+    --rpc-select-bg: var(--rpc-ctl-bg);
+    --rpc-chip-rest-bg: var(--mush-chip-background, var(--ha-card-background, var(--card-background-color, #fff)));
+    --rpc-chip-border: var(--mush-chip-border-color, var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.12))));
+    --rpc-chip-border-width: var(--mush-chip-border-width, var(--ha-card-border-width, 1px));
+    --rpc-chip-font: var(--rpc-fs-s);
+    --rpc-chip-weight: 700;
+    --rpc-chip-on-bg: color-mix(in srgb, var(--primary-color, #2563eb) 20%, var(--rpc-chip-rest-bg));
+    --rpc-chip-on-fg: var(--primary-text-color);
+    --rpc-chip-on-border: var(--primary-color, #2563eb);
+    --rpc-chip-on-weight: 700;
+    --rpc-icon-box: min(var(--mush-icon-size, 36px), 44px);
+    --rpc-icon-bg: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
+    --rpc-icon-radius: var(--mush-icon-border-radius, 50%);
+    --rpc-act2-bg: var(--rpc-ctl-bg);
+    --rpc-act2-fg: var(--primary-text-color);
+    --rpc-act2-border: transparent;
+  }
   .rpc-card {
     container-type: inline-size; container-name: rpc;
     background: var(--ha-card-background, var(--card-background-color, #fff));
@@ -123,7 +213,7 @@ export const STYLES = `
   .rpc-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .rpc-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 8px 14px; border-radius: 8px; border: none;
+    padding: 8px 14px; border-radius: var(--rpc-btn-radius); border: none;
     font-size: var(--rpc-fs-m); font-weight: 500; cursor: pointer;
     transition: opacity 0.15s; background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff));
     min-height: 36px; font-family: inherit;
@@ -133,7 +223,7 @@ export const STYLES = `
   .rpc-btn-loading { opacity: 0.7; cursor: wait; }
   .rpc-btn-primary { width: 100%; padding: 10px; font-size: var(--rpc-fs-m); }
   .rpc-btn-secondary {
-    background: transparent; border: 1px solid var(--divider-color, rgba(0,0,0,.15));
+    background: var(--rpc-ctl-bg); border: 1px solid var(--rpc-ctl-border);
     color: var(--primary-text-color); width: 100%; margin-top: 10px;
   }
   .rpc-btn-text {
@@ -159,12 +249,12 @@ export const STYLES = `
 
   /* Option chips (map layers, clean dialog options) */
   .rpc-pass-chip {
-    padding: 3px 10px; border-radius: 12px;
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2));
-    background: transparent; color: var(--primary-text-color);
-    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit; transition: background 0.12s;
+    padding: 3px 10px; border-radius: var(--rpc-chip-radius);
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border);
+    background: var(--rpc-chip-rest-bg); color: var(--primary-text-color);
+    font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); cursor: pointer; font-family: inherit; transition: background 0.12s;
   }
-  .rpc-pass-chip--selected { background: var(--secondary-background-color, #f3f4f6); font-weight: 600; border-color: var(--primary-color, #2563eb); }
+  .rpc-pass-chip--selected { background: var(--rpc-chip-on-bg); color: var(--rpc-chip-on-fg); font-weight: var(--rpc-chip-on-weight); border-color: var(--rpc-chip-on-border); }
 
   /* ─── Zone 3 — Health ─── */
   .rpc-bar-row {
@@ -416,7 +506,7 @@ export const STYLES = `
   .rpc-schedule-label { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   .rpc-schedule-time  { font-size: var(--rpc-fs-m); font-weight: 600; }
   .rpc-hold-badge {
-    padding: 4px 10px; border-radius: 12px; font-size: var(--rpc-fs-m); font-weight: 500;
+    padding: 4px 10px; border-radius: var(--rpc-chip-radius); font-size: var(--rpc-fs-m); font-weight: 500;
     border: none; cursor: pointer; font-family: inherit;
     display: inline-flex; align-items: center; gap: 4px;
     transition: opacity 0.15s; white-space: nowrap;
@@ -448,6 +538,7 @@ export const STYLES = `
   .rpc-alert-icon    { font-size: var(--rpc-fs-l); flex-shrink: 0; line-height: 1.4; }
   .rpc-alert-text    { font-size: var(--rpc-fs-m); font-weight: 500; }
   .rpc-alert-sub     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }
+  .rpc-alert-link    { display: inline-block; font-size: var(--rpc-fs-m); color: var(--rpc-blue-text); padding: 10px 0; }
   /* v2.2.0 B1 — resolved-error info line: informational, deliberately unalarming */
   .rpc-last-error-info { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin: 4px 0 8px; }
 
@@ -490,9 +581,9 @@ export const STYLES = `
   .rpc-setting-on { color: var(--rpc-green-text) !important; }
   /* v3.2 (U16): select entities as real menus */
   .rpc-select {
-    background: var(--secondary-background-color, #f3f4f6);
-    border: 1px solid var(--divider-color, rgba(0,0,0,.15));
-    border-radius: 6px; padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
+    background: var(--rpc-select-bg);
+    border: 1px solid var(--rpc-ctl-border);
+    border-radius: var(--rpc-btn-radius); padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
     cursor: pointer; font-family: inherit; color: var(--primary-text-color); max-width: 100%;
   }
   .rpc-select:disabled { opacity: .6; cursor: default; }
@@ -545,10 +636,10 @@ export const STYLES = `
   /* ── v1.5 — History tab toggle (Calendar / Coverage) ─────────────────────── */
   .rpc-history-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
   .rpc-tab {
-    padding: 3px 12px; border-radius: 12px;
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2));
-    background: transparent; color: var(--secondary-text-color);
-    font-size: var(--rpc-fs-m); cursor: pointer; font-family: inherit;
+    padding: 3px 12px; border-radius: var(--rpc-chip-radius);
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border);
+    background: var(--rpc-chip-rest-bg); color: var(--secondary-text-color);
+    font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); cursor: pointer; font-family: inherit;
     transition: background 0.12s, color 0.12s;
   }
   .rpc-tab.active { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); border-color: transparent; }
@@ -602,7 +693,7 @@ export const STYLES = `
   /* v3.1 (U35): a label button gets a 32 px hit area without growing. */
   button.rpc-room-label::after { content: ''; position: absolute; inset: -8px -2px; }
   /* v3.0 C — Map tab on the rooms map */
-  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: 8px; background: var(--rpc-map-bg); }
+  .rpc-map-wrap { position: relative; overflow: hidden; margin: 0 auto; border-radius: var(--rpc-panel-radius); background: var(--rpc-map-bg); }
   .rpc-map-base { display: block; }
   /* v3.2: drawn normally — "screen" lightened it on the old dark map and
      washes it out to nothing on a light surface. */
@@ -639,6 +730,7 @@ export const STYLES = `
   .rpc-diag-table code { font-size: var(--rpc-fs-s); overflow-wrap: anywhere; }
   .rpc-diag-missing td { color: var(--secondary-text-color); }
   .rpc-diag-need { font-style: italic; font-size: var(--rpc-fs-s); }
+  .rpc-diag-warn { color: var(--rpc-orange-text, var(--warning-color, #b45309)); margin: 4px 0 6px; line-height: 1.4; }
   .rpc-diag-derived { color: var(--secondary-text-color); margin-bottom: 8px; }
   .rpc-map-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .rpc-map-floor { margin-bottom: 8px; }
@@ -670,7 +762,7 @@ export const STYLES = `
   }
   .rpc-map-selbar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px;
-    padding: 6px 8px; border-radius: 10px; background: var(--secondary-background-color, #f3f4f6);
+    padding: 6px 8px; border-radius: var(--rpc-panel-radius); background: var(--rpc-chip-bg);
     font-size: var(--rpc-fs-m);
   }
   .rpc-map-selbar-label { color: var(--secondary-text-color); }
@@ -721,7 +813,7 @@ export const STYLES = `
   }
   .rpc-clean-badge--empty { background: none; border: 1.5px solid var(--secondary-text-color, #727272); opacity: .55; }
   /* v3.2: the dialog's secondary actions (keep, ↑/↓, clear, take over) */
-  .rpc-btn.rpc-btn-quiet { background: transparent; color: var(--primary-text-color); border: 1px solid var(--divider-color, rgba(0,0,0,.2)); }
+  .rpc-btn.rpc-btn-quiet { background: var(--rpc-ctl-bg); color: var(--primary-text-color); border: 1px solid var(--rpc-ctl-border); }
   .rpc-clean-group { margin: 10px 0 4px; font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-clean-stale, .rpc-clean-empty { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
   .rpc-clean-switch {
@@ -733,8 +825,8 @@ export const STYLES = `
   .rpc-clean-order-list { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; flex: 1 1 auto; }
   .rpc-clean-chip {
     display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 3px;
-    border: 1px solid var(--divider-color, rgba(0,0,0,.2)); border-radius: 16px; background: none;
-    font: inherit; font-size: var(--rpc-fs-m); color: var(--primary-text-color); cursor: pointer;
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border); border-radius: var(--rpc-chip-radius); background: var(--rpc-chip-rest-bg);
+    font: inherit; font-size: var(--rpc-chip-font); font-weight: var(--rpc-chip-weight); color: var(--primary-text-color); cursor: pointer;
   }
   .rpc-clean-chip--focus { border-color: var(--primary-color, #2563eb); box-shadow: 0 0 0 1px var(--primary-color, #2563eb); }
   .rpc-clean-chip--stale { text-decoration: line-through; color: var(--secondary-text-color); }
@@ -882,6 +974,12 @@ export const STYLES = `
   .rpc-config-error { color: var(--rpc-red-text); }
   ha-icon.rpc-icon, ha-icon.rpc-tab-icon, ha-icon.rpc-state-icon, ha-icon.rpc-battery-icon { --mdc-icon-size: 20px; }
   ha-icon.rpc-robot-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
+  /* v3.3: Bubble Card and Mushroom put an entity's icon in a circle. */
+  :host([data-look="bubble"]) .rpc-robot-icon, :host([data-look="mushroom"]) .rpc-robot-icon {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: var(--rpc-icon-box); height: var(--rpc-icon-box);
+    background: var(--rpc-icon-bg); border-radius: var(--rpc-icon-radius);
+  }
   .rpc-icon { display: inline-flex; line-height: 1; }
   ha-icon.rpc-room-icon { --mdc-icon-size: 14px; vertical-align: -2px; }
 
@@ -898,7 +996,7 @@ export const STYLES = `
   }
   .rpc-attention {
     display: inline-flex; align-items: center; gap: 4px; min-height: var(--rpc-target); min-width: var(--rpc-target);
-    padding: 0 10px; border-radius: 22px; border: 1px solid var(--rpc-amber); cursor: pointer;
+    padding: 0 10px; border-radius: 22px; border: 1px solid var(--rpc-attn-border); cursor: pointer;
     background: color-mix(in srgb, var(--rpc-amber) 12%, transparent); color: var(--rpc-amber-text);
     font: inherit; font-size: var(--rpc-fs-m); font-weight: 600;
   }
@@ -921,8 +1019,8 @@ export const STYLES = `
 
   .rpc-actions .rpc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .rpc-actions .rpc-btn:not(.rpc-btn-primary) {
-    background: transparent; color: var(--rpc-blue-text);
-    border: 1px solid color-mix(in srgb, var(--rpc-blue) 50%, transparent);
+    background: var(--rpc-act2-bg); color: var(--rpc-act2-fg);
+    border: 1px solid var(--rpc-act2-border);
   }
   .rpc-actions .rpc-btn-primary { width: auto; }
 
@@ -937,6 +1035,36 @@ export const STYLES = `
   }
   g[tabindex]:focus-visible { outline: none; }
   g[tabindex]:focus-visible rect { stroke: var(--primary-text-color); stroke-width: 2px; }
+
+  /* ─── v3.3 Care on the integration's maintenance model ─── */
+  .rpc-care section { margin-top: 14px; }
+  .rpc-care section:first-child { margin-top: 0; }
+  .rpc-care-todo { border: 1px solid var(--divider-color); border-radius: var(--rpc-panel-radius); padding: 10px 12px; }
+  .rpc-care-item + .rpc-care-item { border-top: 1px solid var(--divider-color); margin-top: 10px; padding-top: 10px; }
+  .rpc-care-item-head, .rpc-care-row-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .rpc-care-title { font-weight: 600; font-size: var(--rpc-fs-l); flex: 1 1 auto; }
+  .rpc-care-name { flex: 1 1 auto; font-size: var(--rpc-fs-m); color: var(--primary-text-color); }
+  .rpc-care-level { display: inline-flex; align-items: center; gap: 5px; font-size: var(--rpc-fs-s); font-weight: 600; white-space: nowrap; }
+  .rpc-care-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .rpc-care-pct { font-size: var(--rpc-fs-m); font-weight: 600; min-width: 3.2em; text-align: right; }
+  .rpc-care-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 3px; }
+  .rpc-care-row { padding: 8px 0; }
+  .rpc-care-row + .rpc-care-row { border-top: 1px solid var(--divider-color); }
+  .rpc-care-row--snoozed .rpc-care-name { color: var(--secondary-text-color); }
+  .rpc-care-track { flex: none; margin-top: 6px; }
+  .rpc-care-row-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rpc-care-row-foot .rpc-care-sub { margin-top: 0; }
+  .rpc-care-mini { background: none; border: 1px solid transparent; border-radius: var(--rpc-btn-radius); color: var(--rpc-blue-text);
+    font: inherit; font-size: var(--rpc-fs-s); font-weight: 500; min-height: var(--rpc-target); padding: 0 8px; cursor: pointer; white-space: nowrap; }
+  .rpc-care-mini:hover:not(:disabled) { border-color: var(--divider-color); }
+  .rpc-care-mini.rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
+  .rpc-care-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .rpc-care-actions .rpc-btn { width: auto; flex: 0 0 auto; margin: 0; padding: 6px 14px; min-height: var(--rpc-target); font-size: var(--rpc-fs-m); }
+  .rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
+  .rpc-care-later { min-height: var(--rpc-target); }
+  .rpc-care-link { font-size: var(--rpc-fs-m); color: var(--rpc-blue-text); padding: 10px 4px; }
+  .rpc-care-missing, .rpc-care-note { font-size: var(--rpc-fs-m); color: var(--primary-text-color); background: var(--secondary-background-color); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .rpc-care-details { margin-top: 6px; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }

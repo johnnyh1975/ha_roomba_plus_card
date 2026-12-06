@@ -2,29 +2,70 @@
 
 # Look after the robot
 
-The **Care** tab gathers what the robot needs from you; the **⚙** tab its schedule and standing settings. When Care has something to say, the header shows **⚠ 1** (or more) beside the battery — tap it to open Care — and the tab has a dot.
+The **Care** tab shows what the robot needs from you, as the Roomba+ integration works it out: one entry for each part to replace and each care task, for Classic and Prime alike. The card has no rules of its own about when something is due. The **⚙** tab holds the robot's schedule and its standing settings.
 
-<img src="../images/care.png" alt="The Care tab: Filter 25 % (38 h) in amber, Brush 71 %, Battery 96 %; rooms Bathroom 9 days since last clean (expected about 5) and Hallway; the button Clean suggested rooms …" width="420">
+When something is to do, the header shows **⚠ 1** (or more) beside the battery, and the tab has a dot. Tap the chip to open Care at its **To do**.
 
-## Parts
+<img src="../images/care.png" alt="The Care tab: To do with Clean wheels, due for 2 days, and the buttons Cleaned and Later; Parts with Filter 17 % soon, Main brushes, Side brush and Battery, each with what is left and a Replaced button; Care tasks; rooms that are due" width="420">
 
-**Applies to:** all robots, with what each reports.
+## To do
 
-- **Classic:** filter, brush, battery (and pad and tank on mopping robots) as bars with what is left; with the integration's health score the bars sit under **Show details**, with a trend arrow beside the score (↗ improving, → stable, ↘ declining — or "trend in ~31d" while it is still learning). Bars turn amber, then red, as a part runs out.
-- **Prime:** each part in its own unit — hours, washes, emptyings — with a bar where a part wears out.
+**Applies to:** all robots, with Roomba+ 4.5 or later.
+
+Everything that is **due** or **overdue**, overdue first, each with how long it has been due and, where the robot asked for it, its error ("Robot error 2"). For each entry:
+
+- **Replaced** or **Cleaned** tells the integration it is done. It resets the counter, and on Prime robots (and Classic parts known to the iRobot cloud) the counter in the cloud too. This cannot be undone, so the first tap asks "Really replaced?" and only the second tap sends. After 5 seconds without a second tap, the button goes back.
+- **Later** opens **For 1 day** and **For 1 week**; either puts the entry off, and it comes back on its own. A check the robot asked for (its error, a full bin) has **Later** from Roomba+ 4.8.0b2 on, and it lasts only while that error does; before, the check has no **Later** and goes away when the robot stops reporting it.
+- **How to** opens the integration's care guide for the task, in your language. **iRobot help** opens iRobot's article for the robot's error where there is one.
+
+A part counts as *soon* from 80 % of its life by default. You change that in the integration under *Configure → Maintenance → Settings* (“Report a part as "soon" from”). *Soon* shows in Parts, not in To do.
+
+## Parts and care tasks
+
+**Applies to:** all robots, with what each has.
+
+- **Parts** to replace: filter, brushes, bag, pad, Prime parts in their own unit, and the battery (it has no interval; **Replaced** records a new pack). Each part has a bar with what is left, coloured by the integration's level: green fine, amber soon, orange due, red overdue. The level is also written next to the bar, so you don't need the colour to read it.
+- **Care tasks** on a calendar: empty and tap out the filter, clean the brushes, wheels, cliff sensors and charging contacts, each with when it is due and when it was last done. They need *Cleaning reminders* in Roomba+ (*Configure → Maintenance → Settings*), which is off by default; until then Care says so under **Care tasks**.
+- Done something early? Each row has its own **Replaced** or **Cleaned**, with the same second tap.
+
+A put-off entry reads "Put off until …". Its row keeps **Replaced** or **Cleaned** in case you do it after all. A new battery is entered here too (Battery → **Replaced**), not under battery health.
 
 ## Station
 
-**Applies to:** robots with a station (Clean Base, Prime docks).
+**Applies to:** robots with a station (Clean Base, Prime docks), and mopping robots with a tank.
 
-- **Classic Clean Base:** the tank level and, if you enable those diagnostic sensors in Home Assistant, how often the dock knocked the robot off, aborted charging or lost contact.
-- **Prime:** the station's status with **Empty bin**, **Wash pad** and the pad-drying switch.
+The station's state and the tank in the integration's words. On Prime docks you also get **Empty bin**, **Wash pad** and the pad-drying switch. These buttons work only when the station can take them. They are locked while it works, while the robot is not in it, or while the station reports a problem, and the reason is written below them.
+
+## Health and details
+
+**Applies to:** robots with the integration's health score; the details for all robots.
+
+The health score is one line, with its trend: ↗ improving, → stable, ↘ declining, or "trend in ~31d" while it is still learning. **Show details** opens the rest:
+
+- battery health
+- the coverage of the last mission
+- energy use
+- mop settings
+- the dock's lifetime counters, if you enable those diagnostic sensors in Home Assistant
+- dirt correlation
+- navigation
+
+Without a health score the details are always shown.
 
 ## Notes
 
 **Applies to:** all robots. Hidden with `show_alerts: false`.
 
-At the top of the tab: a full or missing bin, a part that is due, cleans that were blocked several times in a row, navigation that got worse, an error that is active right now. A resolved error stays as a quiet line ("Last error: … · 6 days ago (resolved)").
+At the top of the tab, things that are not maintenance:
+
+- the robot's error: what happened, what to do, and **iRobot help** for its article where there is one
+- a full or missing bin (counted once on the ⚠, also when To do lists it as *Check bin*)
+- cleans that were blocked several times in a row
+- navigation that got worse
+- a changed layout
+- obstacles the robot photographed for review in the iRobot app
+
+A resolved error stays as a quiet line ("Last error: … · 6 days ago (resolved)").
 
 ## Rooms that are due
 
@@ -38,6 +79,6 @@ Which rooms are cleaned less often than they usually are, by how much ("Bathroom
 
 <img src="../images/settings.png" alt="The ⚙ tab: Schedule & presence with the next run; Settings with Edge clean On, Always finish Off, Carpet boost and Passes as menus; Card diagnostics" width="420">
 
-The **⚙** tab: the schedule (next run, presence of the people in `presence_entities`) and **Settings** — edge clean, always finish, gentle mode as switches, carpet boost and passes as menus. These are the robot's standing settings; the clean dialog's options apply to one run only. A refused change puts the menu back to the robot's value and says why.
+The **⚙** tab: the schedule (next run, presence of the people in `presence_entities`) and **Settings** — edge clean, always finish, gentle mode as switches, carpet boost and passes as menus (in your language). These are the robot's standing settings; the clean dialog's options apply to one run only. A refused change puts the menu back to the robot's value and says why.
 
 At the bottom, **Card diagnostics** lists which entity the card uses for each part of the robot and how it found it. → [Troubleshooting](../TROUBLESHOOTING.md#card-diagnostics)

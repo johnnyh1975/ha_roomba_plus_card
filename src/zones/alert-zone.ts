@@ -2,9 +2,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
 import { errorRole, readinessRole } from '../robot-model.js';
 import { normalisedWifiFloor } from '../heatmap.js';
-import { esc, formatState } from '../utils.js';
-import { READINESS } from '../slugs.js';
-import { consumableReferenceHours } from './health-zone.js';
+import { esc } from '../utils.js';
 import { t, resolveLang } from '../i18n/index.js';
 
 /**
@@ -21,6 +19,12 @@ interface Alert {
   text: string;
   subtext?: string;
   category: AlertCategory;
+  /** v3.3: what the note is about, where the To-do list can say the same. */
+  about?: 'bin';
+  /** v3.3: a further line (an error's what-to-do), already escaped. */
+  action?: string;
+  /** v3.3: iRobot's help article for an error, https only. */
+  helpUrl?: string;
 }
 
 /**
@@ -57,18 +61,24 @@ export function collectAlerts(
   // errorRole): Prime from the error sensor's help-catalogue words; Classic
   // live only while the `error` sensor says so — the vacuum's error_code
   // attribute outlives the error after docking (sensor_helpers.py:150), which
-  // kept a banner up for days. Words: Classic last_error_code `description`
-  // and `action` (it has no `label`, so 2.x always fell back to "Error N").
+  // kept a banner up for days. Words: Classic last_error_code `label` (from
+  // Roomba+ 4.8.0b4), `description` and `action`.
   const e = errorRole(hass, n, robot(hass, n));
   if (e.active) {
     const label = e.title ? esc(e.title)
       : e.code ? t(lang, 'alert.errorFallback', { code: esc(e.code) })
       : '';
+    // v3.3: what it is and what to do, both — up to 3.2 only the first of
+    // the two. With Roomba+ 4.8.0b4 these are our words where the app only
+    // pointed to a guide.
     const sub = e.description ?? e.action;
+    const action = e.description && e.action && e.action !== e.description ? e.action : null;
     alerts.push({
       priority: 1,
       text: label ? t(lang, 'alert.errorPrefixed', { label }) : t(lang, 'header.robotErrorCheckApp'),
       subtext: sub ? esc(sub) : undefined,
+      action: action ? esc(action) : undefined,
+      helpUrl: e.helpUrl ?? undefined,
       category: 'none',
     });
   }
@@ -87,60 +97,13 @@ export function collectAlerts(
   // than a guess from an older readiness value.
   // v3.1 (B5): the same readiness role the header ranks.
   const bin = readinessRole(hass, n).bin;
-  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health' });
-  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health' });
+  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health', about: 'bin' });
+  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health', about: 'bin' });
 
-  // Priority 2 — maintenance due (Wave A A5: readiness-specific text). Health.
-  // Pushed after the bin alert: same priority, and the sort is stable, so a
-  // full bin — the thing to do right now — shows first.
-  const maintenanceSensor = robot(hass, n).st('binary_sensor', 'maintenance_due');
-  if (maintenanceSensor && maintenanceSensor.state === 'on') {
-    // v2.5.0 F1 (#17): readiness is a SLUG since integration 4.1.8 —
-    // `ready`, `bin_full`, `lid_open`, … or `not_ready_<n>` for a state the
-    // integration cannot name yet. The old comparison against 'Ready' never
-    // matched, so every ready robot with maintenance due read "Robot not
-    // ready — check the app". Compared against slugs (slugs.ts, guarded by
-    // tests/slugs.test.ts); the reason is shown in the integration's own
-    // words via HA's formatter.
-    const readinessId = (robot(hass, n).id('sensor', 'readiness') ?? '');
-    const readiness = hass.states[readinessId]?.state ?? '';
-    let alertText = t(lang, 'alert.maintenanceDue');
-    // Bin full / missing have their own alert above (v3.0.1, #33).
-    if (readiness === READINESS.BIN_FULL || readiness === READINESS.NO_BIN) {
-      alertText = t(lang, 'alert.maintenanceDue');
-    } else if (readiness
-               && readiness !== READINESS.READY
-               && readiness !== READINESS.NONE
-               && readiness !== 'unknown'
-               && readiness !== 'unavailable') {
-      alertText = t(lang, 'alert.notReadyReason', { reason: esc(formatState(hass, readinessId)) });
-    }
-    alerts.push({ priority: 2, text: alertText, category: 'health' });
-  }
-
-  // Priority 3/4 — filter/brush wear rate (L4). Health.
-  if (caps.hasWearRate) {
-    const filterWear = robot(hass, n).st('sensor', 'filter_wear_rate');
-    const filterThr  = robot(hass, n).st('sensor', 'filter_remaining_hours');
-    if (filterWear && filterWear.state !== 'unknown' && filterWear.state !== 'unavailable' && filterThr) {
-      // v2.5.0 F7: same reference life the Health bar uses (max_hours first).
-      const thr     = consumableReferenceHours(filterThr);
-      const ratio   = thr ? parseFloat(filterWear.state) / (thr / 90) : NaN;
-      if (ratio > 1.5) {
-        alerts.push({ priority: 3, text: t(lang, 'alert.filterWearing', { ratio: ratio.toFixed(1) }), subtext: t(lang, 'alert.filterWearingSub'), category: 'health' });
-      }
-    }
-
-    const brushWear = robot(hass, n).st('sensor', 'brush_wear_rate');
-    const brushThr  = robot(hass, n).st('sensor', 'brush_remaining_hours');
-    if (brushWear && brushWear.state !== 'unknown' && brushWear.state !== 'unavailable' && brushThr) {
-      const thr   = consumableReferenceHours(brushThr);
-      const ratio = thr ? parseFloat(brushWear.state) / (thr / 90) : NaN;
-      if (ratio > 1.5) {
-        alerts.push({ priority: 4, text: t(lang, 'alert.brushWearing', { ratio: ratio.toFixed(1) }), subtext: t(lang, 'alert.brushWearingSub'), category: 'health' });
-      }
-    }
-  }
+  // v3.3: maintenance (the old `maintenance_due` alert and the card's own
+  // filter/brush wear-rate alerts) is the Care tab's "To do" now, from the
+  // integration's maintenance model (care-zone.ts) — one place, no
+  // second opinion.
 
   // Priority 5 — navigation quality (Wave B4, v1.9+ robots with VSLAM). Health
   // — grouped with performance/anomaly signals already in the v2.0 Health tab
@@ -273,6 +236,8 @@ export function renderAlertZone(
         <div class="rpc-alert-content">
           <div class="rpc-alert-text">${top.text}</div>
           ${top.subtext ? `<div class="rpc-alert-sub">${top.subtext}</div>` : ''}
+          ${top.action ? `<div class="rpc-alert-sub">${top.action}</div>` : ''}
+          ${top.helpUrl ? `<a class="rpc-alert-link" href="${esc(top.helpUrl)}" target="_blank" rel="noopener noreferrer">${t(resolveLang(hass.language), 'care.irobotHelp')}</a>` : ''}
         </div>
       </div>
     </div>

@@ -431,7 +431,7 @@ describe('renderMapZone — v3.0 bug hunt 2', () => {
 });
 
 // ── I11 (integration 4.2.20): position in the map frame from the tracker ──
-import { trackerMapPosition } from '../../src/zones/map-zone';
+import { trackerMapPosition, trackerFrame } from '../../src/zones/map-zone';
 describe('trackerMapPosition — I11', () => {
   it('uses map_x_mm/map_y_mm when published (no swap)', () =>
     expect(trackerMapPosition({ x_mm: 100, y_mm: 200, map_x_mm: 6000, map_y_mm: 1500 })).toEqual({ x: 6000, y: 1500 }));
@@ -492,9 +492,61 @@ describe('renderMapZone — v3.0.1 map_room_labels', () => {
     expect(h).toContain('data-room-label="Kitchen"');
     expect(h).not.toMatch(/Kitchen \/ /);
   });
+  it('v3.3 (K1): a room\'s area from the map itself where there is no room select (a 900\'s learned rooms)', () => {
+    const h = classicMap(true, { layout_source: 'local', rooms: {
+      Kitchen: { outline: KITCHEN, name: 'Kitchen', room_id: 'r1', icon: 'mdi:fridge', x: 2000, y: 1500, area_m2: 12.4 },
+      Hall: { outline: HALL, name: 'Hall', room_id: 'r2', icon: 'mdi:door', x: 6000, y: 1500 },
+    } });
+    delete h.states['select.i7_cloud_zone_abc'];
+    if (h.entities) delete (h.entities as Record<string, unknown>)['select.i7_cloud_zone_abc'];
+    const out = renderMapZone(h, baseConfig, { ...caps, hasSmartZones: false }, 'i7', state());
+    expect(out).toContain('Kitchen / 133 ft²');   // 12.4 m² in the fixture's imperial units
+    expect(out).not.toMatch(/Hall \/ /);
+  });
   it('none: no labels; rooms stay tappable and named on hover', () => {
     const h = renderMapZone(hass(), { ...baseConfig, map_room_labels: 'none' }, caps, 'i7', state());
     expect(h).not.toContain('rpc-room-label');
     expect(h).toMatch(/data-room-poly="Kitchen"><title>Kitchen<\/title>/);
+  });
+});
+
+describe('v3.3 — the frame the integration names (4.8, card I18)', () => {
+  const cov = ['image.i7_coverage_map', 'coverage_map', 'idle', {
+    entity_picture: '/cov', x_min_mm: 100, x_max_mm: 7900, y_min_mm: 100, y_max_mm: 2900, cell_size_mm: 200 }] as const;
+  const asked = { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500, position_source: 'request' };
+  it('trackerFrame: the integration\'s word first; without it the 3.0.2 inference', () => {
+    expect(trackerFrame({ ...asked, frame: 'pose' })).toBe('pose');
+    expect(trackerFrame(asked)).toBe('cloud_map');
+    expect(trackerFrame({ x_mm: 1, y_mm: 2 })).toBe('pose');
+    expect(trackerFrame({})).toBeNull();
+  });
+  it('a position the robot was asked for, in the pose frame (aligned map, 4.8): the robot and the heatmap are drawn', () => {
+    const hass = classicMap(true, { frame: 'pose' }, [[cov[0], cov[1], cov[2], { ...cov[3], frame: 'pose' }],
+      ['device_tracker.i7', 'position', 'Cleaning', { ...asked, frame: 'pose' }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).toContain('rpc-map-robot');
+    expect(html).toContain('rpc-map-coverage');
+  });
+  it('negative control: the same position without `frame` (before 4.8) is not drawn', () => {
+    const hass = classicMap(true, {}, [[...cov], ['device_tracker.i7', 'position', 'Cleaning', asked]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).not.toContain('rpc-map-robot');
+    expect(html).not.toContain('rpc-map-coverage');
+  });
+  it('review b1 F11: the heatmap goes by the coverage map\'s own frame, not the robot\'s', () => {
+    // A position asked for before the map was matched (cloud frame, not drawn),
+    // but a coverage grid the integration says is in the pose frame (4.8).
+    const hass = classicMap(true, { frame: 'pose' }, [[cov[0], cov[1], cov[2], { ...cov[3], frame: 'pose' }],
+      ['device_tracker.i7', 'position', 'Cleaning', { ...asked, frame: 'cloud_map' }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).toContain('rpc-map-coverage');
+    expect(html).not.toContain('rpc-map-robot');
+  });
+  it('a rooms map in the cloud map\'s frame carries neither, whatever its alignment flag says', () => {
+    const hass = classicMap(true, { frame: 'cloud_map' }, [[cov[0], cov[1], cov[2], { ...cov[3], frame: 'pose' }],
+      ['device_tracker.i7', 'position', 'Cleaning', { x_mm: 1500, y_mm: 6000, map_x_mm: 6000, map_y_mm: 1500, frame: 'pose' }]]);
+    const html = renderMapZone(hass, baseConfig, caps, 'i7', state());
+    expect(html).not.toContain('rpc-map-robot');
+    expect(html).not.toContain('rpc-map-coverage');
   });
 });

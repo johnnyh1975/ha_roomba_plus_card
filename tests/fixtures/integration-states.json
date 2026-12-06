@@ -1,5 +1,5 @@
 {
- "integration_version": "4.6.13",
+ "integration_version": "4.7.1",
  "states": {
   "binary_sensor": {
    "maintenance_due": [
@@ -235,6 +235,13 @@
     "ready",
     "tank_missing",
     "unknown"
+   ],
+   "obstacle_review": [
+    "completed",
+    "error",
+    "no_images",
+    "ready_for_review",
+    "time_expired"
    ],
    "phase": [
     "base_unplugged",

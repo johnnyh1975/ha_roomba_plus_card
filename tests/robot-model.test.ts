@@ -68,6 +68,44 @@ describe('errorRole', () => {
     ]);
     expect(errorRole(hass, 'i7')).toMatchObject({ active: true, code: '15', title: 'Reboot required', action: 'Restart the robot' });
   });
+  // v3.3: the label in the UI language as title where the integration sends
+  // it, the description under it, the help article; https only.
+  it('Classic: label as title, description and action under it, the help article', () => {
+    const hass = classicI7([
+      ['vacuum.i7', null, 'error', { friendly_name: 'i7', error_code: 2 }],
+      ['sensor.i7_last_error_code', 'last_error_code', '2', {
+        label: 'Bürsten reinigen', description: 'Haare blockieren die Bürsten.', action: 'Bürsten herausnehmen und reinigen.',
+        help_url: 'https://homesupport.irobot.com/article/0000',
+      }],
+    ]);
+    expect(errorRole(hass, 'i7')).toMatchObject({
+      title: 'Bürsten reinigen', description: 'Haare blockieren die Bürsten.',
+      action: 'Bürsten herausnehmen und reinigen.', helpUrl: 'https://homesupport.irobot.com/article/0000',
+    });
+  });
+  it('Prime: what to do and the help article when the integration sends them', () => {
+    const hass = primeCombo([['sensor.combo_prime_error', 'error', 'Error 44', {
+      error_code: 44, error_title: 'Pump blocked', error_description: 'The pump cannot draw water.',
+      error_action: 'Rinse the tank.', help_url: 'https://homesupport.irobot.com/article/0044',
+    }]]);
+    expect(errorRole(hass, 'combo')).toMatchObject({ action: 'Rinse the tank.', helpUrl: 'https://homesupport.irobot.com/article/0044' });
+  });
+  // Review R6: a Classic error's article from the error sensor where
+  // last_error_code has none.
+  it('Classic: the help article from the error sensor where last_error_code has none', () => {
+    const hass = classicI7([
+      ['vacuum.i7', null, 'error', { friendly_name: 'i7', error_code: 15 }],
+      ['sensor.i7_last_error_code', 'last_error_code', '15', { description: 'Reboot required' }],
+      ['sensor.i7_error', 'error', 'Reboot required', { help_url: 'https://homesupport.irobot.com/article/0015' }],
+    ]);
+    expect(errorRole(hass, 'i7').helpUrl).toBe('https://homesupport.irobot.com/article/0015');
+  });
+  it('a help link that is not https is not offered', () => {
+    for (const url of ['javascript:alert(1)', 'http://example.com/x', 'https://example.com/"onmouseover=x']) {
+      const hass = primeCombo([['sensor.combo_prime_error', 'error', 'Error 44', { error_code: 44, help_url: url }]]);
+      expect(errorRole(hass, 'combo').helpUrl).toBeNull();
+    }
+  });
   it('Classic: a stored last error without a live one is not active', () => {
     const hass = classicI7([['sensor.i7_last_error_code', 'last_error_code', '15', { description: 'old' }]]);
     expect(errorRole(hass, 'i7').active).toBe(false);
@@ -344,6 +382,21 @@ describe('segmentsRole', () => {
     expect(r.segments.map(s => [s.name, s.kind])).toEqual([['Kitchen', 'room'], ['Carpet', 'zone']]);
   });
 
+  it('v3.3 — integration 4.8 (I19, I20): a Prime run mixes rooms and zones, zones sit under their room', () => {
+    const rows = [['select.combo_prime_zone_select', 'prime_zone_select', 'Kitchen', {
+      options: ['Kitchen', 'Office', 'Carpet', 'Hall rug'],
+      segment_type: { Kitchen: 'room', Office: 'room', Carpet: 'zone', 'Hall rug': 'zone' },
+      zone_room: { Carpet: 'Office' },
+    }]] as Parameters<typeof primeCombo>[0];
+    const r = segmentsRole(primeCombo(rows), 'combo', undefined, { primeMixed: true });
+    expect(r.zonesWithRooms).toBe(true);
+    expect(r.segments.map(s => [s.name, s.parent])).toEqual([['Kitchen', null], ['Office', null], ['Carpet', 'Office'], ['Hall rug', null]]);
+    // Negative control: before 4.8 the same select keeps zones apart.
+    const old = segmentsRole(primeCombo(rows), 'combo');
+    expect(old.zonesWithRooms).toBe(false);
+    expect(old.segments.find(s => s.name === 'Carpet')?.parent).toBeNull();
+  });
+
   it('nothing without a room select', () => {
     expect(segmentsRole(makeHass({ 'vacuum.roomba': st('docked') }), 'roomba').segments).toEqual([]);
   });
@@ -387,6 +440,14 @@ describe('cleanOptionsRole.run', () => {
     expect(now('Two passes')).toBe(true);
     expect(now('One pass')).toBe(false);
     expect(now('Auto')).toBeNull();
+  });
+
+  // Integration 4.8.0b4 (I26): the options are keys.
+  it('"as set" reads the keys from integration 4.8.0b4', () => {
+    const now = (state: string) => cleanOptionsRole(makeHass({ 'vacuum.roomba': st('docked'), 'select.roomba_cleaning_passes': st(state) }), 'roomba').run.twoPassNow;
+    expect(now('two_passes')).toBe(true);
+    expect(now('one_pass')).toBe(false);
+    expect(now('auto')).toBeNull();
   });
 
   it('an unavailable cleaning-mode select offers no modes', () => {

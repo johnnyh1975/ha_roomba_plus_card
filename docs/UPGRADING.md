@@ -8,9 +8,29 @@ What you need to know, or do, when you update the card. Everything that changed 
 
 Update the card through HACS, then reload the browser (on a phone: close and reopen the app). A card that still looks old is cached; a second reload fixes it.
 
+## To 3.3
+
+**Update the integration to Roomba+ 4.5 or later first.** The Care tab now shows the integration's maintenance model, and older versions don't have it. The card says so at the top if it finds an older one.
+
+**Care looks different.** What changed for you:
+
+| Up to 3.2 | From 3.3 |
+|---|---|
+| Bars coloured by the card's own rule (amber below 50 %) | Coloured by the integration's level: soon, due, overdue, written next to the bar too |
+| "Reset via Developer Tools → Actions" for wheels, contacts, bin, battery | **Replaced** / **Cleaned** in Care, a second tap to confirm |
+| A "Maintenance due" note and wear-rate notes | **To do** at the top of Care; the ⚠ chip counts it |
+| Bars hidden behind the health score's **Show details** | Parts always shown; **Show details** opens the details only |
+| Battery charge as a bar in Care | In the header only |
+
+The integration decides when a part counts as soon (default 80 %). → [Look after the robot](guides/care.md)
+
+**In a Bubble Card or Mushroom theme the card takes their look**: grey pills or thin-rimmed chips instead of outlined buttons, the robot's icon in a circle. For outlined buttons and chips as before, set `look: ha` (**Display › Look**). → [Themes](guides/dashboards.md#themes)
+
 ## To 3.2
 
 **Nothing to configure.** Your configuration keeps working.
+
+**Needed with Roomba+ 4.8.0b4 or later.** Its passes setting takes new values; 3.1 and older set the old ones, Home Assistant refuses them, and a room picked with ×1 or ×2 is not cleaned.
 
 **Every clean starts in one place now**, the clean dialog. Where you find what used to be elsewhere:
 
