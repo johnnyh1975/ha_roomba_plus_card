@@ -19,7 +19,6 @@ import { renderHistoryZone } from './zones/history-zone.js';
 import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones/health-zone.js';
 import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
 import type { MaintItem } from './maintenance.js';
-import { renderScheduleZone } from './zones/schedule-zone.js';
 import { renderPlanZone } from './zones/plan-zone.js';
 import type { PlanSet } from './schedules.js';
 import { firstWeekdayIndex } from './heatmap.js';
@@ -75,8 +74,6 @@ export interface TabContentContext {
   plan?: { set: PlanSet | null; loading: boolean; error: boolean; robotLabel: string; pending: (key: string) => boolean };
 
   // settings state
-  holdTooltipVisible: boolean;
-  holdToggling: boolean;
   settingsPanelOpen: boolean;
 
   // injected pre-rendered strings (depend on class internals)
@@ -150,15 +147,12 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
     }
 
     case 'plan': {
-      // v3.4 (Z1, Z8): next run, pause and presence on top (the 3.3 section,
-      // moved here from ⚙), then the week and the plans.
-      const lang = resolveLang(hass.language);
-      return html`
-        ${unsafeHTML(renderScheduleZone(hass, config, caps, robotName,
-          { holdTooltipVisible: ctx.holdTooltipVisible, holdToggling: ctx.holdToggling }))}
-        ${renderPlanZone({ hass, lang, set: ctx.plan?.set ?? null, loading: ctx.plan?.loading ?? false,
-          error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
-          robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false) })}`;
+      // v3.4 (Z1, Z8): when next and the schedule switch, the plans, quiet
+      // hours, then the good times to clean (the 3.3 section, from ⚙).
+      return renderPlanZone({ hass, config, caps, n: robotName, lang: resolveLang(hass.language),
+        set: ctx.plan?.set ?? null, loading: ctx.plan?.loading ?? false,
+        error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
+        robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false) });
     }
 
     case 'settings':

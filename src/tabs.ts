@@ -143,7 +143,7 @@ export function renderTabBar(tabs: TabDef[], active: TabId | null, badges: Parti
       ${tabs.map(tb => {
         const name = badges[tb.id] ? `${tb.name} — ${t(lang, 'tabs.hasNotes')}` : tb.name;
         return html`
-        <button class="rpc-tab-btn${tb.id === active ? ' rpc-tab-btn--active' : ''}"
+        <button class="rpc-tab-btn${tb.id === active ? ' rpc-tab-btn--active' : ''}${tb.label ? '' : ' rpc-tab-btn--icon'}"
                 id=${tabButtonId(tb.id)}
                 role="tab" aria-selected=${tb.id === active ? 'true' : 'false'}
                 aria-controls=${TAB_PANEL_ID}

@@ -145,8 +145,6 @@ class RoombaPlusCard extends HTMLElement {
   private maintArmTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Zone 4 schedule
-  private holdTooltipVisible = false;
-  private holdTooltipTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Zone 5 alerts — 100ms collapse debounce
   private alertsVisible = false;
@@ -298,10 +296,9 @@ class RoombaPlusCard extends HTMLElement {
     this.maintArmed = null;
     this.maintLaterOpen = null;
     if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
-    [this.holdTooltipTimer, this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
-    this.holdTooltipTimer = this.alertCollapseTimer = this.confirmTimer = null;
+    [this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
+    this.alertCollapseTimer = this.confirmTimer = null;
     this.confirmPending = null;
-    this.holdTooltipVisible = false;
     // v3.0.3 (C3): a running "Locate" pulse or start ends with the robot or
     // view it was for.
     this.ops.clear();
@@ -710,7 +707,6 @@ class RoombaPlusCard extends HTMLElement {
       confirmPending: this.confirmPending,
       legendShown: this.legendShown, healthDetailsExpanded: this.healthDetailsExpanded,
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
-      holdTooltipVisible: this.holdTooltipVisible, holdToggling: this.ops.pending('hold'),
       settingsPanelOpen: this.settingsPanelOpen,
       plan: {
         set: this.schedulePlans, loading: this.schedulePlansLoading, error: this.schedulePlansError,
@@ -1083,20 +1079,11 @@ class RoombaPlusCard extends HTMLElement {
       }
 
       case 'hold-action': {
-        if (ds.holdAction === 'tooltip') {
-          this.holdTooltipVisible = true;
-          this.requestUpdate();
-          if (this.holdTooltipTimer !== null) clearTimeout(this.holdTooltipTimer);
-          this.holdTooltipTimer = setTimeout(() => {
-            this.holdTooltipVisible = false;
-            this.holdTooltipTimer   = null;
-            this.requestUpdate();
-          }, 3000);
-        } else {
-          const switchId = (robot(this._hass, this.robotName).id('switch', 'schedule_hold') ?? '');
-          const isOn     = this._hass.states[switchId]?.state === 'on';
-          this.runService('hold', 'switch', isOn ? 'turn_off' : 'turn_on', { entity_id: switchId });
-        }
+        // v3.4: the Plan tab's schedule switch. A pause the presence
+        // automation set is explained there and not switchable.
+        const switchId = (robot(this._hass, this.robotName).id('switch', 'schedule_hold') ?? '');
+        const isOn     = this._hass.states[switchId]?.state === 'on';
+        this.runService('hold', 'switch', isOn ? 'turn_off' : 'turn_on', { entity_id: switchId });
         return;
       }
 

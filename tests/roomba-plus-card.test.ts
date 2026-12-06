@@ -873,7 +873,7 @@ describe('Plan tab (v3.4)', () => {
     const hass = makeHass({
       'vacuum.a': st('docked', { friendly_name: 'A' }),
       'calendar.a_schedule': st('off'),
-      'switch.a_schedule_01abc': st('on', { friendly_name: 'A Schedule Kitchen' }),
+      'switch.a_schedule_01abc': st('on', { friendly_name: 'A Schedule – Kitchen Mon 09:00' }),
     });
     hass.callWS = entryWS() as HomeAssistant['callWS'];
     hass.callService = vi.fn().mockResolvedValue(undefined) as HomeAssistant['callService'];
@@ -898,7 +898,7 @@ describe('Plan tab (v3.4)', () => {
     expect(el.schedulePlans?.plans[0]).toMatchObject({ id: '01ABC', switchId: 'switch.a_schedule_01abc', enabled: true });
     const html = el.shadowRoot!.innerHTML;
     expect(html).toContain('data-switch-entity="switch.a_schedule_01abc"');
-    expect(html).toContain('Schedule Kitchen');
+    expect(html).toContain('>Kitchen Mon<');
     const b = document.createElement('button');
     b.setAttribute('data-switch-entity', 'switch.a_schedule_01abc');
     el.dispatchClick('switch-entity', b);

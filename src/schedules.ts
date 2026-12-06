@@ -178,13 +178,17 @@ export function plansFromCalendar(events: CalendarEventLite[], hass: HomeAssista
       });
     }
   }
-  // A switched-off Prime plan has no events: list it from its switch.
+  // A switched-off Prime plan has no events: list it from its switch. Its
+  // label ends in the start time, always `HH:MM` on 24 hours
+  // (prime_schedule_switch._schedule_label).
   for (const sw of switches) {
     if (used.has(sw)) continue;
     const s = hass.states[sw];
     if (!s) continue;
+    const name = str(s.attributes?.friendly_name);
+    const stamp = name?.match(/(?:^|\s)(\d{2}:\d{2})$/)?.[1] ?? null;
     plans.push({
-      id: sw, enabled: s.state === 'on', name: str(s.attributes?.friendly_name), days: [], time: null,
+      id: sw, enabled: s.state === 'on', name, days: [], time: stamp && HHMM.test(stamp) ? stamp : null,
       frequency: null, rooms: null, mode: null, padWetness: null, switchId: sw, nextRun: null,
     });
   }
@@ -210,5 +214,7 @@ export function plansOn(plans: Plan[], day: Weekday): Plan[] {
 /** Whether the robot has, or can have, a schedule the card can show. */
 export function hasSchedule(hass: HomeAssistant, n: string): boolean {
   const r = robot(hass, n);
-  return !!(r.id('calendar', 'schedule') || r.id('switch', 'schedule_hold') || planSwitchIds(hass, n).length);
+  return !!(r.id('calendar', 'schedule') || r.id('switch', 'schedule_hold') || r.id('binary_sensor', 'schedule_hold_active')
+    || r.id('sensor', 'next_clean') || r.id('sensor', 'next_likely_clean_window') || r.id('sensor', 'optimal_clean_window')
+    || planSwitchIds(hass, n).length);
 }

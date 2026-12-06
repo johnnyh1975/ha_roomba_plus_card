@@ -28,7 +28,7 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
     mapOrder: new Map<string, number>(), hiddenMapLayers: new Set(),
     openPopover: null, resetting: null, resetError: null,
     legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    holdTooltipVisible: false, holdToggling: false, settingsPanelOpen: false,
+    settingsPanelOpen: false,
     alertZoneHtml: '<!--ALERT-ZONE-->',
     ...overrides,
   };

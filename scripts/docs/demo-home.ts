@@ -233,6 +233,14 @@ export function primeRows(): Row[] {
     ['sensor.upstairs_prime_readiness', 'readiness', 'ready', { code: 0 }],
     ['binary_sensor.upstairs_prime_start_blocked', 'prime_start_blocked', 'off', {}],
     ['binary_sensor.upstairs_connected', 'connected', 'on'],
+    // v3.4: three plans — two on, one off — and quiet hours (Prime keeps
+    // each plan with its own switch).
+    ['calendar.upstairs_schedule', 'schedule', 'off'],
+    ['sensor.upstairs_next_clean', 'next_clean', primeScheduleEvents()[0]?.start.dateTime ?? 'unknown'],
+    ['switch.upstairs_schedule_01aaa', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Kitchen, Hallway Mon-Fri 09:00' }],
+    ['switch.upstairs_schedule_01bbb', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Living room, Bedroom Sat 10:00' }],
+    ['switch.upstairs_schedule_01ccc', 'prime_schedule', 'off', { friendly_name: 'Upstairs Schedule – Office Wed 14:00' }],
+    ['binary_sensor.upstairs_prime_quiet_hours', 'prime_quiet_hours', 'off', { windows: [{ start: '22:00:00', end: '07:00:00', enabled: true }] }],
   ];
 }
 
@@ -281,3 +289,21 @@ export function scheduleEvents(now = new Date()): { uid: string; start: { dateTi
 /** The next run of that schedule (what `next_clean` reports). */
 const nextScheduled = () => scheduleEvents().map(e => e.start.dateTime).find(t => new Date(t).getTime() > Date.now())
   ?? scheduleEvents(new Date(Date.now() + 7 * 86_400_000))[0].start.dateTime;
+
+/** v3.4: the Prime robot's plans as its calendar answers — 01AAA Mon–Fri
+ *  09:00, 01BBB Sat 10:00 (Europe/Berlin); 01CCC is off and has none. */
+export function primeScheduleEvents(now = new Date()): { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] {
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  const out: { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(start.getTime() + i * 86_400_000);
+    const wd = day.getUTCDay();
+    const at = (uid: string, h: number) => { const s = new Date(day); s.setUTCHours(h, 0, 0, 0);
+      if (s.getTime() > now.getTime()) out.push({ uid, start: { dateTime: s.toISOString() }, end: { dateTime: new Date(s.getTime() + 3600e3).toISOString() }, summary: 'Cleaning' }); };
+    if (wd >= 1 && wd <= 5) at('01AAA', 8);
+    if (wd === 6) at('01BBB', 9);
+  }
+  return out;
+}
+

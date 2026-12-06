@@ -501,26 +501,7 @@ export const STYLES = `
   }
 
   /* ─── Zone 4 — Schedule ─── */
-  .rpc-schedule-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-  .rpc-next-clean { display: flex; flex-direction: column; gap: 2px; }
   .rpc-schedule-label { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
-  .rpc-schedule-time  { font-size: var(--rpc-fs-m); font-weight: 600; }
-  .rpc-hold-badge {
-    padding: 4px 10px; border-radius: var(--rpc-chip-radius); font-size: var(--rpc-fs-m); font-weight: 500;
-    border: none; cursor: pointer; font-family: inherit;
-    display: inline-flex; align-items: center; gap: 4px;
-    transition: opacity 0.15s; white-space: nowrap;
-  }
-  .rpc-hold-badge:hover { opacity: 0.8; }
-  .rpc-badge-green { background: rgba(45,156,79,.15);  color: var(--rpc-green-text); }
-  .rpc-badge-amber { background: rgba(217,119,6,.15);  color: var(--rpc-amber-text); }
-  .rpc-badge-blue  { background: rgba(37,99,235,.15);  color: var(--rpc-blue); }
-  .rpc-hold-tooltip {
-    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
-    background: var(--secondary-background-color, #f3f4f6);
-    border-radius: 6px; padding: 6px 10px; margin-top: 4px;
-    animation: rpc-expand 0.15s ease-out;
-  }
   .rpc-presence-row { display: flex; gap: 16px; flex-wrap: wrap; }
   .rpc-presence-dot { display: flex; align-items: center; gap: 5px; font-size: var(--rpc-fs-m); }
   .rpc-dot { display: inline-block; width: var(--rpc-dot-size); height: var(--rpc-dot-size); border-radius: 50%; flex-shrink: 0; }
@@ -545,28 +526,31 @@ export const STYLES = `
   /* ─── Wave B/C additions ─── */
 
   /* B1 — Presence analytics */
-  .rpc-schedule-times { display: flex; flex-direction: column; gap: 4px; }
-  /* v3.4: Plan tab — the week and the plans */
+  /* v3.4: Plan tab — like a phone's alarm list */
+  .rpc-plan-summary { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 4px 0 10px;
+    border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
+  .rpc-plan-next-when { font-size: var(--rpc-fs-l); font-weight: 600; }
+  .rpc-plan-next-when.rpc-plan-held { font-weight: 400; color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
+  .rpc-plan-master { display: flex; align-items: center; gap: 6px; }
+  .rpc-plan-why { grid-column: 1 / -1; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   .rpc-plan .rpc-zone-header { margin-top: 12px; }
-  .rpc-plan-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-  .rpc-plan-day { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 56px;
-    padding: 4px 2px; border-radius: var(--rpc-chip-radius, 8px); background: var(--rpc-ctl-bg); }
-  .rpc-plan-today { outline: 2px solid var(--rpc-blue-text, var(--primary-color)); outline-offset: -2px; }
-  .rpc-plan-dayname { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); text-align: center; }
-  .rpc-plan-today .rpc-plan-dayname { color: var(--primary-text-color); font-weight: 600; }
-  .rpc-plan-chip { font-size: var(--rpc-fs-s); font-weight: 600; text-align: center; padding: 2px 0;
-    border-radius: 6px; background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); }
-  .rpc-plan-chip.rpc-plan-off { background: transparent; color: var(--secondary-text-color); border: 1px dashed var(--divider-color); font-weight: 400; }
-  .rpc-plan-list { display: flex; flex-direction: column; gap: 6px; }
-  .rpc-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .rpc-plan-what { min-width: 0; }
-  .rpc-plan-when { font-size: var(--rpc-fs-m); font-weight: 600; }
+  .rpc-plan-list { display: flex; flex-direction: column; }
+  .rpc-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0;
+    border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
+  .rpc-plan-row:last-child { border-bottom: none; }
+  .rpc-plan-what { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .rpc-plan-time { font-size: calc(var(--rpc-fs-l) * 1.4); font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .rpc-plan-days { display: flex; gap: 4px; }
+  .rpc-plan-dot { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-plan-dot--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); font-weight: 600; }
   .rpc-plan-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); overflow-wrap: anywhere; }
-  .rpc-plan-row.rpc-plan-off .rpc-plan-what { opacity: 0.6; }
-  .rpc-plan-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 10px; font-size: var(--rpc-fs-m); }
+  .rpc-plan-row.rpc-plan-off .rpc-plan-what { opacity: 0.5; }
+  .rpc-plan-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; font-size: var(--rpc-fs-m); }
   .rpc-plan-quiet-window.rpc-plan-off { text-decoration: line-through; color: var(--secondary-text-color); }
   .rpc-plan-note { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .rpc-next-clean--likely .rpc-schedule-time { color: var(--secondary-text-color); }
+  .rpc-plan-good { margin-top: 4px; font-size: var(--rpc-fs-m); }
+  .rpc-plan-good-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
   .rpc-schedule-time--approx { font-style: italic; }
   .rpc-presence-analytics {
     font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
@@ -938,6 +922,8 @@ export const STYLES = `
   .rpc-tab-icon  { font-size: var(--rpc-fs-l); }
   .rpc-tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rpc-tab-btn { min-width: 0; }
+  /* ⚙ has no word: it takes its icon's width, the tabs with words the rest. */
+  .rpc-tab-btn--icon { flex: 0 0 48px; }
   /* v3.4: five tabs. Above 360 px a word too long is cut with "…"; below,
      only the open tab keeps its word and the others show their icon and keep their name for screen readers
      (aria-label). Long words ("Historique", "Entretien") would overflow. */
@@ -960,7 +946,6 @@ export const STYLES = `
   .rpc-energy-val     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-left: auto; }
 
   /* ── v1.6 — Schedule zone: optimal window ───────────────────────────────── */
-  .rpc-next-clean--optimal .rpc-schedule-time { color: var(--primary-text-color); }
   .rpc-optimal-star   { font-size: var(--rpc-fs-s); color: var(--rpc-blue); margin-left: 4px; vertical-align: super; }
 
   /* ── v1.6 — Household zone ──────────────────────────────────────────────── */

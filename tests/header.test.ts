@@ -917,6 +917,14 @@ describe('header — v3.1 honest header', () => {
     const m = model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_next_clean`]: st(when) });
     expect(m.context.some(c => c.startsWith('Next run: '))).toBe(true);
   });
+  // v3.4: the same words as the Plan tab — today / tomorrow / weekday.
+  it('the next run reads as in the Plan tab: "Tomorrow, 08:30" in Home Assistant\'s time zone', () => {
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    const hass = makeHass({ [`sensor.${n}_next_clean`]: st('2026-12-07T07:30:00Z') });
+    hass.config = { ...(hass.config ?? {}), time_zone: 'Europe/Berlin' } as typeof hass.config;
+    expect(nextRun(hass, n, 'en-GB', now)).toBe('Tomorrow, 08:30');
+    expect(nextRun(hass, n, 'de', now)).toBe('Morgen, 08:30');
+  });
   it('U23: a past or missing next clean gives no line', () => {
     const hass = makeHass({ [`sensor.${n}_next_clean`]: st(new Date(Date.now() - 3600e3).toISOString()) });
     expect(nextRun(hass, n, 'en')).toBeNull();
@@ -926,7 +934,7 @@ describe('header — v3.1 honest header', () => {
     const d = new Date(Date.now() + 48 * 3600e3);
     const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 06:00:00`;
     const hass = makeHass({ [`calendar.${n}_schedule`]: st('off', { start_time: local }) });
-    expect(nextRun(hass, n, 'en')).toMatch(/06:00/);
+    expect(nextRun(hass, n, 'en')).toMatch(/\b6:00/);
   });
   it('U21/U1: the attention chip counts and names what Care has to say', () => {
     const html = render({ 'vacuum.roomba': st('docked') }, { attentionCount: 2 });

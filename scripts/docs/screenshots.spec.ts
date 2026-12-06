@@ -11,7 +11,7 @@ import { test, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as mdi from '@mdi/js';
-import { classicRows, classic900Rows, Variant900, primeRows, missionDays, HAZARDS, Row, DemoOptions, scheduleEvents } from './demo-home';
+import { classicRows, classic900Rows, Variant900, primeRows, missionDays, HAZARDS, Row, DemoOptions, scheduleEvents, primeScheduleEvents } from './demo-home';
 
 const ROOT = join(__dirname, '..', '..');
 const BUNDLE = join(ROOT, 'dist', 'roomba-plus-card.js');
@@ -82,7 +82,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
   const rows: Row[] = sc.robot900 ? classic900Rows(sc.robot900)
     : [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
-  await page.evaluate(({ rows, days, hazards, events, config }) => {
+  await page.evaluate(({ rows, days, hazards, events, primeEvents, config }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
       const dev = id.includes('upstairs') ? 'd2' : 'd1';
@@ -107,7 +107,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
         if (url.includes('format=summary')) return json(days);
         if (url.includes('format=hazards')) return json(hazards);
         if (url.includes('household')) return json({ period_days: 28, robots: [], total: { missions: 0, completed: 0, completion_pct: 0, area_sqft: null } });
-        if (url.startsWith('/api/calendars/')) return json(events);
+        if (url.startsWith('/api/calendars/')) return json(url.includes('upstairs') ? primeEvents : events);
         return json([]);
       },
     };
@@ -115,7 +115,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
     document.getElementById('host')!.appendChild(el);
     el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.downstairs', ...config });
     el.hass = hass;
-  }, { rows, days: missionDays(), hazards: HAZARDS, events: scheduleEvents(), config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
+  }, { rows, days: missionDays(), hazards: HAZARDS, events: scheduleEvents(), primeEvents: primeScheduleEvents(), config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
   await page.locator('roomba-plus-card .rpc-header').waitFor();
   await page.waitForTimeout(400);       // history loads, the map is measured and drawn again
 }
@@ -194,8 +194,14 @@ test('history tab', async ({ page }) => {
 
 test('plan tab', async ({ page }) => {
   await open(page, { config: { default_tab: 'plan' } });
-  await card(page).locator('.rpc-plan-week').waitFor();
+  await card(page).locator('.rpc-plan-list').waitFor();
   await shotCard(page, 'plan');
+});
+
+test('plan tab, Prime', async ({ page }) => {
+  await open(page, { robots: 'two', config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
+  await card(page).locator('.rpc-plan-list').waitFor();
+  await shotCard(page, 'plan-prime');
 });
 
 test('settings tab with menus', async ({ page }) => {

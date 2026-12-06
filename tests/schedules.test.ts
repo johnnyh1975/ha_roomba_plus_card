@@ -66,7 +66,7 @@ describe('plans from the schedule calendar (Roomba+ before 4.9)', () => {
     const hass = makeHass({
       [`vacuum.${n}`]: st('docked'),
       [`switch.${n}_schedule_01abc`]: st('on', { friendly_name: 'Robo Schedule Kitchen Mon Fri 09:00' }),
-      [`switch.${n}_schedule_02def`]: st('off', { friendly_name: 'Robo Schedule Hall Sat 10:00' }),
+      [`switch.${n}_schedule_02def`]: st('off', { friendly_name: 'Robo Schedule – Hall Sat 10:00' }),
       [`switch.${n}_schedule_hold`]: st('off'),
     });
     const set = plansFromCalendar([
@@ -76,7 +76,8 @@ describe('plans from the schedule calendar (Roomba+ before 4.9)', () => {
     expect(set.plans[0]).toMatchObject({ id: '01ABC', days: ['mon', 'fri'], time: '09:00', enabled: true,
       switchId: `switch.${n}_schedule_01abc`, name: 'Robo Schedule Kitchen Mon Fri 09:00' });
     // Switched off: no events, still listed from its switch.
-    expect(set.plans[1]).toMatchObject({ enabled: false, days: [], time: null, switchId: `switch.${n}_schedule_02def` });
+    // Its time from the end of its label (always HH:MM on 24 hours).
+    expect(set.plans[1]).toMatchObject({ enabled: false, days: [], time: '10:00', switchId: `switch.${n}_schedule_02def` });
   });
 
   it('all-day entries are no runs; a plan at two times is two rows', () => {
