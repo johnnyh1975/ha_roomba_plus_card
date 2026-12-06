@@ -104,7 +104,7 @@ jobs:
 
       # No npm cache in the release job: a cache another run wrote must not
       # reach the file that gets published (zizmor cache-poisoning).
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           package-manager-cache: false
