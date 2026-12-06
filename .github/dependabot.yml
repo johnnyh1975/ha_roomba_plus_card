@@ -35,6 +35,12 @@ updates:
       # not the newest Node: a major bump comes with that change, by hand.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Pinned to the Chromium build of the cloud sessions this card is
+      # developed in: each Playwright minor wants its own browser build, and
+      # 1.65 finds none there (local browser and screenshot tests stop). CI
+      # installs its browsers itself; raise this with the dev environment.
+      - dependency-name: "@playwright/test"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # The workflow files themselves (actions/checkout, actions/setup-node,
   # github/codeql-action, softprops/action-gh-release, etc.) — same
