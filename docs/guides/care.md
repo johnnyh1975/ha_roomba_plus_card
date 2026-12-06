@@ -77,8 +77,8 @@ Which rooms are cleaned less often than they usually are, by how much ("Bathroom
 
 **Applies to:** what your robot has.
 
-<img src="../images/settings.png" alt="The ⚙ tab: Schedule & presence with the next run; Settings with Edge clean On, Always finish Off, Carpet boost and Passes as menus; Card diagnostics" width="420">
+<img src="../images/settings.png" alt="The ⚙ tab: Settings with Edge clean On, Always finish Off, Carpet boost and Passes as menus; Card diagnostics" width="420">
 
-The **⚙** tab: the schedule (next run, presence of the people in `presence_entities`) and **Settings** — edge clean, always finish, gentle mode as switches, carpet boost and passes as menus (in your language). These are the robot's standing settings; the clean dialog's options apply to one run only. A refused change puts the menu back to the robot's value and says why.
+The **⚙** tab: **Settings** — edge clean, always finish, gentle mode as switches, carpet boost and passes as menus (in your language). These are the robot's standing settings; the clean dialog's options apply to one run only. The schedule is in the **Plan** tab. → [Plan cleanings](plans.md) A refused change puts the menu back to the robot's value and says why.
 
 At the bottom, **Card diagnostics** lists which entity the card uses for each part of the robot and how it found it. → [Troubleshooting](../TROUBLESHOOTING.md#card-diagnostics)

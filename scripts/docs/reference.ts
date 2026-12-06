@@ -32,7 +32,7 @@ export const OPTIONS: Record<string, OptionInfo> = {
   robot_selector_helper: { default: '—', does: 'An `input_text` or `input_select` the card sets to the robot it shows, so other cards can follow it (for example conditional map cards). The **Household summary** does not change it.' },
   show_rooms: { default: '`true`', does: '`false` keeps rooms and zones out of the clean dialog and off the map’s tap targets; favorites and suggestions stay.' },
   show_health: { default: '`true`', does: '`false` hides the content of the Care tab.' },
-  show_schedule: { default: '`true`', does: '`false` hides the schedule and presence section of the ⚙ tab.' },
+  show_schedule: { default: '`true`', does: '`false` hides the Plan tab (schedule, plans and presence).' },
   show_alerts: { default: '`true`', does: '`false` hides the notes at the top of the Care tab.' },
   show_history: { default: '`true`', does: '`false` hides the History tab’s content and loads no mission history.' },
   show_lifetime: { default: '`true`', does: 'Totals under the History calendar (only where the integration has them).' },

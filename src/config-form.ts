@@ -83,6 +83,7 @@ export function buildConfigFormSchema(lang = editorLang()): HAFormField[] {
             { value: 'map',      label: t(lang, 'tabs.map') },
             { value: 'history',  label: t(lang, 'tabs.history') },
             { value: 'health',   label: t(lang, 'tabs.health') },
+            { value: 'plan',     label: t(lang, 'tabs.plan') },
             { value: 'settings', label: t(lang, 'tabs.settings') },
             { value: 'none',     label: L('tabNone') },
           ],

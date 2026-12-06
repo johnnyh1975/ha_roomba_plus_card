@@ -27,10 +27,10 @@ describe('B4 — top-level leads with real v2.0 switches', () => {
     expect(opts).toEqual(['standalone', 'companion']);
   });
 
-  it('exposes default_tab at top level with all four tabs plus none (v3.0.1 #31)', () => {
+  it('exposes default_tab at top level with every tab plus none (v3.0.1 #31; v3.4 Plan)', () => {
     expect(topLevelNames).toContain('default_tab');
     const opts = (field('default_tab')?.selector as any)?.select?.options?.map((o: any) => o.value);
-    expect(opts).toEqual(['map', 'history', 'health', 'settings', 'none']);
+    expect(opts).toEqual(['map', 'history', 'health', 'plan', 'settings', 'none']);
   });
 
   it('keeps entity required', () => {

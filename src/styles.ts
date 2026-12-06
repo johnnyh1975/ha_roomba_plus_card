@@ -546,6 +546,26 @@ export const STYLES = `
 
   /* B1 — Presence analytics */
   .rpc-schedule-times { display: flex; flex-direction: column; gap: 4px; }
+  /* v3.4: Plan tab — the week and the plans */
+  .rpc-plan .rpc-zone-header { margin-top: 12px; }
+  .rpc-plan-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .rpc-plan-day { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 56px;
+    padding: 4px 2px; border-radius: var(--rpc-chip-radius, 8px); background: var(--rpc-ctl-bg); }
+  .rpc-plan-today { outline: 2px solid var(--rpc-blue-text, var(--primary-color)); outline-offset: -2px; }
+  .rpc-plan-dayname { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); text-align: center; }
+  .rpc-plan-today .rpc-plan-dayname { color: var(--primary-text-color); font-weight: 600; }
+  .rpc-plan-chip { font-size: var(--rpc-fs-s); font-weight: 600; text-align: center; padding: 2px 0;
+    border-radius: 6px; background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); }
+  .rpc-plan-chip.rpc-plan-off { background: transparent; color: var(--secondary-text-color); border: 1px dashed var(--divider-color); font-weight: 400; }
+  .rpc-plan-list { display: flex; flex-direction: column; gap: 6px; }
+  .rpc-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rpc-plan-what { min-width: 0; }
+  .rpc-plan-when { font-size: var(--rpc-fs-m); font-weight: 600; }
+  .rpc-plan-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); overflow-wrap: anywhere; }
+  .rpc-plan-row.rpc-plan-off .rpc-plan-what { opacity: 0.6; }
+  .rpc-plan-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 10px; font-size: var(--rpc-fs-m); }
+  .rpc-plan-quiet-window.rpc-plan-off { text-decoration: line-through; color: var(--secondary-text-color); }
+  .rpc-plan-note { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rpc-next-clean--likely .rpc-schedule-time { color: var(--secondary-text-color); }
   .rpc-schedule-time--approx { font-style: italic; }
   .rpc-presence-analytics {
@@ -555,6 +575,8 @@ export const STYLES = `
 
   /* B3 — Settings panel */
   .rpc-settings-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 10px 0 0; }
+  /* v3.4: the schedule moved to the Plan tab; at the top of ⚙ the tab bar's line is enough. */
+  .rpc-tab-panel > .rpc-settings-divider:first-child { display: none; }
   .rpc-settings-row {
     display: flex; align-items: center; gap: 6px; width: 100%;
     background: none; border: none; cursor: pointer; font-family: inherit;
@@ -914,7 +936,14 @@ export const STYLES = `
     font-weight: 600;
   }
   .rpc-tab-icon  { font-size: var(--rpc-fs-l); }
-  .rpc-tab-label { white-space: nowrap; }
+  .rpc-tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rpc-tab-btn { min-width: 0; }
+  /* v3.4: five tabs. Above 360 px a word too long is cut with "…"; below,
+     only the open tab keeps its word and the others show their icon and keep their name for screen readers
+     (aria-label). Long words ("Historique", "Entretien") would overflow. */
+  @container rpc (max-width: 360px) {
+    .rpc-tab-btn:not(.rpc-tab-btn--active) .rpc-tab-label { display: none; }
+  }
   .rpc-tab-badge {
     position: absolute; top: 4px; right: 18%;
     width: 7px; height: 7px; border-radius: 50%; background: var(--rpc-amber);

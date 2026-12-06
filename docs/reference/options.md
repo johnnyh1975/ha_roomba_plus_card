@@ -15,7 +15,7 @@ entity: vacuum.downstairs
 |---|---|---|---|---|
 | `entity` | Robot | `vacuum.*` | — | The robot (a `vacuum.*` entity of the Roomba+ integration). Required, unless `entities` is given. |
 | `entities` | Several robots | list of `vacuum.*` | — | Several robots. The card gets a robot switcher and a **Household summary**. This list replaces `entity` — include the robot from `entity` in it. |
-| `default_tab` | Tab shown first | `map`, `history`, `health`, `settings`, `none` | Map where the robot has a map, else History | The tab the card opens on. `none` starts folded: only the header and the tab bar. |
+| `default_tab` | Tab shown first | `map`, `history`, `health`, `plan`, `settings`, `none` | Map where the robot has a map, else History | The tab the card opens on. `none` starts folded: only the header and the tab bar. |
 | `area_unit` | Display › Area unit | `auto`, `m2`, `sqft` | `auto` | Unit for areas. `auto` follows the unit system of Home Assistant. |
 | `look` | Display › Look | `auto`, `ha`, `bubble`, `mushroom` | `auto` | Whose look the card takes: Home Assistant's own cards, Bubble Card's or Mushroom's. `auto` goes by the theme — one with Bubble Card variables gets Bubble, one with only Mushroom variables Mushroom, any other Home Assistant. → [Themes](../guides/dashboards.md#themes) |
 | `history_days` | Display › History shows | `7`, `14`, `28` | `28` | How many days the History calendar shows. |
@@ -26,7 +26,7 @@ entity: vacuum.downstairs
 | `robot_selector_helper` | Advanced › Helper that follows the robot shown | `input_text.*` or `input_select.*` | — | An `input_text` or `input_select` the card sets to the robot it shows, so other cards can follow it (for example conditional map cards). The **Household summary** does not change it. |
 | `show_rooms` | Advanced › Room choice for cleaning | `true`, `false` | `true` | `false` keeps rooms and zones out of the clean dialog and off the map’s tap targets; favorites and suggestions stay. |
 | `show_health` | Advanced › Care tab content | `true`, `false` | `true` | `false` hides the content of the Care tab. |
-| `show_schedule` | Advanced › Schedule and presence | `true`, `false` | `true` | `false` hides the schedule and presence section of the ⚙ tab. |
+| `show_schedule` | Advanced › Plan tab | `true`, `false` | `true` | `false` hides the Plan tab (schedule, plans and presence). |
 | `show_alerts` | Advanced › Notes in the Care tab | `true`, `false` | `true` | `false` hides the notes at the top of the Care tab. |
 | `show_history` | Advanced › History tab content | `true`, `false` | `true` | `false` hides the History tab’s content and loads no mission history. |
 | `show_lifetime` | Advanced › Totals (History tab) | `true`, `false` | `true` | Totals under the History calendar (only where the integration has them). |

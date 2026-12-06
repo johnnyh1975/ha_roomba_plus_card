@@ -35,7 +35,7 @@ export interface CardConfig {
    *  Default: 'map' for standalone SMART/EPHEMERAL, 'history' otherwise.
    *  v3.0.1 (#31): 'none' starts with the tab panel collapsed — only the
    *  header and the tab bar; tapping a tab opens it. */
-  default_tab?: 'map' | 'history' | 'health' | 'settings' | 'none';
+  default_tab?: 'map' | 'history' | 'health' | 'plan' | 'settings' | 'none';
 
   // ── v2.4.0 ──────────────────────────────────────────────────────────────
   /** v2.4.0 MISSION-MAP-ROTATE-PARITY: clockwise rotation (degrees) applied

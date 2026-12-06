@@ -267,3 +267,30 @@ describe('MissionApiClient — REST API version (M7)', () => {
     expect(apiVersionSeen()).toBe(2);
   });
 });
+
+// v3.4: the Plan tab's two sources.
+describe('MissionApiClient — plans', () => {
+  const resp = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response);
+  it('/schedules: the answer; 404 (Roomba+ before 4.9) is no answer; another failure throws', async () => {
+    const hass = makeHass({ fetchWithAuth: vi.fn().mockResolvedValue(resp(200, { schedules: [] })) });
+    const client = new MissionApiClient(hass, baseConfig);
+    await expect(client.fetchSchedules()).resolves.toEqual({ schedules: [] });
+    expect(hass.fetchWithAuth).toHaveBeenCalledWith('/api/roomba_plus/entry-abc/schedules');
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(404, null));
+    await expect(client.fetchSchedules()).resolves.toBeUndefined();
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(500, null));
+    await expect(client.fetchSchedules()).rejects.toThrow('HTTP 500');
+  });
+  it('a calendar\'s events over a span, through Home Assistant\'s own calendar API', async () => {
+    const hass = makeHass({ fetchWithAuth: vi.fn().mockResolvedValue(resp(200, [{ uid: 'mon' }])) });
+    const client = new MissionApiClient(hass, baseConfig);
+    const events = await client.fetchCalendarEvents('calendar.roomba_schedule', new Date('2026-12-07T00:00:00Z'), new Date('2026-12-14T00:00:00Z'));
+    expect(events).toEqual([{ uid: 'mon' }]);
+    expect(hass.fetchWithAuth).toHaveBeenCalledWith(
+      '/api/calendars/calendar.roomba_schedule?start=2026-12-07T00%3A00%3A00.000Z&end=2026-12-14T00%3A00%3A00.000Z');
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(200, { not: 'a list' }));
+    await expect(client.fetchCalendarEvents('calendar.x', new Date(), new Date())).resolves.toEqual([]);
+    (hass.fetchWithAuth as ReturnType<typeof vi.fn>).mockResolvedValue(resp(403, null));
+    await expect(client.fetchCalendarEvents('calendar.x', new Date(), new Date())).rejects.toThrow('HTTP 403');
+  });
+});

@@ -1,7 +1,7 @@
 # Roomba+ Card
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/version-3.3-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
+[![Version](https://img.shields.io/badge/version-3.4-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johnnyh1975&repository=ha_roomba_plus_card&category=plugin)
 
 A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus). It says in one sentence how the robot is, cleans the rooms you tap in the order you tap them, and keeps the map, the history and the robot's care one tap away.

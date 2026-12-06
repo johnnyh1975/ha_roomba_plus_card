@@ -100,12 +100,6 @@ export interface DemoOptions {
 }
 
 const iso = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString();
-/** Tomorrow at hh:mm UTC (09:30 in Home Assistant's Europe/Berlin in winter). */
-const tomorrowAt = (h: number, m: number) => {
-  const d = new Date(Date.now() + 86400e3);
-  d.setUTCHours(h, m, 0, 0);
-  return d.toISOString();
-};
 
 /** Maintenance entries (maintenance_model.py MaintenanceItem): the wheels due
  *  for cleaning, the filter soon, the rest fine, the battery without an
@@ -178,7 +172,12 @@ export function classicRows(o: DemoOptions = {}): Row[] {
       render_extent_mm: { x_min: COVERAGE.xMin, x_max: COVERAGE.xMax, y_max: COVERAGE.yMax, quarter_turns: 0, mirror_x: false },
       last_mission_end: iso(-3 * 3600e3),
     }],
-    ['sensor.downstairs_next_clean', 'next_clean', tomorrowAt(8, 30)],
+    ['sensor.downstairs_next_clean', 'next_clean', nextScheduled()],
+    // v3.4: the robot's own schedule — Mon, Wed, Fri 08:30 and Sat 10:00
+    // (`scheduleEvents`), with the pause off.
+    ['calendar.downstairs_schedule', 'schedule', 'off'],
+    ['switch.downstairs_schedule_hold', 'schedule_hold', 'off'],
+    ['binary_sensor.downstairs_schedule_hold_active', 'schedule_hold_active', 'off'],
     ['button.downstairs_repeat_mission', 'repeat_mission', 'unknown'],
     ['button.downstairs_locate', 'locate', 'unknown'],
     ...(cleaning ? [
@@ -258,3 +257,27 @@ export const HAZARDS = [{
   gx: null, gy: null, x_mm: HOTSPOT_MM[0], y_mm: HOTSPOT_MM[1], space: 'pose', stuck_count: 4, room_name: 'Kitchen',
   bearing_deg: 30, distance_mm: 2100, source: 'stuck_events', last_seen: new Date(Date.now() - 2 * 86400e3).toISOString(),
 }];
+
+/** v3.4: the schedule calendar's events over the coming week, as Home
+ *  Assistant's `/api/calendars/<id>` answers (Classic: one per weekday) —
+ *  Mon, Wed, Fri 08:30 and Sat 10:00 in Home Assistant's Europe/Berlin
+ *  (07:30 and 09:00 UTC in winter). */
+export function scheduleEvents(now = new Date()): { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] {
+  const plan: [number, string, number, number][] = [[1, 'mon', 7, 30], [3, 'wed', 7, 30], [5, 'fri', 7, 30], [6, 'sat', 9, 0]];
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  const out: { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(start.getTime() + i * 86_400_000);
+    for (const [wd, uid, h, m] of plan) {
+      if (day.getUTCDay() !== wd) continue;
+      const s = new Date(day); s.setUTCHours(h, m, 0, 0);
+      out.push({ uid, start: { dateTime: s.toISOString() }, end: { dateTime: new Date(s.getTime() + 3600e3).toISOString() }, summary: 'Cleaning' });
+    }
+  }
+  return out;
+}
+
+/** The next run of that schedule (what `next_clean` reports). */
+const nextScheduled = () => scheduleEvents().map(e => e.start.dateTime).find(t => new Date(t).getTime() > Date.now())
+  ?? scheduleEvents(new Date(Date.now() + 7 * 86_400_000))[0].start.dateTime;

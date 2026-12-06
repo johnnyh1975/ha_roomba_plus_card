@@ -172,4 +172,28 @@ export class MissionApiClient {
     const data = await resp.json() as HouseholdSummary | null;
     return data && typeof data === 'object' && Array.isArray((data as { robots?: unknown }).robots) ? data : null;
   }
+
+  /**
+   * v3.4: the robot's plans as data (Roomba+ 4.9, card request I27).
+   * `undefined` when the integration has no such endpoint (404: older than
+   * 4.9 — the card falls back to the schedule calendar); throws on any
+   * other failure, so the Plan tab can offer a retry.
+   */
+  async fetchSchedules(signal?: AbortSignal): Promise<unknown | undefined> {
+    const entryId = await this.resolveEntryId();
+    const resp = await this.get(`/api/roomba_plus/${entryId}/schedules`, signal);
+    if (resp.status === 404) return undefined;
+    if (!resp.ok) throw new Error(`schedules: HTTP ${resp.status}`);
+    return resp.json();
+  }
+
+  /** v3.4: a calendar's events between two instants (Home Assistant's own
+   *  `/api/calendars/<id>`); the Plan tab's source before Roomba+ 4.9. */
+  async fetchCalendarEvents(entityId: string, start: Date, end: Date, signal?: AbortSignal): Promise<unknown[]> {
+    const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
+    const resp = await this.get(`/api/calendars/${encodeURIComponent(entityId)}?${q}`, signal);
+    if (!resp.ok) throw new Error(`calendar: HTTP ${resp.status}`);
+    const data = await resp.json() as unknown;
+    return Array.isArray(data) ? data : [];
+  }
 }

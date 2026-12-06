@@ -20,6 +20,9 @@ import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones
 import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
 import type { MaintItem } from './maintenance.js';
 import { renderScheduleZone } from './zones/schedule-zone.js';
+import { renderPlanZone } from './zones/plan-zone.js';
+import type { PlanSet } from './schedules.js';
+import { firstWeekdayIndex } from './heatmap.js';
 import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
 
@@ -66,6 +69,10 @@ export interface TabContentContext {
   /** v3.3: the integration's maintenance entries (null: none to read), the
    *  entry armed for its second tap, and whether an operation waits. */
   care?: { items: MaintItem[] | null; armed: string | null; laterOpen?: string | null; checkSnooze?: boolean; pending: (key: string) => boolean };
+
+  /** v3.4: the Plan tab — the robot's plans (null: not loaded), whether a
+   *  load runs or failed, and whether an operation waits. */
+  plan?: { set: PlanSet | null; loading: boolean; error: boolean; robotLabel: string; pending: (key: string) => boolean };
 
   // settings state
   holdTooltipVisible: boolean;
@@ -142,11 +149,20 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       </div>`;
     }
 
+    case 'plan': {
+      // v3.4 (Z1, Z8): next run, pause and presence on top (the 3.3 section,
+      // moved here from ⚙), then the week and the plans.
+      const lang = resolveLang(hass.language);
+      return html`
+        ${unsafeHTML(renderScheduleZone(hass, config, caps, robotName,
+          { holdTooltipVisible: ctx.holdTooltipVisible, holdToggling: ctx.holdToggling }))}
+        ${renderPlanZone({ hass, lang, set: ctx.plan?.set ?? null, loading: ctx.plan?.loading ?? false,
+          error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
+          robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false) })}`;
+    }
+
     case 'settings':
       return `
-          ${renderScheduleZone(hass, config, caps, robotName,
-            { holdTooltipVisible: ctx.holdTooltipVisible, holdToggling: ctx.holdToggling })}
-          <div class="rpc-settings-divider"></div>
           ${renderSettingsPanel(hass, config, robotName, ctx.settingsPanelOpen)}
           ${ctx.diagnosticsHtml ?? ''}
         `;

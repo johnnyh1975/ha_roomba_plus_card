@@ -76,9 +76,11 @@ describe('renderTabContent — dispatch', () => {
     expect(html).not.toContain('roomba_plus.reset_');
   });
 
-  it('settings tab includes the settings divider', () => {
-    const html = renderTabContent('settings', ctx());
-    expect(html).toContain('rpc-settings-divider');
+  // v3.4 (Z8): the schedule moved to the Plan tab; ⚙ keeps the settings.
+  it('settings tab no longer carries the schedule', () => {
+    const html = String(renderTabContent('settings', ctx()));
+    expect(html).not.toContain('rpc-zone4');
+    expect(html).not.toContain('rpc-settings-divider');
   });
 
   it('map and history tabs do not leak the alert zone', () => {

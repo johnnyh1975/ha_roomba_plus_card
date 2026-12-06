@@ -18,6 +18,7 @@ Everything about the card beyond the [start page](../README.md), by what you wan
 | [Use the map](guides/map.md) | Pick rooms, layers, floors, what the labels show |
 | [Look after the robot](guides/care.md) | To do, parts and care tasks from the integration's maintenance model, the station, the ⚙ settings |
 | [Look back](guides/history.md) | The calendar, a day's missions, why a mission ended, its route and coverage |
+| [Plan cleanings](guides/plans.md) | The week, the robot's plans, on and off, quiet hours |
 | [Several robots](guides/several-robots.md) | Robot switcher, household summary, a helper other cards follow |
 | [Dashboards](guides/dashboards.md) | Wide and narrow cards, pop-ups, a separate map card beside this one |
 

@@ -74,6 +74,8 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     // robot's own pose, whose axes are swapped (trackerMapPosition).
     ['device_tracker.i7', 'position', 'home', { map_x_mm: rx, map_y_mm: ry, x_mm: ry, y_mm: rx }],
     ['image.i7_rooms_map', 'rooms_map', 'idle', { entity_picture: pic.url, calibration_points: cal, rooms, alignment_pending: false }],
+    // v3.4: a schedule, so the card has all five tabs.
+    ['calendar.i7_schedule', 'schedule', 'off', {}],
   ];
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));

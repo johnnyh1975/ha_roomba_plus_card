@@ -9,6 +9,7 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
 import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient, apiVersionSeen } from './mission-api.js';
+import { parseSchedules, plansFromCalendar, planSwitchIds, PlanSet, CalendarEventLite } from './schedules.js';
 import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
@@ -22,7 +23,7 @@ import { Operations } from './operation.js';
 import { HistoryController } from './history-controller.js';
 import { Subscriptions } from './subscriptions.js';
 import { callService, describeServiceError } from './service.js';
-import { availableTabs, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar, tabButtonId, tabKeyTarget, TAB_PANEL_ID, TabId } from './tabs.js';
+import { availableTabs, planTabFor, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar, tabButtonId, tabKeyTarget, TAB_PANEL_ID, TabId } from './tabs.js';
 import { resolveClick, resolveKeydownTarget, ClickActionKey } from './actions-resolver.js';
 import { buildConfigFormSchema, stubConfig, computeLabel, computeHelper } from './config-form.js';
 import { shouldReloadForEvent } from './mission-events.js';
@@ -58,7 +59,7 @@ const FOCUS_KEYS = [
   'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
   'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
-  'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-attention', 'data-household-back',
+  'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry', 'data-attention', 'data-household-back',
   'data-robot-select', 'data-close', 'data-close-day', 'data-close-maint', 'data-hold-action',
   'data-clean-seg', 'data-clean-tab', 'data-clean-focus', 'data-clean-move', 'data-clean-opt', 'data-clean-open',
 ];
@@ -111,6 +112,13 @@ class RoombaPlusCard extends HTMLElement {
   private dialogOpen = false;
   private dialogOpener: string | null = null;
   private plan: PlanView | null = null;
+  /** v3.4: the robot's plans for the Plan tab (not the clean dialog's
+   *  `plan` above), the state of their load, and what they were loaded
+   *  against — the calendar, plan switches and hold as they were. */
+  private schedulePlans: PlanSet | null = null;
+  private schedulePlansLoading = false;
+  private schedulePlansError = false;
+  private schedulePlansSig = '';
   private planKey = '';
   private planTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.2 (R4): runs the card started, per robot (they outlive a view switch). */
@@ -433,6 +441,10 @@ class RoombaPlusCard extends HTMLElement {
     this.closeDialog(false);
     this.plan              = null;
     this.planKey           = '';
+    this.schedulePlans     = null;
+    this.schedulePlansLoading = false;
+    this.schedulePlansError = false;
+    this.schedulePlansSig  = '';
     this.openPopover       = null;
     this.legendShown       = false;
     this.healthDetailsExpanded = false;
@@ -530,6 +542,59 @@ class RoombaPlusCard extends HTMLElement {
     if (shouldReloadForEvent(myEntryId, entryId)) this.loadHistory();
   }
 
+  /** v3.4: what the plans were loaded against — the schedule calendar, the
+   *  plan switches and the hold. A change (a plan switched, the app edited
+   *  the schedule) loads them again. */
+  private plansSignature(): string {
+    const hass = this._hass;
+    const r = robot(hass, this.robotName);
+    const ids = [r.id('calendar', 'schedule'), r.id('switch', 'schedule_hold'), ...planSwitchIds(hass, this.robotName)]
+      .filter((id): id is string => !!id);
+    return ids.map(id => `${id}=${hass.states[id]?.state}@${hass.states[id]?.last_updated}`).join('|');
+  }
+
+  /** v3.4: load the plans while the Plan tab shows, once per change. */
+  private maybeLoadPlans(): void {
+    if (!this._hass || this.schedulePlansLoading) return;
+    const sig = this.plansSignature();
+    if (sig === this.schedulePlansSig && (this.schedulePlans || this.schedulePlansError)) return;
+    this.schedulePlansSig = sig;
+    void this.loadPlans();
+  }
+
+  /** v3.4: the integration's `/schedules` (Roomba+ 4.9, I27); before
+   *  that, the schedule calendar's coming week and the plan switches. */
+  private async loadPlans(): Promise<void> {
+    const hass = this._hass;
+    const n = this.robotName;
+    const robotAtStart = this.activeRobot;
+    const client = this.apiClient ?? new MissionApiClient(hass, this.config, this.activeRobot);
+    this.schedulePlansLoading = true;
+    this.schedulePlansError = false;
+    this.requestUpdate();
+    let set: PlanSet | null = null;
+    let failed = false;
+    try {
+      const json = await client.fetchSchedules();
+      if (json !== undefined) set = parseSchedules(json);
+      if (!set) {
+        const cal = robot(hass, n).id('calendar', 'schedule');
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const end = new Date(start.getTime() + 7 * 86_400_000);
+        const events = cal ? await client.fetchCalendarEvents(cal, start, end) : [];
+        set = plansFromCalendar(events as CalendarEventLite[], hass, n, hass.config?.time_zone);
+      }
+    } catch {
+      failed = true;
+    }
+    if (this.activeRobot !== robotAtStart) return;
+    this.schedulePlansLoading = false;
+    if (failed) this.schedulePlansError = true;
+    else this.schedulePlans = set;
+    this.requestUpdate();
+  }
+
   /** Load (or reload) the history of the robot shown. */
   loadHistory(): Promise<void> {
     if (!this.apiClient) return Promise.resolve();
@@ -565,7 +630,7 @@ class RoombaPlusCard extends HTMLElement {
       this.activeTab = defaultTab(this.config, caps);
       this.tabCollapsed = startsCollapsed(this.config);
     }
-    const tabs = availableTabs(this.config, caps, lang);
+    const tabs = availableTabs(this.config, caps, lang, planTabFor(this._hass, this.robotName));
     if (!tabs.some(tb => tb.id === this.activeTab)) {
       this.activeTab = defaultTab(this.config, caps);
     }
@@ -647,6 +712,11 @@ class RoombaPlusCard extends HTMLElement {
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
       holdTooltipVisible: this.holdTooltipVisible, holdToggling: this.ops.pending('hold'),
       settingsPanelOpen: this.settingsPanelOpen,
+      plan: {
+        set: this.schedulePlans, loading: this.schedulePlansLoading, error: this.schedulePlansError,
+        robotLabel: String(this._hass.states[this.activeRobot]?.attributes?.friendly_name ?? ''),
+        pending: (k: string) => this.ops.pending(k),
+      },
       care: {
         items: maintItems, armed: this.maintArmed, laterOpen: this.maintLaterOpen,
         checkSnooze: (compareVersions(this.integrationVersion, CHECK_SNOOZE_FROM) ?? -1) >= 0,
@@ -658,6 +728,7 @@ class RoombaPlusCard extends HTMLElement {
         : '',
       alertZoneHtml,
     };
+    if (panelTab === 'plan' && !this.tabCollapsed) this.maybeLoadPlans();
     const tabPanel = this.tabCollapsed || panelTab === null ? nothing : html`
       <div class="rpc-tab-panel" id=${TAB_PANEL_ID} role="tabpanel" aria-labelledby=${tabButtonId(panelTab)}>
         ${asTemplate(renderTabContent(panelTab, tabCtx))}
@@ -1055,6 +1126,12 @@ class RoombaPlusCard extends HTMLElement {
           const client = this.apiClient ?? new MissionApiClient(this._hass, this.config, this.activeRobot);
           client.fetchSummary(1).catch(() => undefined).finally(() => this.requestUpdate());
         }
+        return;
+
+      case 'plan-retry':
+        this.schedulePlansSig = '';
+        this.schedulePlansError = false;
+        this.maybeLoadPlans();
         return;
 
       case 'diag-copy': {

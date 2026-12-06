@@ -215,3 +215,21 @@ test('Esc closes the clean dialog without reaching the page (a Bubble pop-up sta
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => (window as any).__esc)).toBe(1);
 });
+
+// v3.4: five tabs fit a phone in any of the eight languages; the tabs
+// without a word still have their name for a screen reader.
+for (const [lang, width] of [['fr', 320], ['de', 320], ['pl', 320], ['fr', 380], ['pl', 380]] as const) {
+  test(`five tabs fit a ${width} px card in ${lang}`, async ({ page }) => {
+    await openCard(page, { lang, width });
+    const bar = page.locator('roomba-plus-card .rpc-tab-bar');
+    await bar.waitFor();
+    const { scroll, client, names } = await bar.evaluate((el: HTMLElement) => ({
+      scroll: el.scrollWidth, client: el.clientWidth,
+      names: [...el.querySelectorAll('[role=tab]')].map(b => b.getAttribute('aria-label')),
+    }));
+    expect(names).toHaveLength(5);
+    expect(names.every(n => !!n)).toBe(true);
+    expect(scroll).toBeLessThanOrEqual(client);
+  });
+}
+

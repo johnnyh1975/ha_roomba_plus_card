@@ -866,3 +866,83 @@ describe('Later for a check, by integration version', () => {
     expect((await mount('4.8.0b2')).shadowRoot!.querySelector('[data-maint-later="check.brushes"]')).not.toBeNull();
   });
 });
+
+// v3.4: the Plan tab loads the plans while it shows and again after a change.
+describe('Plan tab (v3.4)', () => {
+  function primeRobot(fetches: string[], schedules: (url: string) => Response) {
+    const hass = makeHass({
+      'vacuum.a': st('docked', { friendly_name: 'A' }),
+      'calendar.a_schedule': st('off'),
+      'switch.a_schedule_01abc': st('on', { friendly_name: 'A Schedule Kitchen' }),
+    });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    hass.callService = vi.fn().mockResolvedValue(undefined) as HomeAssistant['callService'];
+    hass.fetchWithAuth = (async (url: string) => {
+      fetches.push(url);
+      if (url.includes('/schedules')) return schedules(url);
+      if (url.startsWith('/api/calendars/')) return jsonResponse([
+        { uid: '01ABC', start: { dateTime: '2026-12-07T09:00:00Z' } },
+      ]);
+      return jsonResponse([]);
+    }) as HomeAssistant['fetchWithAuth'];
+    return hass;
+  }
+
+  it('before Roomba+ 4.9 (no /schedules) the plans come from the calendar, the switch turns one off', async () => {
+    const fetches: string[] = [];
+    const hass = primeRobot(fetches, () => jsonResponse(null, 404));
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
+    await flush(40);
+    expect(fetches.some(u => u.startsWith('/api/calendars/calendar.a_schedule?'))).toBe(true);
+    expect(el.schedulePlans?.source).toBe('calendar');
+    expect(el.schedulePlans?.plans[0]).toMatchObject({ id: '01ABC', switchId: 'switch.a_schedule_01abc', enabled: true });
+    const html = el.shadowRoot!.innerHTML;
+    expect(html).toContain('data-switch-entity="switch.a_schedule_01abc"');
+    expect(html).toContain('Schedule Kitchen');
+    const b = document.createElement('button');
+    b.setAttribute('data-switch-entity', 'switch.a_schedule_01abc');
+    el.dispatchClick('switch-entity', b);
+    await flush();
+    expect(hass.callService).toHaveBeenCalledWith('switch', 'turn_off', { entity_id: 'switch.a_schedule_01abc' }, undefined, false);
+  });
+
+  it('with Roomba+ 4.9 the plans come from /schedules; a switched plan loads them again', async () => {
+    const fetches: string[] = [];
+    const hass = primeRobot(fetches, () => jsonResponse({ format: 'prime', schedules: [
+      { id: '01ABC', enabled: true, days: ['mon'], time: '09:00', rooms: [{ id: '1', name: 'Kitchen' }], switch: 'switch.a_schedule_01abc' },
+    ] }));
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
+    await flush(40);
+    expect(el.schedulePlans?.source).toBe('integration');
+    expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(1);
+    expect(fetches.some(u => u.startsWith('/api/calendars/'))).toBe(false);
+    el.hass = { ...hass, states: { ...hass.states, 'switch.a_schedule_01abc': { ...st('off'), last_updated: 'later' } } } as HomeAssistant;
+    await flush(40);
+    expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(2);
+  });
+
+  it('a failed load offers to try again, and trying again loads', async () => {
+    const fetches: string[] = [];
+    let fail = true;
+    const hass = primeRobot(fetches, () => fail ? jsonResponse(null, 500) : jsonResponse({ schedules: [] }));
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
+    await flush(40);
+    expect(el.schedulePlansError).toBe(true);
+    expect(el.shadowRoot!.innerHTML).toContain('data-plan-retry');
+    fail = false;
+    const b = document.createElement('button');
+    b.setAttribute('data-plan-retry', '1');
+    el.dispatchClick('plan-retry', b);
+    await flush(40);
+    expect(el.schedulePlansError).toBe(false);
+    expect(el.schedulePlans?.source).toBe('integration');
+  });
+
+  it('other tabs load no plans', async () => {
+    const fetches: string[] = [];
+    await mountCard({ entity: 'vacuum.a', default_tab: 'history' }, primeRobot(fetches, () => jsonResponse(null, 404)));
+    await flush(40);
+    expect(fetches.some(u => u.includes('/schedules') || u.startsWith('/api/calendars/'))).toBe(false);
+  });
+});
+
