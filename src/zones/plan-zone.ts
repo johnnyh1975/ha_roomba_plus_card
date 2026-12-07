@@ -34,7 +34,7 @@ import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
 import {
   Plan, PlanSet, PlanRow, PlanDraft, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
-  canEditPlans, dayConflicts, draftReady, knowsRobots,
+  canEditPlans, dayConflicts, draftReady,
 } from '../schedules.js';
 
 /** What the card shows after a write (Z6). */
@@ -201,7 +201,7 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
   const open = props.draft?.key === key;
   // A row without a time or days (a Prime plan the cloud lists oddly) is
   // shown, not changed.
-  const canOpen = editable && !!p.time && p.days.length > 0 && p.robot !== 'other';
+  const canOpen = editable && !!p.time && p.days.length > 0;
   // Spans: the content of a button is phrasing content.
   const content = html`
       <span class="rpc-plan-time">${p.time ? clock(p.time, locale) : t(lang, 'plan.noTime')}</span>
@@ -217,7 +217,8 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
       : html`<div class="rpc-plan-what" id=${labelId}>${content}</div>`}
     ${sw ? html`<button class="rpc-setting-toggle${on ? ' rpc-setting-on' : ''}" role="switch"
         aria-checked=${on ? 'true' : 'false'} aria-labelledby=${labelId}
-        ?disabled=${sw.state === 'unavailable' || props.pending(`switch:${p.switchId}`)}
+        ?disabled=${sw.state === 'unavailable' || props.pending(`switch:${p.switchId}`) || p.robot === 'other'}
+        title=${p.robot === 'other' ? owner : nothing}
         data-switch-entity=${p.switchId!}>
         <span aria-hidden="true">${on ? '●' : '○'}</span> ${t(lang, on ? 'settings.on' : 'settings.off')}
       </button>` : nothing}
@@ -304,7 +305,11 @@ function noteLine(props: PlanProps): TemplateResult | typeof nothing {
     : t(lang, note.kind === 'saved' ? 'plan.saved' : note.kind === 'deleted' ? 'plan.deleted'
         : note.kind === 'deleteUnconfirmed' ? 'plan.deleteUnconfirmed' : 'plan.unconfirmed');
   const warn = note.kind !== 'saved' && note.kind !== 'deleted';
-  return html`<div class="rpc-plan-result${warn ? ' rpc-plan-result--warn' : ''}" role=${note.kind === 'error' ? 'alert' : 'status'} tabindex="-1">${text}</div>`;
+  // Two elements, not one whose role changes (review 2 #13): a refusal is
+  // an alert, the rest a status.
+  return note.kind === 'error'
+    ? html`<div class="rpc-plan-result rpc-plan-result--warn" role="alert" tabindex="-1">${text}</div>`
+    : html`<div class="rpc-plan-result${warn ? ' rpc-plan-result--warn' : ''}" role="status" tabindex="-1">${text}</div>`;
 }
 
 /** The presence-derived window, the best window, the people at home —
@@ -355,13 +360,20 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
   const retry = html`<div class="rpc-plan-note" role="status">${t(lang, 'plan.loadError')}
     <button class="rpc-btn rpc-btn-quiet" data-plan-retry="1">${t(lang, 'header.retry')}</button></div>`;
   const rows = set ? planRows(set) : [];
-  // Several Prime robots: only where the integration says whose a plan is
-  // (I30, Roomba+ 4.9.0b2); before that the plans are only shown.
-  const editable = canEditPlans(set) && !(set.format === 'prime' && props.severalPrime && !knowsRobots(set));
-  const creating = editable && props.draft?.key === 'new';
+  const editableSet = canEditPlans(set);
+  // I30: another robot's plan is only shown. With several Prime robots in
+  // Home Assistant only a plan the integration says is this robot's or the
+  // home's opens (review 2 #1): `null` — it cannot tell — and no field at
+  // all (Roomba+ 4.9.0b1) are shown, not changed.
+  const guarded = editableSet && set.format === 'prime' && !!props.severalPrime;
+  const rowEditable = (p: Plan) => editableSet && p.robot !== 'other'
+    && (!guarded || p.robot === 'own' || p.robot === 'household');
+  const creating = editableSet && props.draft?.key === 'new';
   // Create: where the integration can (Prime needs a plan to start from —
-  // without one, the app makes the first).
-  const canCreate = editable && set!.canCreate;
+  // without one, the app makes the first). With several Prime robots only
+  // once a plan is this robot's: the new one is made from such a plan.
+  const canCreate = editableSet && set.canCreate && (!guarded || set.plans.some(p => p.robot === 'own'));
+  const unknownOwner = guarded && rows.some(p => p.robot !== 'other' && !rowEditable(p));
   const noPlanHint = set && !canCreate && set.cannotCreateReason !== 'no_robot_schedule' ? ` ${t(lang, 'plan.createInApp')}` : '';
   return html`<div class="rpc-zone rpc-plan">
     ${summary(props)}
@@ -370,9 +382,9 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
     ${!set
       ? (props.error ? retry : html`<div class="rpc-plan-note" role="status">${t(lang, props.loading ? 'plan.loading' : 'plan.none')}</div>`)
       : rows.length
-        ? html`<div class="rpc-plan-list">${rows.map(p => planRow(props, p, editable))}</div>`
+        ? html`<div class="rpc-plan-list">${rows.map(p => planRow(props, p, rowEditable(p)))}</div>`
         : html`<div class="rpc-plan-note">${t(lang, 'plan.none')}${noPlanHint}</div>`}
-    ${canEditPlans(set) && !editable ? html`<div class="rpc-plan-note">${t(lang, 'plan.severalPrime')}</div>` : nothing}
+    ${unknownOwner ? html`<div class="rpc-plan-note">${t(lang, 'plan.severalPrime')}</div>` : nothing}
     ${creating ? editor(props, null)
       : canCreate ? html`<button class="rpc-btn rpc-btn-quiet rpc-plan-add" data-plan-new
           ?disabled=${props.pending('plan:save') || props.pending('plan:delete')}>+ ${t(lang, 'plan.add')}</button>` : nothing}

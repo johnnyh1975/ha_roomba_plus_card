@@ -156,6 +156,25 @@ def integration_side(checkout: Path) -> tuple[dict[str, set[str]], set[str], dic
     return by_domain, in_code, services, version
 
 
+#: v3.4 b3: the keys the card reads from GET /schedules (schedules.ts
+#: parseSchedules), checked against the integration's schedules.py, where
+#: the answer is built. A checkout without that file (before 4.9) is skipped.
+SCHEDULES_KEYS = (
+    "format", "can_create", "cannot_create_reason", "limits", "one_per_day", "rooms", "frequency", "name",
+    "pad_wetness", "enabled", "hold", "on", "source", "quiet_hours", "start", "end", "schedules", "id",
+    "days", "time", "mode", "switch", "next_run", "kind", "robot", "robot_entity",
+)
+
+
+def schedules_gaps(checkouts: list[Path], allowed: set[str]) -> list[str]:
+    files = [c / "custom_components" / "roomba_plus" / "schedules.py" for c in checkouts]
+    texts = [f.read_text("utf-8") for f in files if f.exists()]
+    if not texts:
+        return []
+    return [f"GET /schedules key `{k}` — not in schedules.py" for k in SCHEDULES_KEYS
+            if k not in allowed and not any(f'"{k}"' in t for t in texts)]
+
+
 def main(argv: list[str]) -> int:
     strict = "--strict" in argv
     checkouts = [Path(a) for a in argv[1:] if not a.startswith("--")]
@@ -193,6 +212,8 @@ def main(argv: list[str]) -> int:
         for f in sorted(fields):
             if not any(h is not None and f in h for h in have):
                 problems.append(f"action roomba_plus.{action}: field `{f}` — missing")
+
+    problems += schedules_gaps(checkouts, set(allow.get("schedules", {})))
 
     versions = ", ".join(s[4] for s in sides)
     print(f"card uses {len(keys)} entity keys and {len(services)} actions; integration {versions}")

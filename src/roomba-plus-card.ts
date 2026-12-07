@@ -81,6 +81,9 @@ export function focusKey(el: Element | null): string | null {
   return null;
 }
 
+/** Per entity registry: more than one Prime robot of Roomba+ (review 2 #8). */
+const SEVERAL_PRIME = new WeakMap<object, boolean>();
+
 /** A zone's markup: a lit template as it is, a string through unsafeHTML. */
 const asTemplate = (c: string | TemplateResult) => typeof c === 'string' ? unsafeHTML(c) : c;
 
@@ -125,6 +128,8 @@ class RoombaPlusCard extends HTMLElement {
   private schedulePlansLoading = false;
   private schedulePlansError = false;
   private schedulePlansSig = '';
+  /** Which load of the plans is the latest; an older answer is dropped. */
+  private schedulePlansSeq = 0;
   /** v3.4 b3: the plan being changed or made, Delete armed for the second
    *  tap, and what the last write left (Z6). */
   private planDraft: PlanDraft | null = null;
@@ -312,6 +317,9 @@ class RoombaPlusCard extends HTMLElement {
     [this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
     this.alertCollapseTimer = this.confirmTimer = null;
     this.confirmPending = null;
+    // v3.4 b3: the plan editor's Delete arming and the timed note.
+    this.disarmPlanDelete();
+    if (this.planNoteTimer !== null) { clearTimeout(this.planNoteTimer); this.planNoteTimer = null; }
     // v3.0.3 (C3): a running "Locate" pulse or start ends with the robot or
     // view it was for.
     this.ops.clear();
@@ -583,6 +591,7 @@ class RoombaPlusCard extends HTMLElement {
     const n = this.robotName;
     const robotAtStart = this.activeRobot;
     const client = this.apiClient ?? new MissionApiClient(hass, this.config, this.activeRobot);
+    const seq = ++this.schedulePlansSeq;
     this.schedulePlansLoading = true;
     this.schedulePlansError = false;
     this.requestUpdate();
@@ -600,7 +609,8 @@ class RoombaPlusCard extends HTMLElement {
     } catch {
       failed = true;
     }
-    if (this.activeRobot !== robotAtStart) return;
+    // Another robot, or a newer load started meanwhile (review 2 #12).
+    if (this.activeRobot !== robotAtStart || seq !== this.schedulePlansSeq) return;
     this.schedulePlansLoading = false;
     if (failed) this.schedulePlansError = true;
     else {
@@ -608,7 +618,10 @@ class RoombaPlusCard extends HTMLElement {
       // b3: a plan open in the editor that is gone (changed in the app,
       // deleted) closes; its draft would change something that is not there.
       const open = this.planDraft;
-      if (open && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
+      // Not while a write runs (review 2 #3): a Classic robot's report
+      // between two calls changes the rows; the write closes it itself.
+      const writing = this.ops.pending('plan:save') || this.ops.pending('plan:delete');
+      if (open && !writing && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
         this.planDraft = null;
         this.disarmPlanDelete();
         // A refusal shown in that editor goes to the line above the plans
@@ -638,9 +651,25 @@ class RoombaPlusCard extends HTMLElement {
     if (note && (note.kind === 'saved' || note.kind === 'deleted')) {
       this.planNoteTimer = setTimeout(() => {
         this.planNoteTimer = null;
-        if (this.planNote === note) { this.planNote = null; this.requestUpdate(); }
+        if (this.planNote !== note) return;
+        // Focus on the line that goes moves on, not to the page (review 2 #4).
+        const hadFocus = this.root.activeElement?.classList?.contains('rpc-plan-result');
+        this.planNote = null;
+        this.requestUpdate();
+        if (hadFocus) queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-plan-new], [data-plan-edit], .rpc-plan .rpc-btn')?.focus());
       }, 10000);
     }
+  }
+
+  /** A refusal for an editor that is no longer open (the plans were read
+   *  again while the write ran, review 2 #3): to the line above the plans,
+   *  so it is not lost — the header leaves plan errors to the Plan tab. */
+  private keepPlanError(draft: PlanDraft, done: unknown): void {
+    if (done !== undefined || this.planDraft === draft) return;
+    const err = this.ops.error();
+    if (!err?.key.startsWith('plan:')) return;
+    this.setPlanNote({ kind: 'error', message: err.message });
+    this.ops.dismissError();
   }
 
   /** The editor closed with its Save or Delete: focus to the line that
@@ -653,10 +682,16 @@ class RoombaPlusCard extends HTMLElement {
   /** More than one Prime robot of Roomba+ in Home Assistant (review b3 #3). */
   private severalPrimeRobots(): boolean {
     const hass = this._hass;
-    const vacs = Object.values(hass?.entities ?? {})
+    const entities = hass?.entities;
+    if (!entities) return false;
+    const known = SEVERAL_PRIME.get(entities);
+    if (known !== undefined) return known;
+    const vacs = Object.values(entities)
       .filter(e => e.entity_id.startsWith('vacuum.') && e.platform === 'roomba_plus')
       .map(e => e.entity_id);
-    return vacs.filter(id => robotIndex(hass, id).generation === 'prime').length > 1;
+    const several = vacs.filter(id => robotIndex(hass, id).generation === 'prime').length > 1;
+    SEVERAL_PRIME.set(entities, several);
+    return several;
   }
 
   private disarmPlanDelete(): void {
@@ -692,6 +727,7 @@ class RoombaPlusCard extends HTMLElement {
     const robotAtStart = this.activeRobot;
     const done = await this.runPlanCalls('plan:save', calls);
     if (this.activeRobot !== robotAtStart) return;
+    this.keepPlanError(draft, done);
     if (done) {
       const sent = done.call && Array.isArray(done.call.data.days) ? done.call.data.days as Weekday[] : null;
       const cmp = done.call ? compareSaved(set, draft, done.answer, sent) : { kind: 'ok' as const };
@@ -699,9 +735,14 @@ class RoombaPlusCard extends HTMLElement {
       // cleaned (review b3 #2): say what.
       const rooms = !draft.was && set.limits.rooms && Array.isArray((done.answer as { rooms?: unknown } | null)?.rooms)
         ? ((done.answer as { rooms: unknown[] }).rooms) : null;
+      // Names where the integration has them all; else how many (review 2
+      // #7: never a room id like "map1/12").
+      const lang = resolveLang(this._hass.language);
+      const names = (rooms ?? []).map(r => (r as { name?: unknown })?.name).filter((x): x is string => typeof x === 'string' && x.trim() !== '');
       const what = rooms === null ? undefined
-        : rooms.length ? rooms.map(r => String((r as { name?: unknown })?.name ?? (r as { id?: unknown })?.id ?? '')).filter(Boolean).join(', ')
-        : t(resolveLang(this._hass.language), 'plan.wholeHome');
+        : !rooms.length ? t(lang, 'plan.wholeHome')
+        : names.length === rooms.length ? names.join(', ')
+        : t(lang, 'plan.roomsCount', { count: rooms.length });
       this.setPlanNote(cmp.kind === 'ok' ? { kind: 'saved', what } : cmp);
       this.planDraft = null;
       this.focusPlanResult();
@@ -716,17 +757,25 @@ class RoombaPlusCard extends HTMLElement {
     const robotAtStart = this.activeRobot;
     const done = await this.runPlanCalls('plan:delete', deleteCalls(draft, this.activeRobot));
     if (this.activeRobot !== robotAtStart) return;
+    this.keepPlanError(draft, done);
     if (done) {
       this.planDraft = null;
-      this.setPlanNote(null);
+      this.setPlanNote({ kind: 'deleted' });
+      this.focusPlanResult();
     }
     await this.reloadPlans();
-    if (!done || this.activeRobot !== robotAtStart) return;
+    if (!done || this.activeRobot !== robotAtStart || this.schedulePlansError) return;
     // delete answers only with the id; the plans read again say whether it
-    // is gone (review of b3: "Deleted." without a check).
-    const still = this.schedulePlans?.plans.some(p => draft.ids.includes(p.id));
-    this.setPlanNote({ kind: still ? 'deleteUnconfirmed' : 'deleted' });
-    this.focusPlanResult();
+    // is gone. By id, time and days: classic_rooms renumbers ("mon-wed~2"
+    // becomes "mon-wed" when its twin goes, review 2 #2). Not after a
+    // failed read — the list is the old one.
+    const was = draft.was;
+    const still = !!was && !!this.schedulePlans?.plans.some(p => draft.ids.includes(p.id)
+      && p.time === was.time && p.days.length > 0 && p.days.every(d => was.days.includes(d)));
+    if (still && this.planNote?.kind === 'deleted') {
+      this.setPlanNote({ kind: 'deleteUnconfirmed' });
+      this.requestUpdate();
+    }
   }
 
   /** Load (or reload) the history of the robot shown. */
@@ -852,7 +901,7 @@ class RoombaPlusCard extends HTMLElement {
         pending: (k: string) => this.ops.pending(k),
         slow: (k: string) => this.ops.slow(k),
         draft: this.planDraft, deleteArmed: this.planDeleteArmed, note: this.planNote,
-        severalPrime: this.severalPrimeRobots(),
+        severalPrime: panelTab === 'plan' && this.severalPrimeRobots(),
         writeError: err && err.key.startsWith('plan:') ? err.message : null,
       },
       care: {
@@ -1007,6 +1056,8 @@ class RoombaPlusCard extends HTMLElement {
     // v3.4 b3: Esc in the plan editor closes it, like Cancel.
     if (ke.key === 'Escape' && !this.dialogOpen && this.planDraft && (e.target as Element | null)?.closest?.('.rpc-plan-editor')) {
       e.stopPropagation();
+      // Not while a write runs (review 2 #6): Cancel is disabled then too.
+      if (this.ops.pending('plan:save') || this.ops.pending('plan:delete')) return;
       const cancel = this.root.querySelector('[data-plan-cancel]');
       if (cancel) this.dispatchClick('plan-cancel', cancel);
       return;

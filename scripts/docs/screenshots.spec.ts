@@ -11,7 +11,7 @@ import { test, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as mdi from '@mdi/js';
-import { classicRows, classic900Rows, Variant900, primeRows, missionDays, HAZARDS, Row, DemoOptions, scheduleEvents, primeScheduleEvents, legacySchedules } from './demo-home';
+import { classicRows, classic900Rows, Variant900, primeRows, missionDays, HAZARDS, Row, DemoOptions, scheduleEvents, primeScheduleEvents, legacySchedules, primeSchedules } from './demo-home';
 
 const ROOT = join(__dirname, '..', '..');
 const BUNDLE = join(ROOT, 'dist', 'roomba-plus-card.js');
@@ -209,6 +209,16 @@ test('plan tab, changing a plan', async ({ page }) => {
   await card(page).locator('[data-plan-day="sat"]').click();
   await card(page).locator('.rpc-plan-warn').waitFor();
   await shotCard(page, 'plan-edit');
+});
+
+// b3: a new Prime plan — the editor says it is made from one of your plans.
+test('plan tab, a new Prime plan', async ({ page }) => {
+  await open(page, { robots: 'two', schedules: primeSchedules(),
+    config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
+  await card(page).locator('[data-plan-new]').click();
+  await card(page).locator('[data-plan-day="tue"]').click();
+  await card(page).locator('[data-plan-day="thu"]').click();
+  await shotCard(page, 'plan-edit-prime');
 });
 
 test('plan tab, Prime', async ({ page }) => {

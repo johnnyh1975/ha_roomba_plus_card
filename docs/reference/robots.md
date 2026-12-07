@@ -31,11 +31,15 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 | History calendar, routes, coverage replay | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Overdue rooms | — | — | ✅ ¹ | — | ✅ |
 | Several floors | — | — | — | — | ✅ |
+| Plans in the Plan tab | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Change plans: time and days, new, delete | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
 
 ¹ With the iRobot cloud set up in the integration.
 ² From the robot's own position data; a 980 on firmware 3.20 or later reports none.
 ³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
 ⁴ Parts always; care tasks on a calendar with *Cleaning reminders* on in Roomba+ (off by default). → [Look after the robot](../guides/care.md#parts-and-care-tasks)
+⁵ With Roomba+ 4.9, where the robot keeps a schedule. One run a weekday; the whole schedule switches off with **Schedule**, a single plan where the robot keeps on and off per plan. → [Plan cleanings](../guides/plans.md#change-a-plan)
+⁶ With Roomba+ 4.9. Each plan has its own switch; rooms, frequency and name stay as set in the iRobot app. → [Plan cleanings](../guides/plans.md#change-a-plan)
 
 Which options a run offers — mode, two passes, pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 
@@ -61,5 +65,6 @@ The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — 
 | 4.6 | How long a run will take, before the start; the room order while the robot cleans |
 | 4.7 | The room map lies on your theme's card colour |
 | 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms; **Later** for a check the robot asked for, and Care knows whether cleaning reminders are on; **As set** 1× or 2× in the clean dialog; the robot's error with its name in your language and, on Prime, what to do |
+| 4.9 | The plans as data — what each cleans and how often — and changing them in the Plan tab; from 4.9.0b2 whose robot a plan is; smart scrub only where the robot can |
 
 Home Assistant **2025.5** or later.

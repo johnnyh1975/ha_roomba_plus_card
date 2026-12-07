@@ -1105,7 +1105,7 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       click(el, 'plan-new', 'data-plan-new');
       await flush();
-      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')?.textContent).toContain('A new plan cleans what one of your plans cleans');
+      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')?.textContent).toContain('cleans what one of your plans cleans');
       click(el, 'plan-day', 'data-plan-day', 'tue');
       el.planDraft = { ...el.planDraft, time: '07:00' };
       click(el, 'plan-save', 'data-plan-save');
@@ -1119,6 +1119,26 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toContain('The robot has not confirmed it yet');
+    });
+
+    it('review 2 #7: a new plan with rooms the integration has no names for says how many, never their ids', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.p': st('docked', { friendly_name: 'P' }), 'calendar.p_schedule': st('off') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { id: '01NEW', confirmed: true, time: '09:00', days: ['tue'], ids: ['01NEW'],
+            rooms: [{ id: 'map1/12', name: null, kind: 'room' }, { id: 'map1/zid_3', name: 'Rug', kind: 'zone' }] } })
+        : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
+        limits: { one_per_day: false, rooms: true, frequency: ['weekly'], name: true, pad_wetness: true, enabled: true },
+        schedules: [{ id: '01A', enabled: true, days: ['mon'], time: '09:00', rooms: [], robot: 'own' }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.p', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-new', 'data-plan-new');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Saved — cleans 2 rooms.');
     });
 
     it('classic_rooms: Active in the editor switches a plan that is off back on', async () => {
@@ -1196,6 +1216,120 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       expect(calls).toHaveLength(1);
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Sent, but the robot still lists the plan.');
+    });
+
+    it('review 2 #2: a delete is not called unconfirmed after a failed re-read, nor when a twin takes over the id', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, msg => ({ response: { deleted: (msg.service_data as Record<string, unknown>).schedule_id } }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      // The re-read fails: the old list still has the plan.
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse(null, 500) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      click(el, 'plan-edit', 'data-plan-edit', 'sat');
+      click(el, 'plan-delete', 'data-plan-delete');
+      click(el, 'plan-delete', 'data-plan-delete');
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Deleted.');
+    });
+
+    it('review 2 #2: classic_rooms — deleting one of two entries on the same days; the twin keeps the id', async () => {
+      const calls: Record<string, unknown>[] = [];
+      let deleted = false;
+      const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), deleted = true, { response: { deleted: 'sat' } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      const LIMR = { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: true };
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'classic_rooms', can_create: true, limits: LIMR,
+        schedules: deleted ? [{ id: 'sat', enabled: true, days: ['sat'], time: '15:00', rooms: [] }]
+          : [{ id: 'sat', enabled: true, days: ['sat'], time: '09:00', rooms: [] }, { id: 'sat~2', enabled: true, days: ['sat'], time: '15:00', rooms: [] }] })
+        : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.r', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'sat');
+      click(el, 'plan-delete', 'data-plan-delete');
+      click(el, 'plan-delete', 'data-plan-delete');
+      await flush(40);
+      expect(calls).toHaveLength(1);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Deleted.');
+    });
+
+    it('review 2 #3: the plans read again while a save runs do not lose a refusal', async () => {
+      const calls: Record<string, unknown>[] = [];
+      let el: CardEl;
+      const { hass } = classic(calls, msg => {
+        if (msg.service === 'create_schedule') {
+          // The robot reports between the calls: the plans are read again
+          // and the row "mon,wed" is gone.
+          hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
+            ? jsonResponse({ ...legacyAnswer(), schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '09:00', rooms: [] },
+                { id: 'wed', enabled: true, days: ['wed'], time: '08:30', rooms: [] }] })
+            : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+          el.hass = { ...hass, states: { ...hass.states, 'calendar.c_schedule': { ...st('off'), last_updated: 'report' } } } as HomeAssistant;
+          return new Promise(r => setTimeout(() => r({ response: { confirmed: true, time: '09:00', ids: ['mon'] } }), 20));
+        }
+        openAtDelete = el.planDraft !== null;
+        throw { message: 'This schedule no longer exists' };
+      });
+      let openAtDelete = false;
+      el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      el.planDraft = { ...el.planDraft, time: '09:00', days: ['mon'] };
+      click(el, 'plan-save', 'data-plan-save');
+      await new Promise(r => setTimeout(r, 60));
+      await flush(40);
+      expect(calls.map(c => c.service)).toEqual(['create_schedule', 'delete_schedule']);
+      // The editor stayed open through the reload while the save ran …
+      expect(openAtDelete).toBe(true);
+      // … and the refusal is shown: above the plans, as the row is gone.
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result[role="alert"]')?.textContent).toBe('This schedule no longer exists');
+    });
+
+    it('review 2 #3: a refusal for an editor that is gone meanwhile goes above the plans', async () => {
+      const calls: Record<string, unknown>[] = [];
+      let el: CardEl;
+      const { hass } = classic(calls, () => { el.planDraft = null; throw { message: 'This schedule no longer exists' }; });
+      el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result[role="alert"]')?.textContent).toBe('This schedule no longer exists');
+    });
+
+    it('review 2 #6: Esc while a save runs leaves the editor open', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const pending = deferred<unknown>();
+      const { hass } = classic(calls, () => pending.promise);
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush();
+      el.shadowRoot!.querySelector('[data-plan-time]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+      await flush();
+      expect(el.planDraft).not.toBeNull();
+      pending.resolve({ response: { confirmed: true, time: '08:30', ids: ['tue'] } });
+      await flush(40);
+    });
+
+    it('review 2 #4: when "Saved." goes, focus moves on to the plans, not to the page', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, () => ({ response: { confirmed: true, time: '08:30', days: ['tue'], ids: ['tue'] } }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(el.shadowRoot!.activeElement?.classList.contains('rpc-plan-result')).toBe(true);
+      vi.advanceTimersByTime(10_001);
+      await flush();
+      expect(el.shadowRoot!.activeElement?.matches('[data-plan-new], [data-plan-edit]')).toBe(true);
     });
 
     it('"Saved." goes after 10 s; what needs reading stays', async () => {

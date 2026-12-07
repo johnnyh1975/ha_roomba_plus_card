@@ -300,11 +300,6 @@ export function comingWeek(now = new Date()): { start: Date; end: Date } {
 /** The formats whose plans the card changes (Roomba+ 4.9, I28). */
 const EDITABLE_FORMATS = ['classic_legacy', 'classic_rooms', 'prime'];
 
-/** Whether the integration says whose each plan is (I30). */
-export function knowsRobots(set: PlanSet | null): boolean {
-  return !!set && set.plans.some(p => p.robot !== undefined);
-}
-
 /** Whether the card may change this robot's plans: the integration sent
  *  them as data, with what the format can store. */
 export function canEditPlans(set: PlanSet | null): set is PlanSet & { limits: PlanLimits } {

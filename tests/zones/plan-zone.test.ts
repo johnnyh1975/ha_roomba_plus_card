@@ -254,7 +254,7 @@ describe('b3: the editor', () => {
     const prime = set([plan({ id: 'A', switchId: 'switch.robo_schedule_a' })], { source: 'integration', format: 'prime', canCreate: true,
       limits: { ...LIM, onePerDay: false, rooms: true, enabled: true }, hold: { on: true, byPresence: true } });
     const text = dom(props({ set: prime, draft: draftFor(null) })).querySelector('.rpc-plan-editor')!.textContent!;
-    expect(text).toContain('A new plan cleans what one of your plans cleans');
+    expect(text).toContain('cleans what one of your plans cleans');
     expect(text).toContain('A new plan is not part of that pause');
     const calm = dom(props({ set: { ...prime, hold: { on: false, byPresence: false } }, draft: draftFor(null) })).querySelector('.rpc-plan-editor')!.textContent!;
     expect(calm).not.toContain('pause');
@@ -272,22 +272,40 @@ describe('b3: the editor', () => {
     expect(out(props({ set: legacy, severalPrime: true }))).toContain('data-plan-edit');
   });
 
-  it('I30: another robot\'s plan is shown with whose it is and not opened; knowing owners lifts the several-Prime lock', () => {
+  it('I30: another robot\'s plan says whose it is, does not open and its switch is off-limits; this robot\'s opens', () => {
     const L = { ...LIM, onePerDay: false, rooms: true, enabled: true };
     const prime = set([
       plan({ id: 'A', switchId: 'switch.robo_schedule_a', robot: 'own' }),
       plan({ id: 'B', time: '11:00', switchId: 'switch.robo_schedule_b', robot: 'other', robotEntity: 'vacuum.upstairs' }),
       plan({ id: 'C', time: '12:00', switchId: 'switch.robo_schedule_c', robot: 'other', robotEntity: null }),
+      plan({ id: 'H', time: '13:00', switchId: 'switch.robo_schedule_h', robot: 'household' }),
     ], { source: 'integration', format: 'prime', canCreate: true, limits: L });
-    const p = props({ set: prime, severalPrime: true }, { 'vacuum.upstairs': st('docked', { friendly_name: 'Upstairs' }) });
-    const html = out(p);
-    expect(html).toContain('data-plan-edit="A"');
-    expect(html).not.toContain('data-plan-edit="B"');
-    expect(html).not.toContain('data-plan-edit="C"');
-    expect(html).toContain('Plan of Upstairs');
-    expect(html).toContain('Another robot’s plan');
-    expect(html).not.toContain('With several Prime robots');
-    expect(html).toContain('data-plan-new');
+    const sw = { 'switch.robo_schedule_a': st('on'), 'switch.robo_schedule_b': st('on'), 'switch.robo_schedule_c': st('on'), 'switch.robo_schedule_h': st('on') };
+    const d = dom(props({ set: prime, severalPrime: true }, { 'vacuum.upstairs': st('docked', { friendly_name: 'Upstairs' }), ...sw }));
+    expect([...d.querySelectorAll('[data-plan-edit]')].map(b => b.getAttribute('data-plan-edit'))).toEqual(['A', 'H']);
+    expect(d.textContent).toContain('Belongs to Upstairs');
+    expect(d.textContent).toContain('Belongs to another robot');
+    expect((d.querySelector('[data-switch-entity="switch.robo_schedule_b"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((d.querySelector('[data-switch-entity="switch.robo_schedule_a"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(d.textContent).not.toContain('With several Prime robots');
+    expect(d.querySelector('[data-plan-new]')).not.toBeNull();
+  });
+
+  it('review 2 #1: several Prime robots — an owner the integration cannot tell (null, or no field before 4.9.0b2) is only shown; New plan only with a plan of this robot', () => {
+    const L = { ...LIM, onePerDay: false, rooms: true, enabled: true };
+    const unknown = set([plan({ id: 'N', robot: null }), plan({ id: 'H', time: '13:00', robot: 'household' })],
+      { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    const d = dom(props({ set: unknown, severalPrime: true }));
+    expect([...d.querySelectorAll('[data-plan-edit]')].map(b => b.getAttribute('data-plan-edit'))).toEqual(['H']);
+    expect(d.textContent).toContain('With several Prime robots');
+    expect(d.querySelector('[data-plan-new]')).toBeNull();
+    // One robot: null is this robot's (the integration could not compare).
+    expect(dom(props({ set: unknown })).querySelectorAll('[data-plan-edit]')).toHaveLength(2);
+    // Roomba+ 4.9.0b1: no field at all.
+    const old = set([plan({ id: 'A' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    expect(dom(props({ set: old, severalPrime: true })).querySelector('[data-plan-edit]')).toBeNull();
+    // Review 2 #9: no plans, nothing to explain.
+    expect(dom(props({ set: { ...old, plans: [] }, severalPrime: true })).textContent).not.toContain('With several Prime robots');
   });
 
   it('review #5: a refusal whose editor closed shows above the plans', () => {

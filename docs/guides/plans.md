@@ -38,9 +38,11 @@ Tap a plan to open it: its **Time** and its **Days**, one button per weekday. **
 
 A **Classic** robot keeps one run a weekday. The card says so, and when the days you pick include one that another plan has — also a plan that is off — it names that day and its time before you save; the button then reads **Replace and save**, and that day moves to this plan. A Classic robot from the i, s and j series keeps on and off per plan: **Active** switches it here. On a **Prime** robot the plan's own switch in the list does that.
 
-After saving or deleting, the card reads the plans again. When the robot stored something other than what you sent, the line above the plans says what it stored; when it has not confirmed the change yet — or still lists a deleted plan — it says that, and the list shows what the robot reports. *Saved* and *Deleted* go after a few seconds; the other lines stay until your next change. A change the integration turns down stays open with its reason in your language.
+After saving or deleting, the card reads the plans again. When the robot stored something other than what you sent, the line above the plans says what it stored; when it has not confirmed the change yet — or still lists a deleted plan — it says that, and the list shows what the robot reports. *Saved* and *Deleted* go after a few seconds; the other lines stay until you open a plan again. A change the integration turns down stays open with its reason in your language.
 
-What a plan cleans, how often and its name are kept as they are; change them in the iRobot app. On **Prime** the integration makes a new plan from one of your plans: it cleans what that plan cleans, with its settings — the editor says so, and after saving the card names the rooms. A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
+<img src="../images/plan-edit-prime.png" alt="A new plan for a Prime robot: time 9:00 AM, Tuesday and Thursday picked, and the note that a new plan runs weekly and cleans what one of your plans cleans, with Save and Cancel" width="420">
+
+What a plan cleans, how often and its name are kept as they are; change them in the iRobot app. On **Prime** the integration makes a new plan from one of your plans: it runs weekly and cleans what that plan cleans — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
 
 ## Quiet hours
 
@@ -60,11 +62,11 @@ At the end, quieter: the next likely window while nobody is home, the best windo
 
 The card reads the plans from the robot's schedule calendar — their days and times — and, on Prime, from the plans' switches, whose names say what they clean. What a plan cleans as a list of rooms and how often it runs show from Roomba+ 4.9 on, which sends the plans as data. Changing plans in the card needs Roomba+ 4.9 too; before, make and change them in the iRobot app.
 
-## Several Prime robots in one home
+## Several Prime robots
 
-**Applies to:** Prime, several robots in one iRobot home.
+**Applies to:** Prime robots in one iRobot home; the lock below, any two Prime robots in Home Assistant.
 
-The iRobot cloud keeps the plans per home, and the Plan tab of each robot shows the plans of the whole home. From Roomba+ 4.9.0b2 on the integration says whose each plan is: a plan of another robot says so — *Plan of Upstairs*, where that robot is in Roomba+ too — and opens only on its own robot's card; this robot's plans and the home's open as usual.
+The iRobot cloud keeps the plans per home, and the Plan tab of each robot shows the plans of the whole home. Where Roomba+ says whose each plan is (4.9.0b2 or later), a plan of another robot says so — *Belongs to Upstairs*, where that robot is in Roomba+ too — and is changed and switched only on that robot's card; Roomba+ refuses the change from another. This robot's plans and the home's open as usual.
 
-With Roomba+ 4.9.0b1 the card cannot tell whose a plan is. With more than one Prime robot in Home Assistant it then only shows the plans and says so: change them in the iRobot app, where each plan has its robot.
+With more than one Prime robot in Home Assistant, the card changes only plans Roomba+ says are this robot's or the home's. A plan whose robot Roomba+ cannot tell — every plan with Roomba+ 4.9.0b1 — is shown, not changed, and the card says so: change it in the iRobot app, where each plan has its robot. The card cannot see which iRobot home a robot is in, so this also holds for two Prime robots in different homes.
 

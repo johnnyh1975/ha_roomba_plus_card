@@ -3,5 +3,9 @@
     "sensor:battery": "The battery sensor has no translation_key (HA's device_class name); found by suffix or device_class (registry.ts).",
     "sensor:battery_level": "Pre-4.0 object id of the battery sensor on migrated installs (entity-ids.ts batterySensorId fallback)."
   },
-  "services": {}
+  "services": {},
+  "schedules": {
+    "robot": "Whose a plan is (I30): Roomba+ 4.9.0b2, not yet on dev-4.9; remove once it is.",
+    "robot_entity": "With `robot` (I30), Roomba+ 4.9.0b2."
+  }
 }

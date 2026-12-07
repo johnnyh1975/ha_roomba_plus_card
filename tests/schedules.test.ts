@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug,
-  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, knowsRobots,
+  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved,
 } from '../src/schedules';
 import type { Plan, PlanLimits, PlanSet, Weekday } from '../src/schedules';
 
@@ -324,9 +324,7 @@ describe('I30: whose a plan is (Roomba+ 4.9.0b2)', () => {
     ] })!;
     expect(set.plans.map(p => [p.id, p.robot, p.robotEntity])).toEqual([
       ['a', 'own', null], ['b', 'other', 'vacuum.upstairs'], ['c', null, null], ['d', null, null]]);
-    expect(knowsRobots(set)).toBe(true);
     const old = parseSchedules({ format: 'prime', schedules: [{ id: 'a', days: ['mon'], time: '09:00' }] })!;
     expect(old.plans[0].robot).toBeUndefined();
-    expect(knowsRobots(old)).toBe(false);
   });
 });

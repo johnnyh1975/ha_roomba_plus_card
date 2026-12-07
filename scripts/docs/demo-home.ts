@@ -321,3 +321,22 @@ export function legacySchedules(): unknown {
     schedules: [day('mon', '08:30'), day('wed', '08:30'), day('fri', '08:30'), day('sat', '10:00')],
   };
 }
+
+/** v3.4 b3: the Prime robot's plans as Roomba+ 4.9 sends them, its own. */
+export function primeSchedules(): unknown {
+  const room = (id: string, name: string) => ({ id: `map1/${id}`, name, kind: 'room' });
+  const plan = (id: string, days: string[], time: string, enabled: boolean, rooms: unknown[]) => ({
+    id, enabled, name: null, days, time, frequency: 'weekly', rooms, mode: 'vacuum', pad_wetness: null,
+    switch: `switch.upstairs_schedule_${id.toLowerCase()}`, next_run: null, robot: 'own', robot_entity: null });
+  return {
+    format: 'prime', can_create: true, cannot_create_reason: null,
+    limits: { one_per_day: false, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, pad_wetness: true, enabled: true },
+    hold: { on: false, source: null, entity_id: null },
+    quiet_hours: [{ start: '22:00', end: '07:00', enabled: true, frequency: 'daily', schedule_id: null }],
+    schedules: [
+      plan('01AAA', ['mon', 'tue', 'wed', 'thu', 'fri'], '09:00', true, [room('1', 'Kitchen'), room('2', 'Hallway')]),
+      plan('01BBB', ['sat'], '10:00', true, [room('3', 'Living room'), room('4', 'Bedroom')]),
+      plan('01CCC', ['wed'], '14:00', false, [room('5', 'Office')]),
+    ],
+  };
+}
