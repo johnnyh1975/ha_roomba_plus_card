@@ -34,7 +34,7 @@ The same choice is on the map: tap the rooms there and the bar below the map lis
 | Cleaning mode | As set · Vacuum · Mop · Vacuum and mop · Vacuum, then mop | Robots that vacuum and mop (Combo); the modes your robot reports |
 | Passes | As set · 2× | Robots with a passes setting or a two-pass switch |
 | Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots |
-| Smart scrub | As set · On | Robots that mop. Not yet confirmed on a Prime robot by the integration |
+| Smart scrub | As set · On | Robots that mop, unless Roomba+ (4.9 or later) says the robot cannot. Not yet confirmed on a Prime robot by the integration |
 
 **As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). **Nothing here changes a setting** — the choice is for this run only. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
 

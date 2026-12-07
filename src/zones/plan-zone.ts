@@ -39,8 +39,11 @@ import {
 
 /** What the card shows after a write (Z6). */
 export type PlanNote =
-  | { kind: 'saved' } | { kind: 'deleted' } | { kind: 'unconfirmed' }
-  | { kind: 'differs'; time: string | null; days: Weekday[] };
+  | { kind: 'saved'; what?: string } | { kind: 'deleted' } | { kind: 'unconfirmed' }
+  | { kind: 'differs'; time: string | null; days: Weekday[] }
+  /** A refusal whose editor closed: of several calls, one went through and
+   *  the plans read again no longer have the row (review b3 #5). */
+  | { kind: 'error'; message: string };
 
 export interface PlanProps {
   hass: HomeAssistant;
@@ -66,6 +69,10 @@ export interface PlanProps {
   /** b3: the last write is still waiting for the robot (Classic waits up to 10 s). */
   slow?: (key: string) => boolean;
   note?: PlanNote | null;
+  /** Several Prime robots in Home Assistant: their home's plans are listed
+   *  for each, and the card cannot tell whose a plan is — it only shows
+   *  (review b3 #3, until the integration says, I30). */
+  severalPrime?: boolean;
 }
 
 /** WEEKDAYS is Monday first; JS (and firstWeekdayIndex) Sunday = 0. */
@@ -169,9 +176,9 @@ function summary(props: PlanProps): TemplateResult {
 }
 
 function dayDots(p: Plan, locale: string, firstWeekday: number): TemplateResult {
-  return html`<div class="rpc-plan-days" aria-hidden="true">
+  return html`<span class="rpc-plan-days" aria-hidden="true">
     ${orderedWeek(firstWeekday).map(d => html`<span class="rpc-plan-dot${p.days.includes(d) ? ' rpc-plan-dot--on' : ''}">${dayName(d, locale, 'narrow')}</span>`)}
-  </div>`;
+  </span>`;
 }
 
 function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResult {
@@ -187,11 +194,12 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
   // A row without a time or days (a Prime plan the cloud lists oddly) is
   // shown, not changed.
   const canOpen = editable && !!p.time && p.days.length > 0;
+  // Spans: the content of a button is phrasing content.
   const content = html`
-      <div class="rpc-plan-time">${p.time ? clock(p.time, locale) : t(lang, 'plan.noTime')}</div>
+      <span class="rpc-plan-time">${p.time ? clock(p.time, locale) : t(lang, 'plan.noTime')}</span>
       ${p.days.length ? dayDots(p, locale, props.firstWeekday) : nothing}
       <span class="rpc-visually-hidden">${days}</span>
-      ${what ? html`<div class="rpc-plan-sub">${what}</div>` : nothing}`;
+      ${what ? html`<span class="rpc-plan-sub">${what}</span>` : nothing}`;
   return html`<div class="rpc-plan-row${on === false ? ' rpc-plan-off' : ''}${open ? ' rpc-plan-row--open' : ''}">
     ${canOpen
       ? html`<button class="rpc-plan-what rpc-plan-open" id=${labelId} data-plan-edit=${key}
@@ -210,8 +218,8 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
 }
 
 /** "Mon 08:00, Fri" — the days a Classic plan would take from another. */
-function conflictText(list: { day: Weekday; time: string | null }[], locale: string): string {
-  return list.map(c => `${dayName(c.day, locale)}${c.time ? ` ${clock(c.time, locale)}` : ''}`).join(', ');
+function conflictText(list: { day: Weekday; time: string | null; off: boolean }[], locale: string, lang: string): string {
+  return list.map(c => `${dayName(c.day, locale)}${c.time ? ` ${clock(c.time, locale)}` : ''}${c.off ? ` (${t(lang, 'settings.off')})` : ''}`).join(', ');
 }
 
 /**
@@ -260,7 +268,9 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
       </button>
     </div>` : nothing}
     ${set.limits?.onePerDay ? html`<div class="rpc-plan-hint">${t(lang, 'plan.onePerDay')}</div>` : nothing}
-    ${conflicts.length ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.replaces', { days: conflictText(conflicts, locale) })}</div>` : nothing}
+    ${isNew && set.limits?.rooms ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
+    ${isNew && set.hold?.on && set.hold.byPresence ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newWhilePaused')}</div>` : nothing}
+    ${conflicts.length ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.replaces', { days: conflictText(conflicts, locale, lang) })}</div>` : nothing}
     ${props.writeError ? html`<div class="rpc-send-error" role="alert">${props.writeError}</div>`
       : slow ? html`<div class="rpc-send-waiting" role="status">${t(lang, 'card.stillWaiting')}</div>` : nothing}
     <div class="rpc-plan-editor-actions">
@@ -281,8 +291,11 @@ function noteLine(props: PlanProps): TemplateResult | typeof nothing {
   const text = note.kind === 'differs'
     ? t(lang, 'plan.savedAs', { when: [note.time ? clock(note.time, locale) : '', note.days.length ? daysText(note.days, lang, locale, props.firstWeekday) : '']
         .filter(Boolean).join(' · ') })
+    : note.kind === 'error' ? note.message
+    : note.kind === 'saved' && note.what ? t(lang, 'plan.savedWhat', { what: note.what })
     : t(lang, note.kind === 'saved' ? 'plan.saved' : note.kind === 'deleted' ? 'plan.deleted' : 'plan.unconfirmed');
-  return html`<div class="rpc-plan-result${note.kind === 'differs' || note.kind === 'unconfirmed' ? ' rpc-plan-result--warn' : ''}" role="status" tabindex="-1">${text}</div>`;
+  const warn = note.kind === 'differs' || note.kind === 'unconfirmed' || note.kind === 'error';
+  return html`<div class="rpc-plan-result${warn ? ' rpc-plan-result--warn' : ''}" role=${note.kind === 'error' ? 'alert' : 'status'} tabindex="-1">${text}</div>`;
 }
 
 /** The presence-derived window, the best window, the people at home —
@@ -333,7 +346,7 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
   const retry = html`<div class="rpc-plan-note" role="status">${t(lang, 'plan.loadError')}
     <button class="rpc-btn rpc-btn-quiet" data-plan-retry="1">${t(lang, 'header.retry')}</button></div>`;
   const rows = set ? planRows(set) : [];
-  const editable = canEditPlans(set);
+  const editable = canEditPlans(set) && !(set.format === 'prime' && props.severalPrime);
   const creating = editable && props.draft?.key === 'new';
   // Create: where the integration can (Prime needs a plan to start from —
   // without one, the app makes the first).
@@ -348,6 +361,7 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
       : rows.length
         ? html`<div class="rpc-plan-list">${rows.map(p => planRow(props, p, editable))}</div>`
         : html`<div class="rpc-plan-note">${t(lang, 'plan.none')}${noPlanHint}</div>`}
+    ${canEditPlans(set) && !editable ? html`<div class="rpc-plan-note">${t(lang, 'plan.severalPrime')}</div>` : nothing}
     ${creating ? editor(props, null)
       : canCreate ? html`<button class="rpc-btn rpc-btn-quiet rpc-plan-add" data-plan-new
           ?disabled=${props.pending('plan:save') || props.pending('plan:delete')}>+ ${t(lang, 'plan.add')}</button>` : nothing}

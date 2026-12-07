@@ -212,10 +212,24 @@ describe('b3: rows, drafts and the calls that save them', () => {
 
   it('Classic: a day another plan has is named with its time; the row\'s own days are not; Prime keeps several a day', () => {
     const d = { ...draftFor(row(legacy, 'mon,wed,fri')), days: ['mon', 'wed', 'fri', 'sat'] as Weekday[] };
-    expect(dayConflicts(legacy, d)).toEqual([{ day: 'sat', time: '10:00' }]);
-    // A plan that is off has no run on its days (classic_rooms).
-    expect(dayConflicts(rooms, { ...draftFor(null), days: ['sat'] })).toEqual([]);
+    expect(dayConflicts(legacy, d)).toEqual([{ day: 'sat', time: '10:00', off: false }]);
     expect(dayConflicts(prime, { ...draftFor(null), days: ['mon'] })).toEqual([]);
+  });
+
+  // Review b3 #1: the integration counts a plan that is off as having its
+  // days (_entry_days); without replace_day it refuses.
+  it('review #1: a day of a plan that is off is taken too, and said so', () => {
+    expect(dayConflicts(rooms, { ...draftFor(null), days: ['sat'] })).toEqual([{ day: 'sat', time: '10:00', off: true }]);
+    expect(saveCalls(rooms, { ...draftFor(row(rooms, 'fri')), days: ['fri', 'sat'] }, V)[0].data).toMatchObject({ replace_day: true });
+  });
+
+  // Review b3 #7: update checks only the days a plan gains; two app entries
+  // on one day stay as they are when one of them changes its time.
+  it('review #7: a day the plan already has is no conflict (sat and sat~2)', () => {
+    const twins = S('classic_rooms', [p('sat', ['sat'], '09:00'), p('sat~2', ['sat'], '15:00')], LIM({ enabled: true }));
+    const d = { ...draftFor(row(twins, 'sat')), time: '10:00' };
+    expect(dayConflicts(twins, d)).toEqual([]);
+    expect(saveCalls(twins, d, V)).toEqual([{ service: 'update_schedule', data: { entity_id: V, schedule_id: 'sat', time: '10:00:00' } }]);
   });
 
   it('a new plan: create_schedule, replace_day only where it takes a day', () => {

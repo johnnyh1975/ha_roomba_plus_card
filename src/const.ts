@@ -69,4 +69,4 @@ export const MDI_FALLBACK = '📍';
 
 /** v3.0 A4: the card's own version (card diagnostics). Kept equal to
  *  package.json "version" by tests/const.test.ts. */
-export const CARD_VERSION = '3.4.0-b2';
+export const CARD_VERSION = '3.4.0-b3';

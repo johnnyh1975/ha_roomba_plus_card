@@ -397,6 +397,23 @@ describe('refusals in the user\'s language, once (B4)', () => {
   });
 });
 
+// Review b3 #11: smart scrub picked while it was offered is not sent once
+// Roomba+ says the robot cannot do it (I23).
+describe('smart scrub (I23)', () => {
+  it('not sent where smart_scrub_supported is false, even if picked before', async () => {
+    const calls: unknown[][] = [];
+    const hass = twoRobots({ callService: (async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService'] });
+    const h = withRooms(hass, ['Kitchen']);
+    const el = await mountCard({ entity: 'vacuum.a' }, h);
+    tapRoom(el, 'Kitchen');
+    el.draft = { ...el.draft, options: { ...el.draft.options, smartScrub: true } };
+    el.hass = { ...h, states: { ...h.states, 'vacuum.a': st('docked', { friendly_name: 'A', smart_scrub_supported: false }) } } as HomeAssistant;
+    await el.runCleanRun();
+    expect(calls[0][1]).toBe('clean_room');
+    expect(calls[0][2]).not.toHaveProperty('smart_scrub');
+  });
+});
+
 describe('attention chip (U1, U21)', () => {
   it('opens the Care tab', async () => {
     const hass = twoRobots();
@@ -1034,6 +1051,114 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       expect(el.planDraft).toBeNull();
       expect(el.shadowRoot!.querySelector('.rpc-plan-editor')).toBeNull();
+    });
+
+    it('review #4: opening a plan puts focus in its time field; Esc closes it and focus returns to the row', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, () => ({ response: {} }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      await flush();
+      const time = el.shadowRoot!.querySelector('[data-plan-time]') as HTMLElement;
+      expect(el.shadowRoot!.activeElement).toBe(time);
+      time.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+      await flush();
+      expect(el.planDraft).toBeNull();
+      expect(el.shadowRoot!.activeElement?.getAttribute('data-plan-edit')).toBe('mon,wed');
+    });
+
+    it('review #5: a create that went through and a delete that did not — the refusal stays visible above the plans', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, msg => {
+        if (msg.service === 'delete_schedule') throw { message: 'This schedule no longer exists' };
+        return { response: { confirmed: true, time: '09:00', ids: ['mon'] } };
+      });
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      // 09:00 on Monday only: a create for Monday, a delete for Wednesday.
+      el.planDraft = { ...el.planDraft, time: '09:00', days: ['mon'] };
+      // After the create the robot reports Monday at 09:00: the row "mon,wed" is gone.
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
+        ? jsonResponse({ ...legacyAnswer(), schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '09:00', rooms: [] },
+            { id: 'wed', enabled: true, days: ['wed'], time: '08:30', rooms: [] }, legacyAnswer().schedules[2]] })
+        : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls.map(c => c.service)).toEqual(['create_schedule', 'delete_schedule']);
+      expect(el.planDraft).toBeNull();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result[role="alert"]')?.textContent).toBe('This schedule no longer exists');
+    });
+
+    it('Prime: a new plan says what it cleans; not confirmed yet is said', async () => {
+      const calls: Record<string, unknown>[] = [];
+      let answer: unknown = { id: '01NEW', confirmed: true, time: '07:00', days: ['tue'], rooms: [{ id: 'map1/12', name: 'Kitchen', kind: 'room' }], ids: ['01NEW'] };
+      const hass = makeHass({ 'vacuum.p': st('docked', { friendly_name: 'P' }), 'switch.p_schedule_01a': st('on') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service' ? (calls.push(msg), { response: answer }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
+        limits: { one_per_day: false, rooms: true, frequency: ['weekly'], name: true, pad_wetness: true, enabled: true },
+        schedules: [{ id: '01A', enabled: true, days: ['mon'], time: '09:00', rooms: [{ id: 'map1/12', name: 'Kitchen' }], switch: 'switch.p_schedule_01a' }] })
+        : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.p', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-new', 'data-plan-new');
+      await flush();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')?.textContent).toContain('A new plan cleans what one of your plans cleans');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      el.planDraft = { ...el.planDraft, time: '07:00' };
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls[0]).toMatchObject({ service: 'create_schedule', service_data: { entity_id: 'vacuum.p', days: ['tue'], time: '07:00:00', replace_day: false } });
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Saved — cleans Kitchen.');
+      // The cloud did not answer the read-back.
+      answer = { id: null, confirmed: false, ids: [], household_schedule_id: 'h1' };
+      click(el, 'plan-new', 'data-plan-new');
+      click(el, 'plan-day', 'data-plan-day', 'wed');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toContain('The robot has not confirmed it yet');
+    });
+
+    it('classic_rooms: Active in the editor switches a plan that is off back on', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { confirmed: true, time: '10:00', days: ['sat'], ids: ['sat'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'classic_rooms', can_create: true,
+        limits: { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: true },
+        schedules: [{ id: 'sat', enabled: false, days: ['sat'], time: '10:00', rooms: [] }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.r', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'sat');
+      await flush();
+      expect(el.shadowRoot!.querySelector('[data-plan-enabled]')?.getAttribute('aria-checked')).toBe('false');
+      click(el, 'plan-enabled', 'data-plan-enabled');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { entity_id: 'vacuum.r', schedule_id: 'sat', enabled: true } });
+    });
+
+    it('review #3: with a second Prime robot in Home Assistant a Prime robot\'s plans are only shown', async () => {
+      const hass = makeHass({ 'vacuum.p': st('docked'), 'vacuum.q': st('docked'), 'switch.p_schedule_01a': st('on'),
+        'sensor.p_prime_mission_status': st('idle'), 'sensor.q_prime_mission_status': st('idle') });
+      hass.entities = {
+        'vacuum.p': { entity_id: 'vacuum.p', device_id: 'dp', platform: 'roomba_plus' },
+        'vacuum.q': { entity_id: 'vacuum.q', device_id: 'dq', platform: 'roomba_plus' },
+        'switch.p_schedule_01a': { entity_id: 'switch.p_schedule_01a', device_id: 'dp', platform: 'roomba_plus', translation_key: 'prime_schedule' },
+        'sensor.p_prime_mission_status': { entity_id: 'sensor.p_prime_mission_status', device_id: 'dp', platform: 'roomba_plus', translation_key: 'prime_mission_status' },
+        'sensor.q_prime_mission_status': { entity_id: 'sensor.q_prime_mission_status', device_id: 'dq', platform: 'roomba_plus', translation_key: 'prime_mission_status' },
+      } as never;
+      hass.callWS = entryWS() as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
+        limits: { one_per_day: false, rooms: true, frequency: ['weekly'], name: true, pad_wetness: true, enabled: true },
+        schedules: [{ id: '01A', enabled: true, days: ['mon'], time: '09:00', rooms: [], switch: 'switch.p_schedule_01a' }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.p', default_tab: 'plan' }, hass);
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('[data-plan-edit]')).toBeNull();
+      expect(el.shadowRoot!.innerHTML).toContain('With several Prime robots');
     });
 
     it('delete: the first tap asks, the second deletes each weekday of the row', async () => {

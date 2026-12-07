@@ -76,6 +76,7 @@ export interface TabContentContext {
     set: PlanSet | null; loading: boolean; error: boolean; robotLabel: string; pending: (key: string) => boolean;
     /** v3.4 b3: the editor. */
     slow?: (key: string) => boolean; draft?: PlanDraft | null; deleteArmed?: boolean; note?: PlanNote | null; writeError?: string | null;
+    severalPrime?: boolean;
   };
 
   // settings state
@@ -159,7 +160,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
         error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
         robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
         slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
-        note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null });
+        note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false });
     }
 
     case 'settings':

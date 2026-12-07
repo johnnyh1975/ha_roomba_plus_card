@@ -3,7 +3,7 @@
  * Spec: roomba_plus_card_spec.md + roomba_plus_card_wave_features.md (Wave A)
  */
 
-import { robot } from './registry.js';
+import { robot, robotIndex } from './registry.js';
 import { html, nothing, render as litRender, TemplateResult } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
@@ -610,6 +610,13 @@ class RoombaPlusCard extends HTMLElement {
       if (open && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
         this.planDraft = null;
         this.disarmPlanDelete();
+        // A refusal shown in that editor goes to the line above the plans
+        // (review b3 #5: a create went through, a delete did not).
+        const err = this.ops.error();
+        if (err?.key.startsWith('plan:')) {
+          this.planNote = { kind: 'error', message: err.message };
+          this.ops.dismissError();
+        }
       }
     }
     this.requestUpdate();
@@ -626,6 +633,15 @@ class RoombaPlusCard extends HTMLElement {
   private focusPlanResult(): void {
     this.requestUpdate();
     queueMicrotask(() => this.root.querySelector<HTMLElement>('.rpc-plan-result')?.focus());
+  }
+
+  /** More than one Prime robot of Roomba+ in Home Assistant (review b3 #3). */
+  private severalPrimeRobots(): boolean {
+    const hass = this._hass;
+    const vacs = Object.values(hass?.entities ?? {})
+      .filter(e => e.entity_id.startsWith('vacuum.') && e.platform === 'roomba_plus')
+      .map(e => e.entity_id);
+    return vacs.filter(id => robotIndex(hass, id).generation === 'prime').length > 1;
   }
 
   private disarmPlanDelete(): void {
@@ -664,7 +680,14 @@ class RoombaPlusCard extends HTMLElement {
     if (done) {
       const sent = done.call && Array.isArray(done.call.data.days) ? done.call.data.days as Weekday[] : null;
       const cmp = done.call ? compareSaved(set, draft, done.answer, sent) : { kind: 'ok' as const };
-      this.planNote = cmp.kind === 'ok' ? { kind: 'saved' } : cmp;
+      // A new plan where plans have rooms (Prime) cleans what its template
+      // cleaned (review b3 #2): say what.
+      const rooms = !draft.was && set.limits.rooms && Array.isArray((done.answer as { rooms?: unknown } | null)?.rooms)
+        ? ((done.answer as { rooms: unknown[] }).rooms) : null;
+      const what = rooms === null ? undefined
+        : rooms.length ? rooms.map(r => String((r as { name?: unknown })?.name ?? (r as { id?: unknown })?.id ?? '')).filter(Boolean).join(', ')
+        : t(resolveLang(this._hass.language), 'plan.wholeHome');
+      this.planNote = cmp.kind === 'ok' ? { kind: 'saved', what } : cmp;
       this.planDraft = null;
       this.focusPlanResult();
     }
@@ -809,6 +832,7 @@ class RoombaPlusCard extends HTMLElement {
         pending: (k: string) => this.ops.pending(k),
         slow: (k: string) => this.ops.slow(k),
         draft: this.planDraft, deleteArmed: this.planDeleteArmed, note: this.planNote,
+        severalPrime: this.severalPrimeRobots(),
         writeError: err && err.key.startsWith('plan:') ? err.message : null,
       },
       care: {
@@ -960,6 +984,13 @@ class RoombaPlusCard extends HTMLElement {
     // Bubble Card pop-up around the card closes on any Escape that reaches
     // window; without this it closed together with the dialog.
     if (ke.key === 'Escape' && this.dialogOpen) e.stopPropagation();
+    // v3.4 b3: Esc in the plan editor closes it, like Cancel.
+    if (ke.key === 'Escape' && !this.dialogOpen && this.planDraft && (e.target as Element | null)?.closest?.('.rpc-plan-editor')) {
+      e.stopPropagation();
+      const cancel = this.root.querySelector('[data-plan-cancel]');
+      if (cancel) this.dispatchClick('plan-cancel', cancel);
+      return;
+    }
     // v3.2 (X2): in the clean dialog's order list, the arrow keys move the
     // focused room one place earlier or later; focus stays on it.
     const chip = (e.target as Element | null)?.closest?.('[data-clean-focus]') as HTMLElement | null;
@@ -1242,10 +1273,11 @@ class RoombaPlusCard extends HTMLElement {
           const row = k === 'new' || !this.schedulePlans ? null : planRows(this.schedulePlans).find(r => rowKey(r) === k) ?? null;
           if (k !== 'new' && !row) return;
           this.planDraft = draftFor(row);
-          // Into the editor: its first field.
-          queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-plan-time]')?.focus());
         }
         this.requestUpdate();
+        // Into the editor, its first field — after the render that makes it
+        // (review b3 #4: queued before it, focus stayed or fell to the page).
+        if (this.planDraft) queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-plan-time]')?.focus());
         return;
       }
 
@@ -1562,7 +1594,11 @@ class RoombaPlusCard extends HTMLElement {
    *  success; a refusal stays in it with the integration's reason. */
   private async runCleanRun(): Promise<void> {
     const segs = this.segs();
-    const req = draftRequest(this.draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
+    // Review b3 #11: smart scrub picked before the option went away
+    // (Roomba+ 4.9 says the robot cannot) is not sent.
+    const draft = this.draft.options.smartScrub && !cleanOptionsRole(this._hass, this.robotName).run.smartScrub
+      ? setOption(this.draft, 'smartScrub', null) : this.draft;
+    const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
     if (!req) return;
     // R4: the state shown when the call goes out — that report predates it.
     const entity = this.activeRobot;

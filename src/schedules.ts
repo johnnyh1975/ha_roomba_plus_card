@@ -62,6 +62,8 @@ export interface PlanSet {
   cannotCreateReason: string | null;
   /** null: not known (calendar) — the card then only shows. */
   limits: PlanLimits | null;
+  /** The pause (I27 `hold`): on, and whether presence set it. */
+  hold?: { on: boolean; byPresence: boolean } | null;
   plans: Plan[];
   quietHours: QuietWindow[];
 }
@@ -114,6 +116,9 @@ export function parseSchedules(json: unknown): PlanSet | null {
     canCreate: j.can_create === true,
     cannotCreateReason: str(j.cannot_create_reason),
     limits: parseLimits(j.limits),
+    hold: j.hold && typeof j.hold === 'object'
+      ? { on: (j.hold as Record<string, unknown>).on === true, byPresence: (j.hold as Record<string, unknown>).source === 'presence_manager' }
+      : null,
     plans: sortPlans(plans),
     quietHours: quiet.flatMap(q => quietWindow(q)),
   };
@@ -341,16 +346,22 @@ export function draftFor(row: PlanRow | null): PlanDraft {
 
 const HHMM_ONLY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** A day this plan would take from another (Classic: one run a day), with
- *  the time it has there. Prime keeps several a day: none. */
-export function dayConflicts(set: PlanSet, draft: PlanDraft): { day: Weekday; time: string | null }[] {
+/**
+ * A day this plan would take from another (Classic: one run a day), with
+ * the time it has there. As the integration counts (`_entry_days`): every
+ * plan the robot keeps, also one that is off; for a plan that exists, only
+ * the days it gains — a day it has already stays its own (two app entries
+ * on one day, review b3 #7). Prime keeps several a day: none.
+ */
+export function dayConflicts(set: PlanSet, draft: PlanDraft): { day: Weekday; time: string | null; off: boolean }[] {
   if (!set.limits?.onePerDay) return [];
   const own = new Set(draft.ids);
-  const out: { day: Weekday; time: string | null }[] = [];
+  const had = draft.was?.days ?? [];
+  const out: { day: Weekday; time: string | null; off: boolean }[] = [];
   for (const day of WEEKDAYS) {
-    if (!draft.days.includes(day)) continue;
-    const other = set.plans.find(p => !own.has(p.id) && p.days.includes(day) && p.enabled !== false);
-    if (other) out.push({ day, time: other.time });
+    if (!draft.days.includes(day) || had.includes(day)) continue;
+    const other = set.plans.find(p => !own.has(p.id) && p.days.includes(day));
+    if (other) out.push({ day, time: other.time, off: other.enabled === false });
   }
   return out;
 }
@@ -395,12 +406,18 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     return [scheduleCall('create_schedule', { entity_id: vacuumId, days: days, time: time, replace_day: replace })];
   }
   if (draft.ids.length === 1) {
-    const data: Record<string, unknown> = { entity_id: vacuumId, schedule_id: draft.ids[0] };
-    if (!sameDays(w.days, days)) data.days = days;
-    if (w.time !== draft.time) data.time = time;
-    if (set.limits?.enabled && draft.enabled !== null && w.enabled !== draft.enabled) data.enabled = draft.enabled;
-    if (replace) data.replace_day = true;
-    return Object.keys(data).length > 2 ? [scheduleCall('update_schedule', data)] : [];
+    // What changed, else undefined (dropped below). Plain names in the call
+    // so scripts/contract_check.py reads its fields.
+    const newEnabled = set.limits?.enabled && draft.enabled !== null && w.enabled !== draft.enabled ? draft.enabled : undefined;
+    const newDays = sameDays(w.days, days) ? undefined : days;
+    const newTime = w.time !== draft.time ? time : undefined;
+    const replaceDay = replace || undefined;
+    const call = scheduleCall('update_schedule', {
+      entity_id: vacuumId, schedule_id: draft.ids[0],
+      days: newDays, time: newTime, enabled: newEnabled, replace_day: replaceDay,
+    });
+    for (const k of Object.keys(call.data)) if (call.data[k] === undefined) delete call.data[k];
+    return Object.keys(call.data).length > 2 ? [call] : [];
   }
   // Several Classic weekdays as one row (`classic_legacy`: the id is the day).
   const calls: ScheduleCall[] = [];

@@ -7,7 +7,7 @@ import { makeHass, st, baseConfig, defaultCaps } from '../helpers';
 import { toHtml } from '../lit-string';
 import { renderPlanZone, orderedWeek, daysText, clock, whenText, whatText, PlanProps } from '../../src/zones/plan-zone';
 import { planRows, rowKey, draftFor } from '../../src/schedules';
-import type { PlanDraft } from '../../src/schedules';
+import type { PlanDraft, Weekday } from '../../src/schedules';
 import { render } from 'lit-html';
 import type { Plan, PlanSet } from '../../src/schedules';
 
@@ -85,7 +85,7 @@ describe('the plans, like alarms', () => {
   });
   it('time large, seven day dots with the plan\'s days filled, the days in words for a screen reader', () => {
     const html = out(props());
-    expect(html).toContain('<div class="rpc-plan-time">09:00</div>');
+    expect(html).toContain('<span class="rpc-plan-time">09:00</span>');
     expect(html.match(/class="rpc-plan-dot[ "]/g)?.length).toBe(7);
     expect(html.match(/rpc-plan-dot--on/g)?.length).toBe(2);
     expect(html).toContain('<span class="rpc-visually-hidden">Mon, Fri</span>');
@@ -209,7 +209,7 @@ describe('b3: the editor', () => {
 
   it('a day another plan has is named before saving, and Save says it replaces', () => {
     const d = dom(props({ set: legacy, draft: draft({ days: ['mon', 'wed', 'sat'] }) }));
-    expect(d.querySelector('.rpc-plan-warn')!.textContent).toBe('Takes the day from another plan: Sat 10:00');
+    expect(d.querySelector('.rpc-plan-warn')!.textContent).toBe('Taken from other plans: Sat 10:00');
     expect(d.querySelector('[data-plan-save]')!.textContent).toBe('Replace and save');
   });
 
@@ -236,6 +236,46 @@ describe('b3: the editor', () => {
     const html = out(props({ set: prime }));
     expect(html).not.toContain('data-plan-new');
     expect(html).toContain('Create one in the iRobot app');
+  });
+
+  it('review #10: a row\'s button holds only phrasing content (spans)', () => {
+    const b = dom(props({ set: legacy })).querySelector('[data-plan-edit="mon,wed"]')!;
+    expect(b.querySelectorAll('div')).toHaveLength(0);
+  });
+
+  it('review #1: a day taken from a plan that is off says so', () => {
+    const rooms = set([plan({ id: 'fri', days: ['fri'], time: '08:00' }), plan({ id: 'sat', days: ['sat'], time: '10:00', enabled: false })],
+      { source: 'integration', format: 'classic_rooms', canCreate: true, limits: { ...LIM, enabled: true } });
+    const d = { ...draftFor(planRows(rooms)[0]), days: ['fri', 'sat'] as Weekday[] };
+    expect(dom(props({ set: rooms, draft: d })).querySelector('.rpc-plan-warn')!.textContent).toBe('Taken from other plans: Sat 10:00 (Off)');
+  });
+
+  it('review #2 and #6: a new Prime plan says it cleans what a plan of yours cleans, and that a presence pause does not hold it', () => {
+    const prime = set([plan({ id: 'A', switchId: 'switch.robo_schedule_a' })], { source: 'integration', format: 'prime', canCreate: true,
+      limits: { ...LIM, onePerDay: false, rooms: true, enabled: true }, hold: { on: true, byPresence: true } });
+    const text = dom(props({ set: prime, draft: draftFor(null) })).querySelector('.rpc-plan-editor')!.textContent!;
+    expect(text).toContain('A new plan cleans what one of your plans cleans');
+    expect(text).toContain('A new plan is not part of that pause');
+    const calm = dom(props({ set: { ...prime, hold: { on: false, byPresence: false } }, draft: draftFor(null) })).querySelector('.rpc-plan-editor')!.textContent!;
+    expect(calm).not.toContain('pause');
+  });
+
+  it('review #3: several Prime robots — the plans are shown, not changed, and the card says why', () => {
+    const prime = set([plan({ id: 'A', switchId: 'switch.robo_schedule_a' })], { source: 'integration', format: 'prime', canCreate: true,
+      limits: { ...LIM, onePerDay: false, rooms: true, enabled: true } });
+    const html = out(props({ set: prime, severalPrime: true }));
+    expect(html).not.toContain('data-plan-edit');
+    expect(html).not.toContain('data-plan-new');
+    expect(html).toContain('With several Prime robots, change plans in the iRobot app');
+    expect(out(props({ set: prime }))).toContain('data-plan-edit');
+    // Classic robots are their own: several Prime robots change nothing there.
+    expect(out(props({ set: legacy, severalPrime: true }))).toContain('data-plan-edit');
+  });
+
+  it('review #5: a refusal whose editor closed shows above the plans', () => {
+    const d = dom(props({ set: legacy, note: { kind: 'error', message: 'This schedule no longer exists' } }));
+    expect(d.querySelector('.rpc-plan-result[role="alert"]')!.textContent).toBe('This schedule no longer exists');
+    expect(out(props({ set: legacy, note: { kind: 'saved', what: 'Kitchen, Hall' } }))).toContain('Saved — cleans Kitchen, Hall.');
   });
 
   it('Z6: what the robot stored, above the plans, when it is not what was asked', () => {

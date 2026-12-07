@@ -34,13 +34,13 @@ The plans are read again when one is switched or the schedule or the quiet hours
 
 <img src="../images/plan-edit.png" alt="A Classic plan opened in the Plan tab: time 8:30 AM, the days Monday, Wednesday, Friday and Saturday picked, the note that a day with a run gets this time instead, the warning that Saturday 10:00 AM is taken from another plan, and the buttons Replace and save, Cancel and Delete" width="420">
 
-Tap a plan to open it: its **Time** and its **Days**, one button per weekday. **Save** sends the change; **Cancel** closes without one. **Delete** asks *Really delete?* first; the second tap deletes. **New plan**, below the plans, opens the same fields for a plan of its own.
+Tap a plan to open it: its **Time** and its **Days**, one button per weekday. **Save** sends the change; **Cancel** (or Esc) closes without one. **Delete** asks *Really delete?* first; the second tap deletes. **New plan**, below the plans, opens the same fields for a plan of its own.
 
-A **Classic** robot keeps one run a weekday. The card says so, and when the days you pick include one that another plan has, it names that day and its time before you save; the button then reads **Replace and save**, and that day moves to this plan. A Classic robot from the i, s and j series keeps on and off per plan: **Active** switches it here. On a **Prime** robot the plan's own switch in the list does that.
+A **Classic** robot keeps one run a weekday. The card says so, and when the days you pick include one that another plan has — also a plan that is off — it names that day and its time before you save; the button then reads **Replace and save**, and that day moves to this plan. A Classic robot from the i, s and j series keeps on and off per plan: **Active** switches it here. On a **Prime** robot the plan's own switch in the list does that.
 
 After saving, the card reads the plans again. When the robot stored something other than what you sent, the line above the plans says what it stored; when it has not confirmed the change yet, it says that, and the list shows what the robot reports. A change the integration turns down stays open with its reason in your language.
 
-What a plan cleans, how often and its name are kept as they are; change them in the iRobot app. A Prime home without any plan yet starts its first one in the iRobot app, because the integration makes a new plan from an existing one.
+What a plan cleans, how often and its name are kept as they are; change them in the iRobot app. On **Prime** the integration makes a new plan from one of your plans: it cleans what that plan cleans, with its settings — the editor says so, and after saving the card names the rooms. A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
 
 ## Quiet hours
 
@@ -64,5 +64,5 @@ The card reads the plans from the robot's schedule calendar — their days and t
 
 **Applies to:** Prime, several robots in one iRobot home.
 
-The iRobot cloud keeps the plans per home. The Plan tab of each robot shows the plans of the whole home until Roomba+ tells which robot a plan belongs to.
+The iRobot cloud keeps the plans per home. The Plan tab of each robot shows the plans of the whole home until Roomba+ tells which robot a plan belongs to. With more than one Prime robot in Home Assistant the card therefore only shows the plans and says so: change them in the iRobot app, where each plan has its robot.
 
