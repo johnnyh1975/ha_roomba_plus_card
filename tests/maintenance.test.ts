@@ -47,6 +47,40 @@ describe('maintenanceItems', () => {
   });
 });
 
+// Card issue #65 (integration #285): an i7 on a plain dock that sends its
+// fields empty got a Clean Base bag — 59 %, a Replaced button — while its
+// Clean Base status read unknown.
+describe('a bag without a Clean Base', () => {
+  const bag = entry({ id: 'replace.clean_base_bag', part: 'clean_base_bag', level: 'due', used: 0.41 });
+  const filter = entry({ id: 'replace.filter', part: 'filter' });
+  const hassBase = (status?: string) => makeHass({
+    [`sensor.${n}_maintenance_status`]: st('due', { items: [filter, bag] }),
+    ...(status === undefined ? {} : { [`sensor.${n}_clean_base_status`]: st(status) }),
+  });
+  const ids = (status?: string) => maintenanceItems(hassBase(status), n)!.map(i => i.id);
+
+  it('is left out when the Clean Base status reads unknown or not_available — in parts and in to do', () => {
+    for (const status of ['unknown', 'not_available']) {
+      expect(ids(status)).toEqual(['replace.filter']);
+      expect(todoItems(maintenanceItems(hassBase(status), n), NOW).map(i => i.id)).not.toContain('replace.clean_base_bag');
+    }
+  });
+  it('stays with a Clean Base that names its state, even one with a problem', () => {
+    for (const status of ['ready', 'bag_full', 'clogged']) expect(ids(status)).toEqual(['replace.filter', 'replace.clean_base_bag']);
+  });
+  it('stays when the status says nothing about the dock: sensor disabled, or robot offline', () => {
+    expect(ids()).toEqual(['replace.filter', 'replace.clean_base_bag']);
+    expect(ids('unavailable')).toEqual(['replace.filter', 'replace.clean_base_bag']);
+  });
+  it('a Prime bag is not touched', () => {
+    const hass = makeHass({
+      [`sensor.${n}_maintenance_status`]: st('ok', { items: [entry({ id: 'replace.bag', part: 'bag', done: 'cloud' })] }),
+      [`sensor.${n}_clean_base_status`]: st('unknown'),
+    });
+    expect(maintenanceItems(hass, n)!.map(i => i.id)).toEqual(['replace.bag']);
+  });
+});
+
 describe('todoItems — what needs doing now', () => {
   const items = maintenanceItems(hassWith(ITEMS), n);
   it('due and overdue, not put off, overdue first', () =>

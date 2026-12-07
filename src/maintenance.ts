@@ -20,6 +20,7 @@ import type { HomeAssistant } from './types.js';
 import { robot } from './registry.js';
 import { t, TranslationKey } from './i18n/index.js';
 import { humanizeSlug, careLinkUrl, httpsUrl } from './utils.js';
+import { CLEAN_BASE } from './slugs.js';
 
 export type MaintLevel = 'ok' | 'soon' | 'due' | 'overdue';
 export type MaintAction = 'replace' | 'clean' | 'check';
@@ -82,6 +83,28 @@ export function maintenanceStatusId(hass: HomeAssistant, n: string): string | nu
   return robot(hass, n).id('sensor', 'maintenance_status');
 }
 
+/**
+ * Whether the robot's Clean Base says it is not there (card issue #65).
+ *
+ * The integration lists the Classic bag (`clean_base_bag`) only for a robot
+ * it takes to have a Clean Base, and makes `sensor.*_clean_base_status` for
+ * the same robots. A plain dock that sends its fields empty (`fwVer: null`,
+ * integration #285; before that #249) passed that test: the robot got a bag
+ * with a **Replaced** button, while its status sensor read the dock as
+ * `unknown`. A Clean Base reports a state the sensor names. So a status
+ * sensor that reads `unknown` or `not_available` takes the bag away.
+ *
+ * Only then. No status sensor (disabled by the user) or one that is
+ * `unavailable` (the robot offline) says nothing about the dock, and the
+ * bag stays. Prime bags (`bag`) come from the cloud's parts list with their
+ * own dock check and are not touched.
+ */
+export function cleanBaseAbsent(hass: HomeAssistant, n: string): boolean {
+  const id = robot(hass, n).id('sensor', 'clean_base_status');
+  const state = id ? hass.states[id]?.state : undefined;
+  return state === 'unknown' || state === CLEAN_BASE.NOT_AVAILABLE;
+}
+
 /** Every entry, or null when there is no status sensor to read. */
 export function maintenanceItems(hass: HomeAssistant, n: string): MaintItem[] | null {
   const id = maintenanceStatusId(hass, n);
@@ -91,7 +114,8 @@ export function maintenanceItems(hass: HomeAssistant, n: string): MaintItem[] | 
   if (!s || s.state === 'unavailable' || s.state === 'unknown') return null;
   const raw = s.attributes?.items;
   if (!Array.isArray(raw)) return [];
-  return raw.map(parseItem).filter((i): i is MaintItem => i !== null);
+  const noBase = cleanBaseAbsent(hass, n);
+  return raw.map(parseItem).filter((i): i is MaintItem => i !== null && !(noBase && i.part === 'clean_base_bag'));
 }
 
 /** Whether the integration's "Cleaning reminders" are on (attribute
