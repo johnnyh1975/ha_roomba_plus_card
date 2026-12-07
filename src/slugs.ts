@@ -61,6 +61,10 @@ export const CLEAN_BASE = {
   BAG_FULL: 'bag_full',
   BAG_MISSING: 'bag_missing',
   CLOGGED: 'clogged',
+  /** The integration's reading of a dock that sends no Clean Base state
+   *  (`dock.state` missing). With `unknown`, the sign that the dock is no
+   *  Clean Base after all (card issue #65). */
+  NOT_AVAILABLE: 'not_available',
 } as const;
 
 /** Clean Base states that need the user — shown as a warning. */
