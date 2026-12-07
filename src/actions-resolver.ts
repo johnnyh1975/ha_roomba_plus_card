@@ -41,6 +41,7 @@ export type ClickActionKey =
   | 'diag-toggle'
   | 'diag-copy'
   | 'plan-retry'
+  | 'plan-edit' | 'plan-new' | 'plan-day' | 'plan-enabled' | 'plan-save' | 'plan-cancel' | 'plan-delete'
   | 'explain'
   | 'replay'
   | 'map'
@@ -97,6 +98,13 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-diag-toggle]', 'diag-toggle'],   // v3.0 A4 — card diagnostics
   ['[data-diag-copy]', 'diag-copy'],
   ['[data-plan-retry]', 'plan-retry'], // v3.4 — Plan tab: load again
+  ['[data-plan-edit]', 'plan-edit'],   // v3.4 b3 — a row opens its editor
+  ['[data-plan-new]', 'plan-new'],
+  ['[data-plan-day]', 'plan-day'],
+  ['[data-plan-enabled]', 'plan-enabled'],
+  ['[data-plan-save]', 'plan-save'],
+  ['[data-plan-cancel]', 'plan-cancel'],
+  ['[data-plan-delete]', 'plan-delete'],
   ['[data-explain]', 'explain'],   // v2.2.0 F1 — before nothing: mission rows have no other data-attr ancestors
   ['[data-replay]', 'replay'],     // v2.2.0 F4
   ['[data-map]', 'map'],           // v2.3.0 MISSION-MAP

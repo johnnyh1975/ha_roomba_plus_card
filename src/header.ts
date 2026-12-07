@@ -554,7 +554,9 @@ export function renderHeader(props: HeaderProps): TemplateResult {
   const { ops } = props;
   const anyPending = ops.anyPending(HEADER_OPS);
   const waiting = HEADER_OPS.some(k => ops.slow(k));
-  const err = ops.error();
+  // v3.4 b3: a refused plan change shows in the plan editor, where it was tapped.
+  const err0 = ops.error();
+  const err = err0 && !err0.key.startsWith('plan:') ? err0 : null;
   const [toneMdi, toneEmoji] = TONE_MDI[m.tone];
   return html`
     <div class="rpc-header rpc-tone-${m.tone}">

@@ -20,7 +20,8 @@ import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones
 import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
 import type { MaintItem } from './maintenance.js';
 import { renderPlanZone } from './zones/plan-zone.js';
-import type { PlanSet } from './schedules.js';
+import type { PlanSet, PlanDraft } from './schedules.js';
+import type { PlanNote } from './zones/plan-zone.js';
 import { firstWeekdayIndex } from './heatmap.js';
 import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
@@ -71,7 +72,11 @@ export interface TabContentContext {
 
   /** v3.4: the Plan tab — the robot's plans (null: not loaded), whether a
    *  load runs or failed, and whether an operation waits. */
-  plan?: { set: PlanSet | null; loading: boolean; error: boolean; robotLabel: string; pending: (key: string) => boolean };
+  plan?: {
+    set: PlanSet | null; loading: boolean; error: boolean; robotLabel: string; pending: (key: string) => boolean;
+    /** v3.4 b3: the editor. */
+    slow?: (key: string) => boolean; draft?: PlanDraft | null; deleteArmed?: boolean; note?: PlanNote | null; writeError?: string | null;
+  };
 
   // settings state
   settingsPanelOpen: boolean;
@@ -152,7 +157,9 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       return renderPlanZone({ hass, config, caps, n: robotName, lang: resolveLang(hass.language),
         set: ctx.plan?.set ?? null, loading: ctx.plan?.loading ?? false,
         error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
-        robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false) });
+        robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
+        slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
+        note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null });
     }
 
     case 'settings':

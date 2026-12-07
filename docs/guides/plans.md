@@ -4,7 +4,7 @@
 
 **Applies to:** all robots — Classic and Prime. Hidden with `show_schedule: false`.
 
-The **Plan** tab shows when the robot cleans by itself — the schedule it keeps, the same one the iRobot app shows. It reads like the alarm list of a phone: when next, then one line per time with the days it runs. A robot without a schedule shows where to make one.
+The **Plan** tab shows when the robot cleans by itself — the schedule it keeps, the same one the iRobot app shows. It reads like the alarm list of a phone: when next, then one line per time with the days it runs. With Roomba+ 4.9 a line opens to change it, and **New plan** makes one.
 
 ## When next
 
@@ -26,7 +26,21 @@ Each time on its own line, large, with seven dots for the days of the week — t
 
 A **Classic** robot keeps one run a weekday; runs at the same time are one line (*8:30 · Mon Wed Fri*). On a **Prime** robot each plan has its own switch: **On** / **Off** turns that plan on or off, as in the iRobot app; a plan that is off is faint.
 
-The plans are read again when one is switched or the schedule or the quiet hours change. If they cannot be loaded, **Retry** tries again. No plan yet: create one in the iRobot app; it shows up here.
+The plans are read again when one is switched or the schedule or the quiet hours change. If they cannot be loaded, **Retry** tries again.
+
+## Change a plan
+
+**Applies to:** all robots with a schedule, with Roomba+ 4.9 or later.
+
+<img src="../images/plan-edit.png" alt="A Classic plan opened in the Plan tab: time 8:30 AM, the days Monday, Wednesday, Friday and Saturday picked, the note that a day with a run gets this time instead, the warning that Saturday 10:00 AM is taken from another plan, and the buttons Replace and save, Cancel and Delete" width="420">
+
+Tap a plan to open it: its **Time** and its **Days**, one button per weekday. **Save** sends the change; **Cancel** closes without one. **Delete** asks *Really delete?* first; the second tap deletes. **New plan**, below the plans, opens the same fields for a plan of its own.
+
+A **Classic** robot keeps one run a weekday. The card says so, and when the days you pick include one that another plan has, it names that day and its time before you save; the button then reads **Replace and save**, and that day moves to this plan. A Classic robot from the i, s and j series keeps on and off per plan: **Active** switches it here. On a **Prime** robot the plan's own switch in the list does that.
+
+After saving, the card reads the plans again. When the robot stored something other than what you sent, the line above the plans says what it stored; when it has not confirmed the change yet, it says that, and the list shows what the robot reports. A change the integration turns down stays open with its reason in your language.
+
+What a plan cleans, how often and its name are kept as they are; change them in the iRobot app. A Prime home without any plan yet starts its first one in the iRobot app, because the integration makes a new plan from an existing one.
 
 ## Quiet hours
 
@@ -44,7 +58,7 @@ At the end, quieter: the next likely window while nobody is home, the best windo
 
 **Applies to:** all robots with a schedule.
 
-The card reads the plans from the robot's schedule calendar — their days and times — and, on Prime, from the plans' switches, whose names say what they clean. What a plan cleans as a list of rooms and how often it runs show from Roomba+ 4.9 on, which sends the plans as data.
+The card reads the plans from the robot's schedule calendar — their days and times — and, on Prime, from the plans' switches, whose names say what they clean. What a plan cleans as a list of rooms and how often it runs show from Roomba+ 4.9 on, which sends the plans as data. Changing plans in the card needs Roomba+ 4.9 too; before, make and change them in the iRobot app.
 
 ## Several Prime robots in one home
 

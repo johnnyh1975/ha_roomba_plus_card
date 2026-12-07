@@ -59,6 +59,8 @@ DRAFT_RE = re.compile(r"service:\s*'(\w+)'\s*,\s*data:\s*\{([^}]*)\}")
 OPTS_RE = re.compile(r"\bopts\.(\w+)\s*=")
 RESET_RE = re.compile(r"resetService:\s*'(\w+)'|data-service=\"(\w+)\"")
 NAMED_SVC_RE = re.compile(r"'roomba_plus\.(\w+)'")
+# v3.4 b3: the schedule actions the Plan tab builds (schedules.ts scheduleCall).
+SCHEDULE_CALL_RE = re.compile(r"scheduleCall\(\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
 FIELD_RE = re.compile(r"(\w+)\s*:")
 # v3.0.3 (F10): a local helper that looks a key up with a fixed domain,
 # e.g. `const e = (key: string) => !!R.st('sensor', key)` or
@@ -91,6 +93,9 @@ def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
             sblock = sblock[:sblock.find("];") + 2]
             for k, d in SUFFIX_KEY_RE.findall(sblock):
                 keys.add((d or "*", k))
+        for action, body in SCHEDULE_CALL_RE.findall(text):
+            fields = {f for f in FIELD_RE.findall(body) if f != "entity_id"}
+            services.setdefault(action, set()).update(fields)
         for action, body in SERVICE_RE.findall(text):
             fields = {f for f in FIELD_RE.findall(body) if f != "entity_id"}
             services.setdefault(action, set()).update(fields)

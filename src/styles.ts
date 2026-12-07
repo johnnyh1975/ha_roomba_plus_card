@@ -546,6 +546,33 @@ export const STYLES = `
   .rpc-plan-dot--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); font-weight: 600; }
   .rpc-plan-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); overflow-wrap: anywhere; }
   .rpc-plan-row.rpc-plan-off .rpc-plan-what { opacity: 0.5; }
+  /* v3.4 b3 — a row opens its editor; the editor under it. */
+  button.rpc-plan-open { background: none; border: none; padding: 4px; margin: -4px; text-align: start; font: inherit;
+    color: inherit; cursor: pointer; flex: 1 1 auto; border-radius: 8px; }
+  button.rpc-plan-open:hover:not(:disabled) { background: var(--rpc-ctl-bg); }
+  button.rpc-plan-open:disabled { cursor: default; }
+  .rpc-plan-result:focus { outline: none; }
+  .rpc-plan-row--open { border-bottom: none; }
+  .rpc-plan-editor { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; margin-bottom: 8px;
+    border: 1px solid var(--rpc-ctl-border); border-radius: var(--rpc-btn-radius); background: var(--rpc-ctl-bg); }
+  .rpc-plan-field { display: flex; flex-direction: column; gap: 4px; }
+  .rpc-plan-field--row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .rpc-plan-time-input { font: inherit; font-size: var(--rpc-fs-l); font-variant-numeric: tabular-nums; padding: 6px 8px; min-height: 40px;
+    border-radius: 8px; border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff);
+    color: var(--primary-text-color); align-self: flex-start; }
+  .rpc-plan-day-picks { display: flex; gap: 4px; }
+  .rpc-plan-day { flex: 1 1 0; min-width: 0; aspect-ratio: 1; max-width: 44px; border-radius: 50%; font: inherit; font-size: var(--rpc-fs-m);
+    border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff); color: var(--primary-text-color); cursor: pointer; padding: 0; }
+  .rpc-plan-day--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff));
+    border-color: transparent; font-weight: 600; }
+  .rpc-plan-day:disabled { opacity: 0.45; cursor: default; }
+  .rpc-plan-hint { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-plan-warn { font-size: var(--rpc-fs-m); color: var(--rpc-orange-text); }
+  .rpc-plan-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .rpc-plan-editor-actions .rpc-plan-delete { margin-inline-start: auto; }
+  .rpc-plan-add { margin-top: 8px; align-self: flex-start; }
+  .rpc-plan-result { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 4px; }
+  .rpc-plan-result--warn { color: var(--rpc-orange-text); }
   .rpc-plan-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; font-size: var(--rpc-fs-m); }
   .rpc-plan-quiet-window.rpc-plan-off { text-decoration: line-through; color: var(--secondary-text-color); }
   .rpc-plan-note { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -1046,7 +1073,7 @@ export const STYLES = `
   .rpc-household-back { display: inline-flex; align-items: center; gap: 4px; }
 
   /* U30: a visible focus ring everywhere */
-  button:focus-visible, select:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible {
+  button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible {
     outline: 2px solid var(--primary-color, #2563eb); outline-offset: 2px;
   }
   g[tabindex]:focus-visible { outline: none; }

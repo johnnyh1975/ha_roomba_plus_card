@@ -43,11 +43,25 @@ export interface Plan {
 
 export interface QuietWindow { start: string; end: string; enabled: boolean | null }
 
+/** What the robot's schedule format can store (I27 `limits`). */
+export interface PlanLimits {
+  /** Classic: one run a weekday; a day that has one is replaced. */
+  onePerDay: boolean;
+  /** A plan can be off and on (`classic_legacy`: no — a day is there or not). */
+  enabled: boolean;
+  rooms: boolean;
+  frequency: string[];
+  name: boolean;
+  padWetness: boolean;
+}
+
 export interface PlanSet {
   source: 'integration' | 'calendar';
   format: string | null;
   canCreate: boolean;
   cannotCreateReason: string | null;
+  /** null: not known (calendar) — the card then only shows. */
+  limits: PlanLimits | null;
   plans: Plan[];
   quietHours: QuietWindow[];
 }
@@ -99,8 +113,22 @@ export function parseSchedules(json: unknown): PlanSet | null {
     format: str(j.format),
     canCreate: j.can_create === true,
     cannotCreateReason: str(j.cannot_create_reason),
+    limits: parseLimits(j.limits),
     plans: sortPlans(plans),
     quietHours: quiet.flatMap(q => quietWindow(q)),
+  };
+}
+
+function parseLimits(v: unknown): PlanLimits | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return {
+    onePerDay: o.one_per_day === true,
+    enabled: o.enabled === true,
+    rooms: o.rooms === true,
+    frequency: Array.isArray(o.frequency) ? o.frequency.filter((f): f is string => typeof f === 'string') : [],
+    name: o.name === true,
+    padWetness: o.pad_wetness === true,
   };
 }
 
@@ -201,7 +229,7 @@ export function plansFromCalendar(events: CalendarEventLite[], hass: HomeAssista
   }
   const quiet = robot(hass, n).st('binary_sensor', 'prime_quiet_hours')?.attributes?.windows;
   return {
-    source: 'calendar', format: null, canCreate: false, cannotCreateReason: null,
+    source: 'calendar', format: null, canCreate: false, cannotCreateReason: null, limits: null,
     plans: sortPlans(plans),
     quietHours: Array.isArray(quiet) ? quiet.flatMap(q => quietWindow(q)) : [],
   };
@@ -251,3 +279,174 @@ export function comingWeek(now = new Date()): { start: Date; end: Date } {
   return { start, end };
 }
 
+
+// ── v3.4 b3: changing plans (Z4, Z6) ──────────────────────────────────────
+
+/** The formats whose plans the card changes (Roomba+ 4.9, I28). */
+const EDITABLE_FORMATS = ['classic_legacy', 'classic_rooms', 'prime'];
+
+/** Whether the card may change this robot's plans: the integration sent
+ *  them as data, with what the format can store. */
+export function canEditPlans(set: PlanSet | null): set is PlanSet & { limits: PlanLimits } {
+  return !!set && set.source === 'integration' && !!set.limits && EDITABLE_FORMATS.includes(set.format ?? '');
+}
+
+/** A plan as one row of the Plan tab: Classic `classic_legacy` keeps one
+ *  entry per weekday, and entries at the same time are one row. `ids` are
+ *  the plans behind it. */
+export interface PlanRow extends Plan { ids: string[] }
+
+/**
+ * One row per time. Merged: plans without a switch of their own that start
+ * at the same time and clean the same — Classic over the calendar, and
+ * `classic_legacy` (one entry a weekday). `classic_rooms` and Prime plans
+ * are their own rows, so a row is one plan to change.
+ */
+export function planRows(set: PlanSet): PlanRow[] {
+  const merge = set.source === 'calendar' || set.format === 'classic_legacy';
+  const rows: PlanRow[] = [];
+  for (const p of set.plans) {
+    const same = merge && !p.switchId && p.time
+      ? rows.find(r => !r.switchId && r.time === p.time && r.enabled === p.enabled && r.frequency === p.frequency
+          && JSON.stringify(r.rooms) === JSON.stringify(p.rooms) && r.name === p.name)
+      : undefined;
+    if (same) {
+      same.days = WEEKDAYS.filter(d => same.days.includes(d) || p.days.includes(d));
+      same.ids.push(p.id);
+    } else rows.push({ ...p, days: [...p.days], ids: [p.id] });
+  }
+  return rows.sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+}
+
+/** The key of a row in the card's state: its plans' ids. */
+export const rowKey = (r: { ids: string[] }): string => r.ids.join(',');
+
+/** A plan being changed or made, as the card holds it. */
+export interface PlanDraft {
+  /** `new`, or the row's key. */
+  key: string;
+  ids: string[];
+  time: string;
+  days: Weekday[];
+  enabled: boolean | null;
+  was: { time: string; days: Weekday[]; enabled: boolean | null } | null;
+}
+
+export function draftFor(row: PlanRow | null): PlanDraft {
+  if (!row) return { key: 'new', ids: [], time: '09:00', days: [], enabled: null, was: null };
+  const days = [...row.days];
+  const time = row.time ?? '';
+  return { key: rowKey(row), ids: [...row.ids], time, days, enabled: row.enabled, was: { time, days: [...days], enabled: row.enabled } };
+}
+
+const HHMM_ONLY = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** A day this plan would take from another (Classic: one run a day), with
+ *  the time it has there. Prime keeps several a day: none. */
+export function dayConflicts(set: PlanSet, draft: PlanDraft): { day: Weekday; time: string | null }[] {
+  if (!set.limits?.onePerDay) return [];
+  const own = new Set(draft.ids);
+  const out: { day: Weekday; time: string | null }[] = [];
+  for (const day of WEEKDAYS) {
+    if (!draft.days.includes(day)) continue;
+    const other = set.plans.find(p => !own.has(p.id) && p.days.includes(day) && p.enabled !== false);
+    if (other) out.push({ day, time: other.time });
+  }
+  return out;
+}
+
+const sameDays = (a: Weekday[], b: Weekday[]) => a.length === b.length && a.every(d => b.includes(d));
+
+/** Whether the draft can be saved: a valid time, at least one day, and —
+ *  for a plan that exists — a change. */
+export function draftReady(draft: PlanDraft): boolean {
+  if (!HHMM_ONLY.test(draft.time) || !draft.days.length) return false;
+  const w = draft.was;
+  return !w || w.time !== draft.time || !sameDays(w.days, draft.days) || w.enabled !== draft.enabled;
+}
+
+export type ScheduleService = 'create_schedule' | 'update_schedule' | 'delete_schedule';
+export interface ScheduleCall { service: ScheduleService; data: Record<string, unknown> }
+
+/** One call; the literal service and field names are what
+ *  scripts/contract_check.py checks against the integration. */
+const scheduleCall = (service: ScheduleService, data: Record<string, unknown>): ScheduleCall => ({ service, data });
+
+/**
+ * The calls that make the robot's schedule what the draft says, in order
+ * (I28). Every call names the robot and, to change or delete, the plan's
+ * id — on both generations.
+ *
+ * - A new plan: `create_schedule`.
+ * - A row of one plan: `update_schedule` with what changed.
+ * - A `classic_legacy` row of several weekdays: one `create_schedule` for
+ *   the days at the new time (it replaces those days), and
+ *   `delete_schedule` for the days taken off.
+ *
+ * `replace_day` only where the draft takes a day another plan has; the
+ * card says so before saving (`dayConflicts`).
+ */
+export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): ScheduleCall[] {
+  const replace = dayConflicts(set, draft).length > 0;
+  const time = `${draft.time}:00`;
+  const days = WEEKDAYS.filter(d => draft.days.includes(d));
+  const w = draft.was;
+  if (!w) {
+    return [scheduleCall('create_schedule', { entity_id: vacuumId, days: days, time: time, replace_day: replace })];
+  }
+  if (draft.ids.length === 1) {
+    const data: Record<string, unknown> = { entity_id: vacuumId, schedule_id: draft.ids[0] };
+    if (!sameDays(w.days, days)) data.days = days;
+    if (w.time !== draft.time) data.time = time;
+    if (set.limits?.enabled && draft.enabled !== null && w.enabled !== draft.enabled) data.enabled = draft.enabled;
+    if (replace) data.replace_day = true;
+    return Object.keys(data).length > 2 ? [scheduleCall('update_schedule', data)] : [];
+  }
+  // Several Classic weekdays as one row (`classic_legacy`: the id is the day).
+  const calls: ScheduleCall[] = [];
+  const added = days.filter(d => !w.days.includes(d));
+  if (w.time !== draft.time) {
+    calls.push(scheduleCall('create_schedule', { entity_id: vacuumId, days: days, time: time, replace_day: true }));
+  } else if (added.length) {
+    calls.push(scheduleCall('create_schedule', { entity_id: vacuumId, days: added, time: time, replace_day: replace }));
+  }
+  for (const id of draft.ids) {
+    const plan = set.plans.find(p => p.id === id);
+    if (plan && !plan.days.some(d => days.includes(d))) {
+      calls.push(scheduleCall('delete_schedule', { entity_id: vacuumId, schedule_id: id }));
+    }
+  }
+  return calls;
+}
+
+/** The calls that delete a row: each plan behind it. */
+export function deleteCalls(draft: PlanDraft, vacuumId: string): ScheduleCall[] {
+  return draft.ids.map(id => scheduleCall('delete_schedule', { entity_id: vacuumId, schedule_id: id }));
+}
+
+/** What the robot answered to the last write (I29): a plan like
+ *  `/schedules` lists it, `confirmed`, and the ids the write left. */
+export interface SaveAnswer { confirmed?: unknown; time?: unknown; days?: unknown; ids?: unknown }
+
+/**
+ * How the stored plan compares with the draft (Z6): `unconfirmed` — sent,
+ * but the robot did not report back in time; `differs` — it stored another
+ * time or other days (the stored ones given); else `ok`.
+ *
+ * `answer` is the answer to the last write, `sent` that call's `days`.
+ * `classic_legacy` answers with the plan of the first day only; its days
+ * are the ids the write left, one per weekday — compared with the days
+ * that call sent. Other formats answer with the whole plan.
+ */
+export function compareSaved(set: PlanSet, draft: PlanDraft, answer: SaveAnswer | null, sent: Weekday[] | null):
+  { kind: 'ok' } | { kind: 'unconfirmed' } | { kind: 'differs'; time: string | null; days: Weekday[] } {
+  if (!answer || answer.confirmed !== true) return { kind: 'unconfirmed' };
+  const time = typeof answer.time === 'string' && HHMM_ONLY.test(answer.time.slice(0, 5)) ? answer.time.slice(0, 5) : null;
+  const legacy = set.format === 'classic_legacy';
+  const raw = legacy ? answer.ids : answer.days;
+  const days = Array.isArray(raw) ? WEEKDAYS.filter(d => (raw as unknown[]).includes(d)) : null;
+  const expect = legacy ? (sent ?? draft.days) : draft.days;
+  const timeOk = time === null || time === draft.time;
+  const daysOk = days === null || sameDays(days, expect);
+  return timeOk && daysOk ? { kind: 'ok' } : { kind: 'differs', time, days: days ?? [] };
+}

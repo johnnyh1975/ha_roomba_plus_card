@@ -49,6 +49,8 @@ export interface Scenario {
   themeVars?: string;
   /** The card's `look` option. */
   look?: string;
+  /** v3.4 b3: the integration's `/schedules` answer (Roomba+ 4.9). */
+  schedules?: unknown;
 }
 
 export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]> {
@@ -109,7 +111,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   }
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
-  await page.evaluate(({ rows, lang, cardMod, look }) => {
+  await page.evaluate(({ rows, lang, cardMod, look, schedules }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
       states[id] = { entity_id: id, state, attributes, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() };
@@ -121,7 +123,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
       config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
       callService: async (...a: unknown[]) => { ((window as any).__calls ??= []).push(a); },
       callWS: async (m: { type: string }) => (m.type === 'manifest/get' ? { version: '4.6.13' } : { config_entry_id: 'e1' }),
-      fetchWithAuth: async () => json([]),
+      fetchWithAuth: async (url: string) => (schedules && url.includes('/schedules') ? json(schedules) : json([])),
     };
     const config = { type: 'custom:roomba-plus-card', entity: 'vacuum.i7', default_tab: 'map', ...(cardMod ? { card_mod: cardMod } : {}), ...(look ? { look } : {}) };
     let el: any;
@@ -137,7 +139,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     }
     el.hass = hass;
     (window as any).__hass = hass;
-  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look });
+  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look, schedules: sc.schedules ?? null });
   await page.locator('roomba-plus-card .rpc-room-label').first().waitFor();
   return errors;
 }

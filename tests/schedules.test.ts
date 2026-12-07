@@ -3,7 +3,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
-import { parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug } from '../src/schedules';
+import {
+  parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug,
+  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved,
+} from '../src/schedules';
+import type { Plan, PlanLimits, PlanSet, Weekday } from '../src/schedules';
 
 const n = 'robo';
 
@@ -150,3 +154,148 @@ describe('review of 3.4.0-b1', () => {
   });
 });
 
+
+// ── b3: changing plans (Z4, Z6) ──────────────────────────────────────────
+describe('b3: what the format can store', () => {
+  const limits = { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: false };
+  it('/schedules limits are read; none in an answer means none known', () => {
+    expect(parseSchedules({ format: 'classic_legacy', limits, schedules: [] })!.limits)
+      .toEqual({ onePerDay: true, enabled: false, rooms: false, frequency: ['weekly'], name: false, padWetness: false });
+    expect(parseSchedules({ schedules: [] })!.limits).toBeNull();
+  });
+  it('only plans the integration sent as data, in a format it writes, can be changed', () => {
+    const json = (format: string) => parseSchedules({ format, limits, schedules: [] });
+    expect(canEditPlans(json('classic_legacy'))).toBe(true);
+    expect(canEditPlans(json('classic_rooms'))).toBe(true);
+    expect(canEditPlans(json('prime'))).toBe(true);
+    expect(canEditPlans(json('none'))).toBe(false);
+    expect(canEditPlans(parseSchedules({ format: 'prime', schedules: [] }))).toBe(false);   // no limits
+    expect(canEditPlans(plansFromCalendar([], makeHass({ [`vacuum.${n}`]: st('docked') }), n, 'UTC'))).toBe(false);
+    expect(canEditPlans(null)).toBe(false);
+  });
+});
+
+describe('b3: rows, drafts and the calls that save them', () => {
+  const V = `vacuum.${n}`;
+  const p = (id: string, days: Weekday[], time: string, over: Partial<Plan> = {}): Plan => ({
+    id, enabled: true, name: null, days, time, frequency: 'weekly', rooms: [], mode: null, padWetness: null, switchId: null, nextRun: null, ...over,
+  });
+  const LIM = (over: Partial<PlanLimits> = {}): PlanLimits =>
+    ({ onePerDay: true, enabled: false, rooms: false, frequency: ['weekly'], name: false, padWetness: false, ...over });
+  const S = (format: string, plans: Plan[], limits: PlanLimits): PlanSet =>
+    ({ source: 'integration', format, canCreate: true, cannotCreateReason: null, limits, plans, quietHours: [] });
+  // 900 series: one entry a weekday, the id is the day.
+  const legacy = S('classic_legacy', [p('mon', ['mon'], '08:30'), p('wed', ['wed'], '08:30'), p('fri', ['fri'], '08:30'), p('sat', ['sat'], '10:00')], LIM());
+  const prime = S('prime', [p('01A', ['mon', 'fri'], '09:00', { switchId: 'switch.robo_schedule_01a' }), p('02B', ['mon'], '09:00', { switchId: 'switch.robo_schedule_02b' })],
+    LIM({ onePerDay: false, enabled: true, rooms: true, frequency: ['weekly', 'bi_weekly'], name: true, padWetness: true }));
+  const rooms = S('classic_rooms', [p('mon-wed', ['mon', 'wed'], '08:00'), p('fri', ['fri'], '08:00'), p('sat', ['sat'], '10:00', { enabled: false })], LIM({ enabled: true }));
+  const row = (set: PlanSet, key: string) => planRows(set).find(r => rowKey(r) === key)!;
+
+  it('classic_legacy: weekdays at one time are one row with their ids; classic_rooms and Prime: a row per plan', () => {
+    expect(planRows(legacy).map(r => [r.time, r.days, r.ids])).toEqual([['08:30', ['mon', 'wed', 'fri'], ['mon', 'wed', 'fri']], ['10:00', ['sat'], ['sat']]]);
+    expect(planRows(rooms).map(r => r.ids)).toEqual([['mon-wed'], ['fri'], ['sat']]);
+    expect(planRows(prime).map(r => r.ids)).toEqual([['01A'], ['02B']]);
+  });
+
+  it('a draft is ready with a time, a day and — for a plan that exists — a change', () => {
+    const d = draftFor(row(legacy, 'mon,wed,fri'));
+    expect(d).toMatchObject({ key: 'mon,wed,fri', ids: ['mon', 'wed', 'fri'], time: '08:30', days: ['mon', 'wed', 'fri'] });
+    expect(draftReady(d)).toBe(false);                                  // nothing changed
+    expect(draftReady({ ...d, time: '09:00' })).toBe(true);
+    expect(draftReady({ ...d, days: [] })).toBe(false);
+    expect(draftReady({ ...d, time: '9:00' })).toBe(false);
+    const fresh = draftFor(null);
+    expect(fresh).toMatchObject({ key: 'new', ids: [], time: '09:00', days: [], was: null });
+    expect(draftReady(fresh)).toBe(false);
+    expect(draftReady({ ...fresh, days: ['tue'] })).toBe(true);
+  });
+
+  it('Classic: a day another plan has is named with its time; the row\'s own days are not; Prime keeps several a day', () => {
+    const d = { ...draftFor(row(legacy, 'mon,wed,fri')), days: ['mon', 'wed', 'fri', 'sat'] as Weekday[] };
+    expect(dayConflicts(legacy, d)).toEqual([{ day: 'sat', time: '10:00' }]);
+    // A plan that is off has no run on its days (classic_rooms).
+    expect(dayConflicts(rooms, { ...draftFor(null), days: ['sat'] })).toEqual([]);
+    expect(dayConflicts(prime, { ...draftFor(null), days: ['mon'] })).toEqual([]);
+  });
+
+  it('a new plan: create_schedule, replace_day only where it takes a day', () => {
+    expect(saveCalls(legacy, { ...draftFor(null), days: ['tue'], time: '07:15' }, V)).toEqual([
+      { service: 'create_schedule', data: { entity_id: V, days: ['tue'], time: '07:15:00', replace_day: false } }]);
+    expect(saveCalls(legacy, { ...draftFor(null), days: ['sat', 'tue'], time: '07:15' }, V)[0].data)
+      .toMatchObject({ days: ['tue', 'sat'], replace_day: true });
+  });
+
+  it('a row of one plan: update_schedule by its id with only what changed', () => {
+    const d = draftFor(row(prime, '01A'));
+    expect(saveCalls(prime, { ...d, time: '10:00' }, V)).toEqual([
+      { service: 'update_schedule', data: { entity_id: V, schedule_id: '01A', time: '10:00:00' } }]);
+    expect(saveCalls(prime, { ...d, days: ['tue'] }, V)[0].data).toEqual({ entity_id: V, schedule_id: '01A', days: ['tue'] });
+    expect(saveCalls(prime, d, V)).toEqual([]);
+    // classic_rooms keeps on/off per plan; the editor switches it.
+    const r = draftFor(row(rooms, 'sat'));
+    expect(saveCalls(rooms, { ...r, enabled: true }, V)[0].data).toEqual({ entity_id: V, schedule_id: 'sat', enabled: true });
+    // classic_rooms: a day from another plan only with replace_day.
+    expect(saveCalls(rooms, { ...draftFor(row(rooms, 'fri')), days: ['wed', 'fri'] }, V)[0].data)
+      .toEqual({ entity_id: V, schedule_id: 'fri', days: ['wed', 'fri'], replace_day: true });
+  });
+
+  it('classic_legacy, several weekdays: one create at the new time, a delete for each day taken off', () => {
+    const d = draftFor(row(legacy, 'mon,wed,fri'));
+    expect(saveCalls(legacy, { ...d, time: '09:00', days: ['mon', 'fri'] }, V)).toEqual([
+      { service: 'create_schedule', data: { entity_id: V, days: ['mon', 'fri'], time: '09:00:00', replace_day: true } },
+      { service: 'delete_schedule', data: { entity_id: V, schedule_id: 'wed' } },
+    ]);
+    // Same time, a day more: only that day is written.
+    expect(saveCalls(legacy, { ...d, days: ['mon', 'tue', 'wed', 'fri'] }, V)).toEqual([
+      { service: 'create_schedule', data: { entity_id: V, days: ['tue'], time: '08:30:00', replace_day: false } }]);
+    // Same time, a day less: only the delete.
+    expect(saveCalls(legacy, { ...d, days: ['mon', 'wed'] }, V)).toEqual([
+      { service: 'delete_schedule', data: { entity_id: V, schedule_id: 'fri' } }]);
+    expect(deleteCalls(d, V).map(c => c.data.schedule_id)).toEqual(['mon', 'wed', 'fri']);
+  });
+
+  it('Z6: what the robot stored against what was asked', () => {
+    const d = { ...draftFor(row(prime, '01A')), time: '10:00' };
+    expect(compareSaved(prime, d, { confirmed: false, time: '10:00', days: ['mon', 'fri'] }, null)).toEqual({ kind: 'unconfirmed' });
+    expect(compareSaved(prime, d, null, null)).toEqual({ kind: 'unconfirmed' });
+    expect(compareSaved(prime, d, { confirmed: true, time: '10:00', days: ['mon', 'fri'] }, null)).toEqual({ kind: 'ok' });
+    expect(compareSaved(prime, d, { confirmed: true, time: '10:30', days: ['mon', 'fri'] }, null))
+      .toEqual({ kind: 'differs', time: '10:30', days: ['mon', 'fri'] });
+    // classic_legacy answers with the first day's plan; its days are the ids the write left.
+    const l = { ...draftFor(row(legacy, 'mon,wed,fri')), time: '09:00' };
+    expect(compareSaved(legacy, l, { confirmed: true, time: '09:00', days: ['mon'], ids: ['mon', 'wed', 'fri'] }, ['mon', 'wed', 'fri'])).toEqual({ kind: 'ok' });
+    expect(compareSaved(legacy, l, { confirmed: true, time: '09:00', days: ['mon'], ids: ['mon', 'wed'] }, ['mon', 'wed', 'fri']))
+      .toEqual({ kind: 'differs', time: '09:00', days: ['mon', 'wed'] });
+  });
+});
+
+// The answer as integration 4.9.0b1 builds it (schedules.schedules_payload):
+// every key it sends, including those the card does not use yet.
+describe('/schedules of Roomba+ 4.9.0b1', () => {
+  const prime = {
+    format: 'prime', can_create: true, cannot_create_reason: null,
+    limits: { one_per_day: false, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, pad_wetness: true, enabled: true },
+    hold: { on: false, source: null, entity_id: null },
+    quiet_hours: [{ start: '22:00', end: '07:00', enabled: true, frequency: 'daily', schedule_id: null }],
+    schedules: [{
+      id: '01KRQ4S1RP493P1WKCG71C90D9', enabled: true, name: null, days: ['mon', 'fri'], time: '09:00', frequency: 'weekly',
+      rooms: [{ id: 'map1/12', name: 'Kitchen', kind: 'room' }, { id: 'map1/zid_3', name: 'Under the table', kind: 'zone' }],
+      mode: 'vacuum', pad_wetness: null, switch: 'switch.robo_schedule_01krq4s1rp493p1wkcg71c90d9', next_run: '2026-12-11T09:00:00+01:00',
+    }],
+  };
+  it('Prime: plans, rooms and zones, limits, quiet hours — and it can be changed', () => {
+    const set = parseSchedules(prime)!;
+    expect(set.plans[0]).toMatchObject({ days: ['mon', 'fri'], time: '09:00', frequency: 'weekly', switchId: 'switch.robo_schedule_01krq4s1rp493p1wkcg71c90d9',
+      rooms: [{ id: 'map1/12', name: 'Kitchen', kind: 'room' }, { id: 'map1/zid_3', name: 'Under the table', kind: 'zone' }] });
+    expect(set.quietHours).toEqual([{ start: '22:00', end: '07:00', enabled: true }]);
+    expect(set.limits).toMatchObject({ onePerDay: false, enabled: true });
+    expect(canEditPlans(set)).toBe(true);
+  });
+  it('Classic without a schedule: format none, nothing to change', () => {
+    const set = parseSchedules({ format: 'none', can_create: false, cannot_create_reason: 'no_robot_schedule',
+      limits: { one_per_day: true, rooms: false, frequency: [], name: false, pad_wetness: false, enabled: false },
+      hold: { on: false, source: null, entity_id: 'switch.robo_schedule_hold' }, quiet_hours: [], schedules: [] })!;
+    expect(set.cannotCreateReason).toBe('no_robot_schedule');
+    expect(canEditPlans(set)).toBe(false);
+  });
+});

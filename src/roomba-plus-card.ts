@@ -9,7 +9,12 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
 import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient, apiVersionSeen } from './mission-api.js';
-import { parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite } from './schedules.js';
+import {
+  parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite,
+  PlanDraft, Weekday, WEEKDAYS, planRows, rowKey, draftFor, draftReady, canEditPlans, saveCalls, deleteCalls,
+  compareSaved, ScheduleCall, SaveAnswer,
+} from './schedules.js';
+import type { PlanNote } from './zones/plan-zone.js';
 import { isMetricSystem, localDateKey } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
@@ -59,7 +64,8 @@ const FOCUS_KEYS = [
   'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
   'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
-  'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry', 'data-attention', 'data-household-back',
+  'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry',
+  'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time', 'data-attention', 'data-household-back',
   'data-robot-select', 'data-close', 'data-close-day', 'data-close-maint', 'data-hold-action',
   'data-clean-seg', 'data-clean-tab', 'data-clean-focus', 'data-clean-move', 'data-clean-opt', 'data-clean-open',
 ];
@@ -119,6 +125,12 @@ class RoombaPlusCard extends HTMLElement {
   private schedulePlansLoading = false;
   private schedulePlansError = false;
   private schedulePlansSig = '';
+  /** v3.4 b3: the plan being changed or made, Delete armed for the second
+   *  tap, and what the last write left (Z6). */
+  private planDraft: PlanDraft | null = null;
+  private planDeleteArmed = false;
+  private planDeleteTimer: ReturnType<typeof setTimeout> | null = null;
+  private planNote: PlanNote | null = null;
   private planKey = '';
   private planTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.2 (R4): runs the card started, per robot (they outlive a view switch). */
@@ -442,6 +454,9 @@ class RoombaPlusCard extends HTMLElement {
     this.schedulePlansLoading = false;
     this.schedulePlansError = false;
     this.schedulePlansSig  = '';
+    this.planDraft         = null;
+    this.disarmPlanDelete();
+    this.planNote          = null;
     this.openPopover       = null;
     this.legendShown       = false;
     this.healthDetailsExpanded = false;
@@ -587,8 +602,88 @@ class RoombaPlusCard extends HTMLElement {
     if (this.activeRobot !== robotAtStart) return;
     this.schedulePlansLoading = false;
     if (failed) this.schedulePlansError = true;
-    else this.schedulePlans = set;
+    else {
+      this.schedulePlans = set;
+      // b3: a plan open in the editor that is gone (changed in the app,
+      // deleted) closes; its draft would change something that is not there.
+      const open = this.planDraft;
+      if (open && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
+        this.planDraft = null;
+        this.disarmPlanDelete();
+      }
+    }
     this.requestUpdate();
+  }
+
+  /** v3.4 b3: read the plans again, now (after a write: ids change). */
+  private reloadPlans(): void {
+    this.schedulePlansSig = this.plansSignature();
+    void this.loadPlans();
+  }
+
+  /** The editor closed with its Save or Delete: focus to the line that
+   *  says what happened (it is read out), not lost to the page. */
+  private focusPlanResult(): void {
+    this.requestUpdate();
+    queueMicrotask(() => this.root.querySelector<HTMLElement>('.rpc-plan-result')?.focus());
+  }
+
+  private disarmPlanDelete(): void {
+    if (this.planDeleteTimer !== null) { clearTimeout(this.planDeleteTimer); this.planDeleteTimer = null; }
+    this.planDeleteArmed = false;
+  }
+
+  /** v3.4 b3: run schedule actions one after the other, as one operation.
+   *  Returns the answer to the last write and that call, or undefined when
+   *  one was refused (the reason shows in the editor). */
+  private runPlanCalls(key: string, calls: ScheduleCall[]): Promise<{ answer: SaveAnswer | null; call: ScheduleCall | null } | undefined> {
+    const hass = this._hass;
+    return this.ops.run(key, async () => {
+      let answer: SaveAnswer | null = null;
+      let call: ScheduleCall | null = null;
+      for (const c of calls) {
+        const r = await callServiceWithResponse<SaveAnswer>(hass, 'roomba_plus', c.service, c.data);
+        if (c.service !== 'delete_schedule') { answer = r; call = c; }
+      }
+      return { answer, call };
+    }, { describeError: e => describeServiceError(hass, e) });
+  }
+
+  /** v3.4 b3 (Z4, Z6): save the editor, then read the plans again and say
+   *  what the robot stored when it is not what was asked. */
+  private async savePlan(): Promise<void> {
+    const set = this.schedulePlans;
+    const draft = this.planDraft;
+    if (!canEditPlans(set) || !draft || !draftReady(draft)) return;
+    const calls = saveCalls(set, draft, this.activeRobot);
+    this.planNote = null;
+    if (!calls.length) { this.planDraft = null; this.requestUpdate(); return; }
+    const robotAtStart = this.activeRobot;
+    const done = await this.runPlanCalls('plan:save', calls);
+    if (this.activeRobot !== robotAtStart) return;
+    if (done) {
+      const sent = done.call && Array.isArray(done.call.data.days) ? done.call.data.days as Weekday[] : null;
+      const cmp = done.call ? compareSaved(set, draft, done.answer, sent) : { kind: 'ok' as const };
+      this.planNote = cmp.kind === 'ok' ? { kind: 'saved' } : cmp;
+      this.planDraft = null;
+      this.focusPlanResult();
+    }
+    // Also after a refusal: of several calls, the first may have gone through.
+    this.reloadPlans();
+  }
+
+  private async deletePlan(): Promise<void> {
+    const draft = this.planDraft;
+    if (!draft || !draft.ids.length) return;
+    const robotAtStart = this.activeRobot;
+    const done = await this.runPlanCalls('plan:delete', deleteCalls(draft, this.activeRobot));
+    if (this.activeRobot !== robotAtStart) return;
+    if (done) {
+      this.planNote = { kind: 'deleted' };
+      this.planDraft = null;
+      this.focusPlanResult();
+    }
+    this.reloadPlans();
   }
 
   /** Load (or reload) the history of the robot shown. */
@@ -712,6 +807,9 @@ class RoombaPlusCard extends HTMLElement {
         set: this.schedulePlans, loading: this.schedulePlansLoading, error: this.schedulePlansError,
         robotLabel: String(this._hass.states[this.activeRobot]?.attributes?.friendly_name ?? ''),
         pending: (k: string) => this.ops.pending(k),
+        slow: (k: string) => this.ops.slow(k),
+        draft: this.planDraft, deleteArmed: this.planDeleteArmed, note: this.planNote,
+        writeError: err && err.key.startsWith('plan:') ? err.message : null,
       },
       care: {
         items: maintItems, armed: this.maintArmed, laterOpen: this.maintLaterOpen,
@@ -818,6 +916,16 @@ class RoombaPlusCard extends HTMLElement {
   };
 
   private readonly handleDelegatedChange = (e: Event): void => {
+    // v3.4 b3: the time in the plan editor.
+    const time = (e.target as Element | null)?.closest('[data-plan-time]') as HTMLInputElement | null;
+    if (time) {
+      e.stopPropagation();
+      if (this.planDraft) {
+        this.planDraft = { ...this.planDraft, time: time.value.slice(0, 5) };
+        this.requestUpdate();
+      }
+      return;
+    }
     // v3.2 (U16): a select entity's menu (floor, carpet boost, passes).
     const sel = (e.target as Element | null)?.closest('[data-select-entity]') as HTMLSelectElement | null;
     if (sel) {
@@ -1119,6 +1227,67 @@ class RoombaPlusCard extends HTMLElement {
         this.schedulePlansSig = '';
         this.schedulePlansError = false;
         this.maybeLoadPlans();
+        return;
+
+      // v3.4 b3 (Z4): a row opens its editor (again: closes it); New plan.
+      case 'plan-edit':
+      case 'plan-new': {
+        const k = key === 'plan-new' ? 'new' : ds.planEdit!;
+        this.disarmPlanDelete();
+        this.planNote = null;
+        if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
+        if (this.planDraft?.key === k) {
+          this.planDraft = null;
+        } else {
+          const row = k === 'new' || !this.schedulePlans ? null : planRows(this.schedulePlans).find(r => rowKey(r) === k) ?? null;
+          if (k !== 'new' && !row) return;
+          this.planDraft = draftFor(row);
+          // Into the editor: its first field.
+          queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-plan-time]')?.focus());
+        }
+        this.requestUpdate();
+        return;
+      }
+
+      case 'plan-day': {
+        const d = ds.planDay as Weekday;
+        if (!this.planDraft || !WEEKDAYS.includes(d)) return;
+        const days = this.planDraft.days.includes(d) ? this.planDraft.days.filter(x => x !== d) : [...this.planDraft.days, d];
+        this.planDraft = { ...this.planDraft, days: WEEKDAYS.filter(x => days.includes(x)) };
+        this.requestUpdate();
+        return;
+      }
+
+      case 'plan-enabled':
+        if (!this.planDraft || this.planDraft.enabled === null) return;
+        this.planDraft = { ...this.planDraft, enabled: !this.planDraft.enabled };
+        this.requestUpdate();
+        return;
+
+      case 'plan-cancel': {
+        const back = this.planDraft && this.planDraft.key !== 'new' ? `[data-plan-edit="${this.planDraft.key}"]` : '[data-plan-new]';
+        this.planDraft = null;
+        this.disarmPlanDelete();
+        if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
+        this.requestUpdate();
+        queueMicrotask(() => this.root.querySelector<HTMLElement>(back)?.focus());
+        return;
+      }
+
+      case 'plan-save':
+        void this.savePlan();
+        return;
+
+      case 'plan-delete':
+        // D8: the first tap arms, the second deletes.
+        if (!this.planDeleteArmed) {
+          this.planDeleteArmed = true;
+          this.planDeleteTimer = setTimeout(() => { this.planDeleteArmed = false; this.planDeleteTimer = null; this.requestUpdate(); }, 5000);
+          this.requestUpdate();
+          return;
+        }
+        this.disarmPlanDelete();
+        void this.deletePlan();
         return;
 
       case 'diag-copy': {

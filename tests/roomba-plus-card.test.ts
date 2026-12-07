@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeHass, st } from './helpers';
 import { mountCard, flush, deferred, jsonResponse, entryWS, entryOf } from './card-harness';
+import type { CardEl } from './card-harness';
 import type { HomeAssistant, DaySummary } from '../src/types';
 
 const day = (date: string, total: number): DaySummary =>
@@ -936,6 +937,120 @@ describe('Plan tab (v3.4)', () => {
     await flush(40);
     expect(el.schedulePlansError).toBe(false);
     expect(el.schedulePlans?.source).toBe('integration');
+  });
+
+  // b3 (Z4, Z6): change a plan in the card.
+  describe('b3: changing plans', () => {
+    const LIM = { one_per_day: true, enabled: false, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false };
+    const legacyAnswer = () => ({ format: 'classic_legacy', can_create: true, limits: LIM, schedules: [
+      { id: 'mon', enabled: true, days: ['mon'], time: '08:30', rooms: [] },
+      { id: 'wed', enabled: true, days: ['wed'], time: '08:30', rooms: [] },
+      { id: 'sat', enabled: true, days: ['sat'], time: '10:00', rooms: [] },
+    ] });
+    function classic(calls: Record<string, unknown>[], answer: (msg: Record<string, unknown>) => unknown) {
+      const fetches: string[] = [];
+      const hass = makeHass({ 'vacuum.c': st('docked', { friendly_name: 'C' }), 'calendar.c_schedule': st('off'), 'switch.c_schedule_hold': st('off') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => {
+        if (msg.type === 'call_service') { calls.push(msg); return answer(msg); }
+        return ws(msg as { type: string });
+      }) as HomeAssistant['callWS'];
+      hass.callService = vi.fn().mockResolvedValue(undefined) as HomeAssistant['callService'];
+      hass.fetchWithAuth = (async (url: string) => {
+        fetches.push(url);
+        return url.includes('/schedules') ? jsonResponse(legacyAnswer()) : jsonResponse([]);
+      }) as HomeAssistant['fetchWithAuth'];
+      return { hass, fetches };
+    }
+    const click = (el: CardEl, key: string, attr: string, value = '') => {
+      const b = document.createElement('button');
+      b.setAttribute(attr, value);
+      el.dispatchClick(key as never, b);
+    };
+
+    it('a row opens its editor; a day taken from another plan is sent with replace_day and read back', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass, fetches } = classic(calls, () => ({ response: { id: 'mon', confirmed: true, time: '08:30', days: ['mon'], ids: ['sat'] } }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      await flush();
+      expect(el.shadowRoot!.querySelector('[data-plan-time]')).not.toBeNull();
+      click(el, 'plan-day', 'data-plan-day', 'sat');
+      await flush();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-warn')?.textContent).toContain('Sat 10:00');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls).toEqual([{ type: 'call_service', domain: 'roomba_plus', service: 'create_schedule', return_response: true,
+        service_data: { entity_id: 'vacuum.c', days: ['sat'], time: '08:30:00', replace_day: true } }]);
+      expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(2);     // read again
+      expect(el.planDraft).toBeNull();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Saved.');
+    });
+
+    it('the time from the editor\'s field; what the robot stored instead is said', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, () => ({ response: { id: 'mon', confirmed: true, time: '09:30', days: ['mon'], ids: ['mon', 'wed'] } }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      await flush();
+      const input = el.shadowRoot!.querySelector('[data-plan-time]') as HTMLInputElement;
+      input.value = '09:00';
+      input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect((calls[0].service_data as Record<string, unknown>)).toEqual({ entity_id: 'vacuum.c', days: ['mon', 'wed'], time: '09:00:00', replace_day: true });
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('The robot saved: 9:30 AM · Mon, Wed');
+    });
+
+    it('a refusal stays in the editor, in the integration\'s words, not under the header', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, () => { throw { message: 'Day taken', translation_domain: 'roomba_plus', translation_key: 'schedule_day_taken' }; });
+      hass.loadBackendTranslation = (async () => (id: string) => id.endsWith('schedule_day_taken.message') ? 'Der Tag gehört einem anderen Plan.' : id) as never;
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(el.planDraft).not.toBeNull();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-editor [role="alert"]')?.textContent).toBe('Der Tag gehört einem anderen Plan.');
+      expect(el.shadowRoot!.querySelector('.rpc-header .rpc-send-error')).toBeNull();
+    });
+
+    it('an open plan that is gone when the plans are read again (changed in the app) closes', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, () => ({ response: {} }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      await flush();
+      expect(el.planDraft?.key).toBe('mon,wed');
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
+        ? jsonResponse({ ...legacyAnswer(), schedules: legacyAnswer().schedules.filter(p => p.id !== 'wed') })
+        : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      el.hass = { ...hass, states: { ...hass.states, 'calendar.c_schedule': { ...st('off'), last_updated: 'later' } } } as HomeAssistant;
+      await flush(40);
+      expect(el.planDraft).toBeNull();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')).toBeNull();
+    });
+
+    it('delete: the first tap asks, the second deletes each weekday of the row', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, msg => ({ response: { deleted: (msg.service_data as Record<string, unknown>).schedule_id } }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-delete', 'data-plan-delete');
+      await flush();
+      expect(calls).toEqual([]);
+      expect(el.shadowRoot!.querySelector('[data-plan-delete]')?.textContent).toBe('Really delete?');
+      click(el, 'plan-delete', 'data-plan-delete');
+      await flush(40);
+      expect(calls.map(c => [c.service, (c.service_data as Record<string, unknown>).schedule_id])).toEqual([['delete_schedule', 'mon'], ['delete_schedule', 'wed']]);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Deleted.');
+    });
   });
 
   // Review P4: `default_tab: plan` where the tab is hidden opens the usual

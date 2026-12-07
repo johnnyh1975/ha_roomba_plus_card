@@ -5,7 +5,10 @@
 import { describe, it, expect } from 'vitest';
 import { makeHass, st, baseConfig, defaultCaps } from '../helpers';
 import { toHtml } from '../lit-string';
-import { renderPlanZone, orderedWeek, daysText, clock, whenText, whatText, planRows, PlanProps } from '../../src/zones/plan-zone';
+import { renderPlanZone, orderedWeek, daysText, clock, whenText, whatText, PlanProps } from '../../src/zones/plan-zone';
+import { planRows, rowKey, draftFor } from '../../src/schedules';
+import type { PlanDraft } from '../../src/schedules';
+import { render } from 'lit-html';
 import type { Plan, PlanSet } from '../../src/schedules';
 
 const n = 'robo';
@@ -15,7 +18,7 @@ const plan = (over: Partial<Plan> = {}): Plan => ({
   rooms: null, mode: null, padWetness: null, switchId: null, nextRun: null, ...over,
 });
 const set = (plans: Plan[], over: Partial<PlanSet> = {}): PlanSet =>
-  ({ source: 'calendar', format: null, canCreate: false, cannotCreateReason: null, plans, quietHours: [], ...over });
+  ({ source: 'calendar', format: null, canCreate: false, cannotCreateReason: null, limits: null, plans, quietHours: [], ...over });
 
 function props(over: Partial<PlanProps> = {}, states: Record<string, ReturnType<typeof st>> = {}): PlanProps {
   const hass = makeHass({ [`vacuum.${n}`]: st('docked', { friendly_name: 'Robo' }), ...states });
@@ -88,12 +91,12 @@ describe('the plans, like alarms', () => {
     expect(html).toContain('<span class="rpc-visually-hidden">Mon, Fri</span>');
   });
   it('Classic entries at one time are one row: 08:30 · Mon Wed Fri', () => {
-    const rows = planRows([plan({ id: 'mon', days: ['mon'], time: '08:30' }), plan({ id: 'wed', days: ['wed'], time: '08:30' }),
-      plan({ id: 'fri', days: ['fri'], time: '08:30' }), plan({ id: 'sat', days: ['sat'], time: '10:00' })]);
+    const rows = planRows(set([plan({ id: 'mon', days: ['mon'], time: '08:30' }), plan({ id: 'wed', days: ['wed'], time: '08:30' }),
+      plan({ id: 'fri', days: ['fri'], time: '08:30' }), plan({ id: 'sat', days: ['sat'], time: '10:00' })]));
     expect(rows.map(r => [r.time, r.days])).toEqual([['08:30', ['mon', 'wed', 'fri']], ['10:00', ['sat']]]);
   });
   it('a plan with its own switch stays its own row', () =>
-    expect(planRows([plan({ id: 'a', switchId: 'switch.a' }), plan({ id: 'b', switchId: 'switch.b' })])).toHaveLength(2));
+    expect(planRows(set([plan({ id: 'a', switchId: 'switch.a' }), plan({ id: 'b', switchId: 'switch.b' })]))).toHaveLength(2));
   it('what it cleans and how often; no rooms is the whole home; a switch name without the robot\'s', () => {
     expect(out(props({ set: set([plan({ rooms: [{ id: '1', name: 'Kitchen', kind: 'room' }, { id: '2', name: 'Hall', kind: 'room' }] })]) }))).toContain('Kitchen, Hall');
     expect(out(props({ set: set([plan({ rooms: [], frequency: 'bi_weekly' })]) }))).toContain('Whole home · every other week');
@@ -170,5 +173,74 @@ describe('loading', () => {
     const failed = out(props({ set: null, error: true }));
     expect(failed).toContain('The plans could not be loaded.');
     expect(failed).toContain('data-plan-retry');
+  });
+});
+
+// ── b3: changing plans (Z4, Z6) ───────────────────────────────────────────
+describe('b3: the editor', () => {
+  const LIM = { onePerDay: true, enabled: false, rooms: false, frequency: ['weekly'], name: false, padWetness: false };
+  const legacy = set([plan({ id: 'mon', days: ['mon'], time: '08:30' }), plan({ id: 'wed', days: ['wed'], time: '08:30' }),
+    plan({ id: 'sat', days: ['sat'], time: '10:00' })], { source: 'integration', format: 'classic_legacy', canCreate: true, limits: LIM });
+  const draft = (over: Partial<PlanDraft> = {}): PlanDraft =>
+    ({ ...draftFor(planRows(legacy).find(r => rowKey(r) === 'mon,wed')!), ...over });
+  const dom = (p: PlanProps) => { const d = document.createElement('div'); render(renderPlanZone(p), d); return d; };
+
+  it('with Roomba+ 4.9 a row opens its editor; over the calendar it does not', () => {
+    const html = out(props({ set: legacy }));
+    expect(button(html, 'data-plan-edit="mon,wed"')).toContain('aria-expanded="false"');
+    expect(html).toContain('data-plan-new');
+    expect(out(props())).not.toContain('data-plan-edit');
+    expect(out(props())).not.toContain('data-plan-new');
+  });
+
+  it('the editor: time, the days as toggles in week order, the Classic rule, Save only after a change', () => {
+    const d = dom(props({ set: legacy, draft: draft() }));
+    expect(d.querySelector('[data-plan-edit="mon,wed"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect((d.querySelector('[data-plan-time]') as HTMLInputElement).value).toBe('08:30');
+    const days = [...d.querySelectorAll('[data-plan-day]')];
+    expect(days.map(b => b.getAttribute('data-plan-day'))).toEqual(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+    expect(days.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.getAttribute('aria-label'))).toEqual(['Monday', 'Wednesday']);
+    expect(d.textContent).toContain('One run a day');
+    expect((d.querySelector('[data-plan-save]') as HTMLButtonElement).disabled).toBe(true);
+    expect((dom(props({ set: legacy, draft: draft({ time: '09:00' }) })).querySelector('[data-plan-save]') as HTMLButtonElement).disabled).toBe(false);
+    // On a Sunday-first week the days start on Sunday.
+    expect([...dom(props({ set: legacy, draft: draft(), firstWeekday: 0 })).querySelectorAll('[data-plan-day]')][0].getAttribute('data-plan-day')).toBe('sun');
+  });
+
+  it('a day another plan has is named before saving, and Save says it replaces', () => {
+    const d = dom(props({ set: legacy, draft: draft({ days: ['mon', 'wed', 'sat'] }) }));
+    expect(d.querySelector('.rpc-plan-warn')!.textContent).toBe('Takes the day from another plan: Sat 10:00');
+    expect(d.querySelector('[data-plan-save]')!.textContent).toBe('Replace and save');
+  });
+
+  it('delete asks on the first tap; a refusal shows in the editor; a new plan has no delete', () => {
+    expect(dom(props({ set: legacy, draft: draft() })).querySelector('[data-plan-delete]')!.textContent).toBe('Delete');
+    expect(dom(props({ set: legacy, draft: draft(), deleteArmed: true })).querySelector('[data-plan-delete]')!.textContent).toBe('Really delete?');
+    expect(dom(props({ set: legacy, draft: draft({ time: '09:00' }), writeError: 'Monday belongs to another schedule' }))
+      .querySelector('.rpc-plan-editor [role="alert"]')!.textContent).toBe('Monday belongs to another schedule');
+    const fresh = dom(props({ set: legacy, draft: draftFor(null) }));
+    expect(fresh.querySelector('[data-plan-delete]')).toBeNull();
+    expect(fresh.querySelector('[data-plan-new]')).toBeNull();     // the editor is open in its place
+    expect(fresh.querySelector('.rpc-plan-editor')!.getAttribute('aria-label')).toBe('New plan');
+  });
+
+  it('on/off in the editor only where the format keeps it per plan without its own switch (classic_rooms)', () => {
+    const rooms = set([plan({ id: 'fri', days: ['fri'], enabled: false })], { source: 'integration', format: 'classic_rooms', canCreate: true, limits: { ...LIM, enabled: true } });
+    const r = draftFor(planRows(rooms)[0]);
+    expect(dom(props({ set: rooms, draft: r })).querySelector('[data-plan-enabled]')!.getAttribute('aria-checked')).toBe('false');
+    expect(dom(props({ set: legacy, draft: draft() })).querySelector('[data-plan-enabled]')).toBeNull();
+  });
+
+  it('Prime without a plan to start from: no New plan, the app makes the first', () => {
+    const prime = set([], { source: 'integration', format: 'prime', canCreate: false, cannotCreateReason: 'no_template', limits: { ...LIM, onePerDay: false } });
+    const html = out(props({ set: prime }));
+    expect(html).not.toContain('data-plan-new');
+    expect(html).toContain('Create one in the iRobot app');
+  });
+
+  it('Z6: what the robot stored, above the plans, when it is not what was asked', () => {
+    expect(out(props({ set: legacy, note: { kind: 'differs', time: '09:30', days: ['mon'] } }))).toContain('The robot saved: 09:30 · Mon');
+    expect(out(props({ set: legacy, note: { kind: 'unconfirmed' } }))).toContain('The robot has not confirmed it yet');
+    expect(out(props({ set: legacy, note: { kind: 'saved' } }))).toContain('>Saved.<');
   });
 });

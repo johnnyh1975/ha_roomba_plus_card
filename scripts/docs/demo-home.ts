@@ -307,3 +307,17 @@ export function primeScheduleEvents(now = new Date()): { uid: string; start: { d
   return out;
 }
 
+
+/** v3.4 b3: the same Classic schedule as Roomba+ 4.9 sends it (`/schedules`,
+ *  900 series: one entry a weekday, the id is the day). */
+export function legacySchedules(): unknown {
+  const day = (id: string, time: string) => ({ id, enabled: true, name: null, days: [id], time, frequency: 'weekly',
+    rooms: [], mode: null, pad_wetness: null, switch: null, next_run: null });
+  return {
+    format: 'classic_legacy', can_create: true, cannot_create_reason: null,
+    limits: { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: false },
+    hold: { on: false, source: null, entity_id: 'switch.downstairs_schedule_hold' },
+    quiet_hours: [],
+    schedules: [day('mon', '08:30'), day('wed', '08:30'), day('fri', '08:30'), day('sat', '10:00')],
+  };
+}
