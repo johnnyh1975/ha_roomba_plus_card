@@ -416,6 +416,20 @@ describe('cleanOptionsRole.run', () => {
     expect(o.run.smartScrub).toBe(true);        // it mops
   });
 
+  it('I23: no smart scrub where the integration says the robot cannot (smart_scrub_supported false); null or missing keeps it', () => {
+    const rows = (): Parameters<typeof primeCombo>[0] => [
+      ['select.combo_prime_cleaning_mode', 'prime_cleaning_mode', 'vacuum_and_mop', { options: ['vacuum', 'mop', 'vacuum_and_mop'] }],
+    ];
+    const withAttr = (v: boolean | null) => {
+      const hass = primeCombo(rows());
+      hass.states['vacuum.combo'] = { ...hass.states['vacuum.combo'], attributes: { ...hass.states['vacuum.combo'].attributes, smart_scrub_supported: v } };
+      return cleanOptionsRole(hass, 'combo').run.smartScrub;
+    };
+    expect(withAttr(false)).toBe(false);
+    expect(withAttr(true)).toBe(true);
+    expect(withAttr(null)).toBe(true);
+  });
+
   it('Classic vacuum: no modes; passes select → two passes; Classic combo: all four modes and wetness', () => {
     const vac = cleanOptionsRole(makeHass({ 'vacuum.roomba': st('docked'), 'select.roomba_cleaning_passes': st('Two passes') }), 'roomba');
     expect(vac.run.modes).toEqual([]);

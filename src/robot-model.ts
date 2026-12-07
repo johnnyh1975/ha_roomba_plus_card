@@ -447,9 +447,10 @@ export interface CleanOptionsRole {
     /** Pad wetness 1–3 (`clean_room`: Classic mopping robots). */
     wetness: boolean;
     wetnessNow: string | null;
-    /** Smart scrub (`smart_scrub`): offered where the robot mops. The
-     *  integration has no standing setting for it — "as set" leaves the
-     *  robot's own per-room choice. */
+    /** Smart scrub (`smart_scrub`): offered where the robot mops and the
+     *  integration does not say it cannot (Roomba+ 4.9, I23: the vacuum's
+     *  `smart_scrub_supported` is false). The integration has no standing
+     *  setting for it — "as set" leaves the robot's own per-room choice. */
     smartScrub: boolean;
   };
 }
@@ -509,7 +510,7 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
       twoPassNow,
       wetness,
       wetnessNow: wetness ? wet!.state : null,
-      smartScrub: modes.some(m => m !== 'vacuum') || wetness,
+      smartScrub: (modes.some(m => m !== 'vacuum') || wetness) && hass.states[r.vacuumId]?.attributes?.smart_scrub_supported !== false,
     },
   };
 }
