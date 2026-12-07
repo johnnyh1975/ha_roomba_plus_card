@@ -374,6 +374,9 @@ export const nl: TranslationDict = {
   'plan.newCopies': 'Een nieuwe planning reinigt wat een van je planningen reinigt, met die instellingen; wijzig dat in de iRobot-app.',
   'plan.newWhilePaused': 'De planningen zijn gepauzeerd zolang er iemand thuis is. Een nieuwe planning hoort niet bij die pauze en draait op haar tijd.',
   'plan.severalPrime': 'Met meerdere Prime-robots wijzig je planningen in de iRobot-app: de kaart weet nog niet bij welke robot een planning hoort.',
+  'plan.otherRobot': 'Planning van een andere robot',
+  'plan.ofRobot': 'Planning van {name}',
+  'plan.deleteUnconfirmed': 'Verzonden, maar de robot toont de planning nog.',
   'tabs.barLabel': 'Robotweergaven',
   'tabs.hasNotes': 'met meldingen',
 

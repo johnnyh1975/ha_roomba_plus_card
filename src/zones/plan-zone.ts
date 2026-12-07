@@ -34,12 +34,14 @@ import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
 import {
   Plan, PlanSet, PlanRow, PlanDraft, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
-  canEditPlans, dayConflicts, draftReady,
+  canEditPlans, dayConflicts, draftReady, knowsRobots,
 } from '../schedules.js';
 
 /** What the card shows after a write (Z6). */
 export type PlanNote =
   | { kind: 'saved'; what?: string } | { kind: 'deleted' } | { kind: 'unconfirmed' }
+  /** Deleted, but the plans read again still list it. */
+  | { kind: 'deleteUnconfirmed' }
   | { kind: 'differs'; time: string | null; days: Weekday[] }
   /** A refusal whose editor closed: of several calls, one went through and
    *  the plans read again no longer have the row (review b3 #5). */
@@ -184,7 +186,13 @@ function dayDots(p: Plan, locale: string, firstWeekday: number): TemplateResult 
 function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResult {
   const { hass, lang } = props;
   const locale = hass.language || 'en';
-  const what = [whatText(p, lang, props.robotLabel), frequencyText(p, lang)].filter(Boolean).join(' · ');
+  // I30: another robot's plan says whose it is.
+  const owner = p.robot === 'other'
+    ? (p.robotEntity && hass.states[p.robotEntity]?.attributes?.friendly_name
+        ? t(lang, 'plan.ofRobot', { name: String(hass.states[p.robotEntity].attributes.friendly_name) })
+        : t(lang, 'plan.otherRobot'))
+    : '';
+  const what = [owner, whatText(p, lang, props.robotLabel), frequencyText(p, lang)].filter(Boolean).join(' · ');
   const labelId = `rpc-plan-${p.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
   const sw = p.switchId ? hass.states[p.switchId] : undefined;
   const on = sw ? sw.state === 'on' : p.enabled;
@@ -193,7 +201,7 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
   const open = props.draft?.key === key;
   // A row without a time or days (a Prime plan the cloud lists oddly) is
   // shown, not changed.
-  const canOpen = editable && !!p.time && p.days.length > 0;
+  const canOpen = editable && !!p.time && p.days.length > 0 && p.robot !== 'other';
   // Spans: the content of a button is phrasing content.
   const content = html`
       <span class="rpc-plan-time">${p.time ? clock(p.time, locale) : t(lang, 'plan.noTime')}</span>
@@ -293,8 +301,9 @@ function noteLine(props: PlanProps): TemplateResult | typeof nothing {
         .filter(Boolean).join(' · ') })
     : note.kind === 'error' ? note.message
     : note.kind === 'saved' && note.what ? t(lang, 'plan.savedWhat', { what: note.what })
-    : t(lang, note.kind === 'saved' ? 'plan.saved' : note.kind === 'deleted' ? 'plan.deleted' : 'plan.unconfirmed');
-  const warn = note.kind === 'differs' || note.kind === 'unconfirmed' || note.kind === 'error';
+    : t(lang, note.kind === 'saved' ? 'plan.saved' : note.kind === 'deleted' ? 'plan.deleted'
+        : note.kind === 'deleteUnconfirmed' ? 'plan.deleteUnconfirmed' : 'plan.unconfirmed');
+  const warn = note.kind !== 'saved' && note.kind !== 'deleted';
   return html`<div class="rpc-plan-result${warn ? ' rpc-plan-result--warn' : ''}" role=${note.kind === 'error' ? 'alert' : 'status'} tabindex="-1">${text}</div>`;
 }
 
@@ -346,7 +355,9 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
   const retry = html`<div class="rpc-plan-note" role="status">${t(lang, 'plan.loadError')}
     <button class="rpc-btn rpc-btn-quiet" data-plan-retry="1">${t(lang, 'header.retry')}</button></div>`;
   const rows = set ? planRows(set) : [];
-  const editable = canEditPlans(set) && !(set.format === 'prime' && props.severalPrime);
+  // Several Prime robots: only where the integration says whose a plan is
+  // (I30, Roomba+ 4.9.0b2); before that the plans are only shown.
+  const editable = canEditPlans(set) && !(set.format === 'prime' && props.severalPrime && !knowsRobots(set));
   const creating = editable && props.draft?.key === 'new';
   // Create: where the integration can (Prime needs a plan to start from —
   // without one, the app makes the first).

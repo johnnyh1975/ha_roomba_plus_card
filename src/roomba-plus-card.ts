@@ -131,6 +131,7 @@ class RoombaPlusCard extends HTMLElement {
   private planDeleteArmed = false;
   private planDeleteTimer: ReturnType<typeof setTimeout> | null = null;
   private planNote: PlanNote | null = null;
+  private planNoteTimer: ReturnType<typeof setTimeout> | null = null;
   private planKey = '';
   private planTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.2 (R4): runs the card started, per robot (they outlive a view switch). */
@@ -456,7 +457,7 @@ class RoombaPlusCard extends HTMLElement {
     this.schedulePlansSig  = '';
     this.planDraft         = null;
     this.disarmPlanDelete();
-    this.planNote          = null;
+    this.setPlanNote(null);
     this.openPopover       = null;
     this.legendShown       = false;
     this.healthDetailsExpanded = false;
@@ -614,7 +615,7 @@ class RoombaPlusCard extends HTMLElement {
         // (review b3 #5: a create went through, a delete did not).
         const err = this.ops.error();
         if (err?.key.startsWith('plan:')) {
-          this.planNote = { kind: 'error', message: err.message };
+          this.setPlanNote({ kind: 'error', message: err.message });
           this.ops.dismissError();
         }
       }
@@ -623,9 +624,23 @@ class RoombaPlusCard extends HTMLElement {
   }
 
   /** v3.4 b3: read the plans again, now (after a write: ids change). */
-  private reloadPlans(): void {
+  private reloadPlans(): Promise<void> {
     this.schedulePlansSig = this.plansSignature();
-    void this.loadPlans();
+    return this.loadPlans();
+  }
+
+  /** The line after a write. "Saved." and "Deleted." go after 10 s; what
+   *  needs reading — stored otherwise, not confirmed, a refusal — stays
+   *  until the next change. */
+  private setPlanNote(note: PlanNote | null): void {
+    if (this.planNoteTimer !== null) { clearTimeout(this.planNoteTimer); this.planNoteTimer = null; }
+    this.planNote = note;
+    if (note && (note.kind === 'saved' || note.kind === 'deleted')) {
+      this.planNoteTimer = setTimeout(() => {
+        this.planNoteTimer = null;
+        if (this.planNote === note) { this.planNote = null; this.requestUpdate(); }
+      }, 10000);
+    }
   }
 
   /** The editor closed with its Save or Delete: focus to the line that
@@ -672,7 +687,7 @@ class RoombaPlusCard extends HTMLElement {
     const draft = this.planDraft;
     if (!canEditPlans(set) || !draft || !draftReady(draft)) return;
     const calls = saveCalls(set, draft, this.activeRobot);
-    this.planNote = null;
+    this.setPlanNote(null);
     if (!calls.length) { this.planDraft = null; this.requestUpdate(); return; }
     const robotAtStart = this.activeRobot;
     const done = await this.runPlanCalls('plan:save', calls);
@@ -687,12 +702,12 @@ class RoombaPlusCard extends HTMLElement {
       const what = rooms === null ? undefined
         : rooms.length ? rooms.map(r => String((r as { name?: unknown })?.name ?? (r as { id?: unknown })?.id ?? '')).filter(Boolean).join(', ')
         : t(resolveLang(this._hass.language), 'plan.wholeHome');
-      this.planNote = cmp.kind === 'ok' ? { kind: 'saved', what } : cmp;
+      this.setPlanNote(cmp.kind === 'ok' ? { kind: 'saved', what } : cmp);
       this.planDraft = null;
       this.focusPlanResult();
     }
     // Also after a refusal: of several calls, the first may have gone through.
-    this.reloadPlans();
+    void this.reloadPlans();
   }
 
   private async deletePlan(): Promise<void> {
@@ -702,11 +717,16 @@ class RoombaPlusCard extends HTMLElement {
     const done = await this.runPlanCalls('plan:delete', deleteCalls(draft, this.activeRobot));
     if (this.activeRobot !== robotAtStart) return;
     if (done) {
-      this.planNote = { kind: 'deleted' };
       this.planDraft = null;
-      this.focusPlanResult();
+      this.setPlanNote(null);
     }
-    this.reloadPlans();
+    await this.reloadPlans();
+    if (!done || this.activeRobot !== robotAtStart) return;
+    // delete answers only with the id; the plans read again say whether it
+    // is gone (review of b3: "Deleted." without a check).
+    const still = this.schedulePlans?.plans.some(p => draft.ids.includes(p.id));
+    this.setPlanNote({ kind: still ? 'deleteUnconfirmed' : 'deleted' });
+    this.focusPlanResult();
   }
 
   /** Load (or reload) the history of the robot shown. */
@@ -1265,7 +1285,7 @@ class RoombaPlusCard extends HTMLElement {
       case 'plan-new': {
         const k = key === 'plan-new' ? 'new' : ds.planEdit!;
         this.disarmPlanDelete();
-        this.planNote = null;
+        this.setPlanNote(null);
         if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
         if (this.planDraft?.key === k) {
           this.planDraft = null;

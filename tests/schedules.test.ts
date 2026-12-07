@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug,
-  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved,
+  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, knowsRobots,
 } from '../src/schedules';
 import type { Plan, PlanLimits, PlanSet, Weekday } from '../src/schedules';
 
@@ -311,5 +311,22 @@ describe('/schedules of Roomba+ 4.9.0b1', () => {
       hold: { on: false, source: null, entity_id: 'switch.robo_schedule_hold' }, quiet_hours: [], schedules: [] })!;
     expect(set.cannotCreateReason).toBe('no_robot_schedule');
     expect(canEditPlans(set)).toBe(false);
+  });
+});
+
+describe('I30: whose a plan is (Roomba+ 4.9.0b2)', () => {
+  it('robot and robot_entity are read; a value it does not know is null; an answer without them says nothing', () => {
+    const set = parseSchedules({ format: 'prime', schedules: [
+      { id: 'a', days: ['mon'], time: '09:00', robot: 'own' },
+      { id: 'b', days: ['tue'], time: '09:00', robot: 'other', robot_entity: 'vacuum.upstairs' },
+      { id: 'c', days: ['wed'], time: '09:00', robot: 'someone' },
+      { id: 'd', days: ['thu'], time: '09:00', robot: null },
+    ] })!;
+    expect(set.plans.map(p => [p.id, p.robot, p.robotEntity])).toEqual([
+      ['a', 'own', null], ['b', 'other', 'vacuum.upstairs'], ['c', null, null], ['d', null, null]]);
+    expect(knowsRobots(set)).toBe(true);
+    const old = parseSchedules({ format: 'prime', schedules: [{ id: 'a', days: ['mon'], time: '09:00' }] })!;
+    expect(old.plans[0].robot).toBeUndefined();
+    expect(knowsRobots(old)).toBe(false);
   });
 });

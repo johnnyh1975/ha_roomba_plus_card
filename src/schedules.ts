@@ -39,6 +39,12 @@ export interface Plan {
   padWetness: number | null;
   switchId: string | null;
   nextRun: string | null;
+  /** Whose plan it is (Roomba+ 4.9.0b2, I30): this robot's, the home's,
+   *  another robot's — null where the integration cannot tell, undefined
+   *  where it does not say (older Roomba+). */
+  robot?: 'own' | 'household' | 'other' | null;
+  /** Another robot's plan: that robot's vacuum entity, where it is in Roomba+. */
+  robotEntity?: string | null;
 }
 
 export interface QuietWindow { start: string; end: string; enabled: boolean | null }
@@ -107,6 +113,10 @@ export function parseSchedules(json: unknown): PlanSet | null {
       padWetness: typeof r.pad_wetness === 'number' ? r.pad_wetness : null,
       switchId: str(r.switch),
       nextRun: str(r.next_run),
+      ...('robot' in r ? {
+        robot: r.robot === 'own' || r.robot === 'household' || r.robot === 'other' ? r.robot : null,
+        robotEntity: str(r.robot_entity),
+      } : {}),
     });
   }
   const quiet = Array.isArray(j.quiet_hours) ? (j.quiet_hours as unknown[]) : [];
@@ -289,6 +299,11 @@ export function comingWeek(now = new Date()): { start: Date; end: Date } {
 
 /** The formats whose plans the card changes (Roomba+ 4.9, I28). */
 const EDITABLE_FORMATS = ['classic_legacy', 'classic_rooms', 'prime'];
+
+/** Whether the integration says whose each plan is (I30). */
+export function knowsRobots(set: PlanSet | null): boolean {
+  return !!set && set.plans.some(p => p.robot !== undefined);
+}
 
 /** Whether the card may change this robot's plans: the integration sent
  *  them as data, with what the format can store. */

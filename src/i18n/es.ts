@@ -374,6 +374,9 @@ export const es: TranslationDict = {
   'plan.newCopies': 'Un plan nuevo limpia lo que limpia uno de tus planes, con sus ajustes; cámbialo en la app de iRobot.',
   'plan.newWhilePaused': 'Los planes están en pausa mientras hay alguien en casa. Un plan nuevo no forma parte de esa pausa y se ejecuta a su hora.',
   'plan.severalPrime': 'Con varios robots Prime, cambia los planes en la app de iRobot: la tarjeta aún no sabe a qué robot pertenece un plan.',
+  'plan.otherRobot': 'Plan de otro robot',
+  'plan.ofRobot': 'Plan de {name}',
+  'plan.deleteUnconfirmed': 'Enviado, pero el robot aún muestra el plan.',
   'tabs.barLabel': 'Vistas del robot',
   'tabs.hasNotes': 'con avisos',
 

@@ -388,6 +388,9 @@ export const en = {
   'plan.newCopies': 'A new plan cleans what one of your plans cleans, with its settings; change that in the iRobot app.',
   'plan.newWhilePaused': 'The plans are paused while someone is home. A new plan is not part of that pause and runs at its time.',
   'plan.severalPrime': 'With several Prime robots, change plans in the iRobot app: the card cannot yet tell which robot a plan belongs to.',
+  'plan.otherRobot': 'Another robot’s plan',
+  'plan.ofRobot': 'Plan of {name}',
+  'plan.deleteUnconfirmed': 'Sent, but the robot still lists the plan.',
   'tabs.barLabel': 'Robot views',
   'tabs.hasNotes': 'has notes',
 

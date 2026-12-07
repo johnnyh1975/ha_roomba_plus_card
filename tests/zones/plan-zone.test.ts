@@ -272,6 +272,24 @@ describe('b3: the editor', () => {
     expect(out(props({ set: legacy, severalPrime: true }))).toContain('data-plan-edit');
   });
 
+  it('I30: another robot\'s plan is shown with whose it is and not opened; knowing owners lifts the several-Prime lock', () => {
+    const L = { ...LIM, onePerDay: false, rooms: true, enabled: true };
+    const prime = set([
+      plan({ id: 'A', switchId: 'switch.robo_schedule_a', robot: 'own' }),
+      plan({ id: 'B', time: '11:00', switchId: 'switch.robo_schedule_b', robot: 'other', robotEntity: 'vacuum.upstairs' }),
+      plan({ id: 'C', time: '12:00', switchId: 'switch.robo_schedule_c', robot: 'other', robotEntity: null }),
+    ], { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    const p = props({ set: prime, severalPrime: true }, { 'vacuum.upstairs': st('docked', { friendly_name: 'Upstairs' }) });
+    const html = out(p);
+    expect(html).toContain('data-plan-edit="A"');
+    expect(html).not.toContain('data-plan-edit="B"');
+    expect(html).not.toContain('data-plan-edit="C"');
+    expect(html).toContain('Plan of Upstairs');
+    expect(html).toContain('Another robot’s plan');
+    expect(html).not.toContain('With several Prime robots');
+    expect(html).toContain('data-plan-new');
+  });
+
   it('review #5: a refusal whose editor closed shows above the plans', () => {
     const d = dom(props({ set: legacy, note: { kind: 'error', message: 'This schedule no longer exists' } }));
     expect(d.querySelector('.rpc-plan-result[role="alert"]')!.textContent).toBe('This schedule no longer exists');

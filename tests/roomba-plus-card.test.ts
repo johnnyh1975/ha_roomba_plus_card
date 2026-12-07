@@ -1163,7 +1163,15 @@ describe('Plan tab (v3.4)', () => {
 
     it('delete: the first tap asks, the second deletes each weekday of the row', async () => {
       const calls: Record<string, unknown>[] = [];
-      const { hass } = classic(calls, msg => ({ response: { deleted: (msg.service_data as Record<string, unknown>).schedule_id } }));
+      const deleted = new Set<string>();
+      const { hass } = classic(calls, msg => {
+        const id = (msg.service_data as Record<string, unknown>).schedule_id as string;
+        deleted.add(id);
+        return { response: { deleted: id } };
+      });
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
+        ? jsonResponse({ ...legacyAnswer(), schedules: legacyAnswer().schedules.filter(p => !deleted.has(p.id)) })
+        : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
       const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
@@ -1175,6 +1183,42 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       expect(calls.map(c => [c.service, (c.service_data as Record<string, unknown>).schedule_id])).toEqual([['delete_schedule', 'mon'], ['delete_schedule', 'wed']]);
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Deleted.');
+    });
+
+    it('delete is checked by reading the plans again: still listed is said', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const { hass } = classic(calls, msg => ({ response: { deleted: (msg.service_data as Record<string, unknown>).schedule_id } }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'sat');
+      click(el, 'plan-delete', 'data-plan-delete');
+      click(el, 'plan-delete', 'data-plan-delete');
+      await flush(40);
+      expect(calls).toHaveLength(1);
+      expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Sent, but the robot still lists the plan.');
+    });
+
+    it('"Saved." goes after 10 s; what needs reading stays', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const calls: Record<string, unknown>[] = [];
+      let answer: unknown = { confirmed: true, time: '08:30', days: ['mon'], ids: ['tue'] };
+      const { hass } = classic(calls, () => ({ response: answer }));
+      const el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-day', 'data-plan-day', 'tue');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(el.planNote).toEqual({ kind: 'saved', what: undefined });
+      vi.advanceTimersByTime(10_001);
+      expect(el.planNote).toBeNull();
+      answer = { confirmed: false };
+      click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
+      click(el, 'plan-day', 'data-plan-day', 'thu');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      vi.advanceTimersByTime(30_000);
+      expect(el.planNote).toEqual({ kind: 'unconfirmed' });
     });
   });
 
