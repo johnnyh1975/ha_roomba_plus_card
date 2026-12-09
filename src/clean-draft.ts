@@ -16,7 +16,7 @@
  *
  * No DOM, no `hass`: tested on its own (tests/clean-draft.test.ts).
  */
-import type { Segment, CleaningMode } from './robot-model.js';
+import type { Segment, CleaningMode, CleanOptionsRole } from './robot-model.js';
 
 export type DialogTab = 'rooms' | 'favorites' | 'suggestions';
 
@@ -27,6 +27,9 @@ export interface RunOptions {
   wetness: '1' | '2' | '3' | null;
   /** true: smart scrub; null: as the robot does it. */
   smartScrub: true | null;
+  /** v3.4 b4 (#67), Prime: a suction select option (`low` … `deep`) picked
+   *  for this run; null: as picked or set. */
+  suction: string | null;
 }
 
 export interface CleanDraft {
@@ -40,7 +43,7 @@ export interface CleanDraft {
 }
 
 export const emptyDraft = (): CleanDraft => ({
-  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null }, tab: 'rooms', pendingSwitch: null,
+  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null, suction: null }, tab: 'rooms', pendingSwitch: null,
 });
 
 const byKey = (segments: Segment[]) => new Map(segments.map(s => [s.key, s]));
@@ -129,6 +132,8 @@ export function numberOf(d: CleanDraft, key: string, segments: Segment[]): numbe
 export interface CleanRequest {
   service: 'clean_room' | 'clean_zone';
   data: Record<string, unknown>;
+  /** v3.4 b4: the suction to pick on the select just before the start. */
+  suction?: { id: string; option: string };
   /** The names in run order, for the button and the active run. */
   names: string[];
 }
@@ -153,6 +158,21 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   return viaZone
     ? { service: 'clean_zone', data: { entity_id: entityId, zone_name: names, ...opts }, names }
     : { service: 'clean_room', data: { entity_id: entityId, room_name: names, ordered: true, ...opts }, names };
+}
+
+/**
+ * The options that go with this run: each one the robot is offered now
+ * and that fits the mode the run cleans in. A choice made while it was
+ * offered and gone since (Roomba+ says the robot cannot scrub, review b3
+ * #11), a wetness for a run that only vacuums, a suction for one that
+ * only mops (the iRobot app sends none there), a level the robot does not
+ * have — all left out, never sent.
+ */
+export function forRun(o: RunOptions, run: CleanOptionsRole['run']): RunOptions {
+  const mode = o.mode ?? run.currentMode;
+  const wetness = o.wetness && run.wetness && mode !== 'vacuum' && Number(o.wetness) <= run.wetnessLevels ? o.wetness : null;
+  const suction = o.suction && run.suction && mode !== 'mop' && run.suction.options.includes(o.suction) ? o.suction : null;
+  return { ...o, wetness, suction, smartScrub: o.smartScrub && run.smartScrub ? true : null };
 }
 
 /** Drop stale keys (after a start, or when the user asks). */

@@ -416,6 +416,32 @@ describe('cleanOptionsRole.run', () => {
     expect(o.run.smartScrub).toBe(true);        // it mops
   });
 
+  // v3.4 b4 (#67): suction and wetness for this run on Prime.
+  it('Prime suction: the select\'s own levels, offered with two or more; none, or one (Roomba+ 4.9.0b2 makes no select), is no choice', () => {
+    const run = (options: string[] | null, state = 'normal') => {
+      const hass = primeCombo(options ? [['select.combo_prime_suction_level', 'prime_suction_level', state, { options }]] : []);
+      return cleanOptionsRole(hass, 'combo').run.suction;
+    };
+    expect(run(['low', 'light', 'normal', 'deep'])).toEqual({ id: 'select.combo_prime_suction_level', options: ['low', 'light', 'normal', 'deep'], now: 'normal' });
+    expect(run(['light', 'normal', 'deep', 'bogus'], 'bogus')).toEqual({ id: 'select.combo_prime_suction_level', options: ['light', 'normal', 'deep'], now: null });
+    expect(run(['normal'])).toBeNull();
+    expect(run(null)).toBeNull();
+  });
+  it('Prime wetness (I32): from pad_wetness_levels — 2 or more, at most 3; 0, 1 or not reported is no choice', () => {
+    const run = (levels: unknown) => {
+      const hass = primeCombo([['select.combo_prime_pad_wetness', 'prime_pad_wetness', '2', { options: ['1', '2', '3'] }]]);
+      hass.states['vacuum.combo'] = { ...hass.states['vacuum.combo'], attributes: { ...hass.states['vacuum.combo'].attributes, pad_wetness_levels: levels } };
+      const r = cleanOptionsRole(hass, 'combo').run;
+      return [r.wetness, r.wetnessLevels, r.wetnessNow];
+    };
+    expect(run(3)).toEqual([true, 3, '2']);
+    expect(run(5)).toEqual([true, 3, '2']);
+    expect(run(2)).toEqual([true, 2, '2']);
+    expect(run(1)).toEqual([false, 0, null]);
+    expect(run(null)).toEqual([false, 0, null]);
+    expect(run(undefined)).toEqual([false, 0, null]);
+  });
+
   it('I23: no smart scrub where the integration says the robot cannot (smart_scrub_supported false); null or missing keeps it', () => {
     const rows = (): Parameters<typeof primeCombo>[0] => [
       ['select.combo_prime_cleaning_mode', 'prime_cleaning_mode', 'vacuum_and_mop', { options: ['vacuum', 'mop', 'vacuum_and_mop'] }],

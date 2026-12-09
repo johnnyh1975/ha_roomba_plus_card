@@ -414,6 +414,33 @@ describe('smart scrub (I23)', () => {
   });
 });
 
+// v3.4 b4 (#67): the suction for this run is picked on the select just
+// before the start, which carries it (Roomba+ 4.8+); wetness goes with it.
+describe('suction and wetness for this run (Prime)', () => {
+  it('the suction pick goes first, then the start with the wetness; nothing picked, nothing extra', async () => {
+    const calls: unknown[][] = [];
+    const hass = twoRobots({ callService: (async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService'] });
+    const h = hass;
+    h.states['vacuum.a'] = st('docked', { friendly_name: 'A', pad_wetness_levels: 3 });
+    h.states['sensor.a_prime_mission_status'] = st('idle');
+    h.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
+    h.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    const el = await mountCard({ entity: 'vacuum.a' }, h);
+    tapRoom(el, 'Kitchen');
+    el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep', wetness: '2' } };
+    await el.runCleanRun();
+    expect(calls.map(c => [c[0], c[1]])).toEqual([['select', 'select_option'], ['roomba_plus', expect.stringMatching(/^clean_(room|zone)$/)]]);
+    expect(calls[0][2]).toEqual({ entity_id: 'select.a_prime_suction_level', option: 'deep' });
+    expect(calls[1][2]).toMatchObject({ pad_wetness: '2' });
+    calls.length = 0;
+    tapRoom(el, 'Kitchen');
+    el.draft = { ...el.draft, options: { ...el.draft.options, suction: null, wetness: null } };
+    await el.runCleanRun();
+    expect(calls.map(c => c[1])).toEqual([expect.stringMatching(/^clean_(room|zone)$/)]);
+    expect(calls[0][2]).not.toHaveProperty('pad_wetness');
+  });
+});
+
 describe('attention chip (U1, U21)', () => {
   it('opens the Care tab', async () => {
     const hass = twoRobots();

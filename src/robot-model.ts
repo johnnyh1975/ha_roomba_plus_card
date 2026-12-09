@@ -444,9 +444,17 @@ export interface CleanOptionsRole {
     twoPass: boolean;
     /** The robot's own two-pass setting, for "as set". */
     twoPassNow: boolean | null;
-    /** Pad wetness 1–3 (`clean_room`: Classic mopping robots). */
+    /** Pad wetness for this run (`pad_wetness` of `clean_room`): Classic
+     *  mopping robots, 1–3; Prime from Roomba+ 4.9.0b2 (I32), 1 up to the
+     *  levels the robot reports (`pad_wetness_levels`, at most 3). */
     wetness: boolean;
+    wetnessLevels: number;
     wetnessNow: string | null;
+    /** v3.4 b4 (#67): Prime suction for this run. Since Roomba+ 4.8 the
+     *  suction select is a pick the next start carries and ends; the card
+     *  picks it just before the start. Only the robot's own levels (4.9.0b2:
+     *  none at all — no select — where it has one). */
+    suction: { id: string; options: string[]; now: string | null } | null;
     /** Smart scrub (`smart_scrub`): offered where the robot mops and the
      *  integration does not say it cannot (Roomba+ 4.9, I23: the vacuum's
      *  `smart_scrub_supported` is false). The integration has no standing
@@ -466,6 +474,8 @@ export function passesValue(option: string): 'auto' | 'one_pass' | 'two_passes' 
 }
 
 const MODES: CleaningMode[] = ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop'];
+/** The suction select's options, lowest first (`low` from Roomba+ 4.9.0b2). */
+export const SUCTION = ['low', 'light', 'normal', 'deep'];
 const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
 export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {
@@ -492,7 +502,16 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const twoPassNow = live(primeTwoPass) ? primeTwoPass.state === 'on'
     : passesNow === 'two_passes' ? true : passesNow === 'one_pass' ? false : null;
   const wet = r.st('select', 'reusable_pad_wetness') ?? r.st('select', 'disposable_pad_wetness');
-  const wetness = !isPrime && live(wet);
+  // Prime (I32): the levels the robot reports; 0 or 1 = no choice, null =
+  // not reported yet (a run with a wetness would be refused).
+  const primeLevels = Number(hass.states[r.vacuumId]?.attributes?.pad_wetness_levels);
+  const primeWet = isPrime && Number.isFinite(primeLevels) && primeLevels >= 2;
+  const wetness = (!isPrime && live(wet)) || primeWet;
+  const primeWetSel = r.st('select', 'prime_pad_wetness');
+  const suctionSel = r.st('select', 'prime_suction_level');
+  const suctionId = r.id('select', 'prime_suction_level');
+  const suctionOpts = live(suctionSel) && Array.isArray(suctionSel.attributes?.options)
+    ? (suctionSel.attributes.options as unknown[]).filter((o): o is string => SUCTION.includes(o as string)) : [];
   return {
     passes: passes && passesId ? { id: passesId, state: passes.state } : null,
     switches: [
@@ -509,7 +528,12 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
       twoPass: live(passes) || live(primeTwoPass),
       twoPassNow,
       wetness,
-      wetnessNow: wetness ? wet!.state : null,
+      wetnessLevels: primeWet ? Math.min(3, primeLevels) : wetness ? 3 : 0,
+      wetnessNow: primeWet ? (live(primeWetSel) && /^[1-9]$/.test(primeWetSel.state) ? primeWetSel.state : null)
+        : wetness ? wet!.state : null,
+      suction: isPrime && suctionId && suctionOpts.length > 1
+        ? { id: suctionId, options: suctionOpts, now: suctionOpts.includes(suctionSel!.state) ? suctionSel!.state : null }
+        : null,
       smartScrub: (modes.some(m => m !== 'vacuum') || wetness) && hass.states[r.vacuumId]?.attributes?.smart_scrub_supported !== false,
     },
   };

@@ -33,10 +33,11 @@ The same choice is on the map: tap the rooms there and the bar below the map lis
 |---|---|---|
 | Cleaning mode | As set · Vacuum · Mop · Vacuum and mop · Vacuum, then mop | Robots that vacuum and mop (Combo); the modes your robot reports |
 | Passes | As set · 2× | Robots with a passes setting or a two-pass switch |
-| Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots |
+| Suction | As set · Low · Medium · High · Maximum — the levels your robot has | Prime robots with more than one suction level. Not with a run that only mops |
+| Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots; Prime robots with Roomba+ 4.9 or later, up to the levels the robot reports. Not with a run that only vacuums |
 | Smart scrub | As set · On | Robots that mop, unless Roomba+ (4.9 or later) says the robot cannot. Not yet confirmed on a Prime robot by the integration |
 
-**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). **Nothing here changes a setting** — the choice is for this run only. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
+**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). **Nothing here changes a setting** — the choice is for this run only. On Prime the card picks the suction on Roomba+'s *Suction level* select just before the start; the start takes it, and the next start forgets it. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
 
 ## Before the start
 

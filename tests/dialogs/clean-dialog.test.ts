@@ -19,7 +19,7 @@ const K = room('Kitchen', '1'), H = room('Hall', '2'), T = zone('Under table', '
 const classic = { segments: [K, T, H, R], zonesWithRooms: true };
 
 const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, maintenanceDue: false, notReady: null };
-const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessNow: null, smartScrub: false };
+const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessLevels: 0, wetnessNow: null, suction: null, smartScrub: false };
 
 function props(over: Partial<CleanDialogProps> = {}): CleanDialogProps {
   return {
@@ -70,6 +70,23 @@ describe('clean dialog — rooms tab', () => {
     const h = html(props({ draft: d, segs }));
     expect(h).toContain('Clean only Carpet?');
     expect(h).toContain('data-clean-switch="yes"');
+  });
+
+  it('b4 (#67): suction with the robot\'s levels; wetness up to its levels; each hidden where the mode does not use it', () => {
+    const r = { ...noRun, modes: ['vacuum', 'mop', 'vacuum_and_mop'] as const, currentMode: 'vacuum_and_mop' as const,
+      wetness: true, wetnessLevels: 2, suction: { id: 'select.r_prime_suction_level', options: ['light', 'normal', 'deep'], now: 'normal' } };
+    const h = html(props({ draft: draftOf(K), run: { ...r, modes: [...r.modes] } }));
+    expect(h).toContain('data-clean-opt="suction"');
+    expect(h).toContain('As set (High)');
+    expect(h).toContain('>Maximum<');
+    expect(h).toContain('data-clean-val="2"');
+    expect(h).not.toContain('data-clean-val="3"');
+    const vac = html(props({ draft: { ...draftOf(K), options: { ...draftOf(K).options, mode: 'vacuum' } }, run: { ...r, modes: [...r.modes] } }));
+    expect(vac).not.toContain('data-clean-opt="wetness"');
+    expect(vac).toContain('data-clean-opt="suction"');
+    const mop = html(props({ draft: { ...draftOf(K), options: { ...draftOf(K).options, mode: 'mop' } }, run: { ...r, modes: [...r.modes] } }));
+    expect(mop).not.toContain('data-clean-opt="suction"');
+    expect(mop).toContain('data-clean-opt="wetness"');
   });
 
   it('options show only what the robot can do; "as set" names the setting', () => {

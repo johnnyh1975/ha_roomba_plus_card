@@ -159,6 +159,11 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
     ${optionsBlock(p)}`;
 }
 
+const SUCTION_KEY: Record<string, Parameters<typeof t>[1]> = {
+  low: 'clean.suctionLow', light: 'clean.suctionLight', normal: 'clean.suctionNormal', deep: 'clean.suctionDeep',
+};
+const suctionText = (lang: string, o: string) => SUCTION_KEY[o] ? t(lang, SUCTION_KEY[o]) : o;
+
 function chips<T extends string>(label: string, id: string, values: { v: T | null; text: string }[], current: T | null, attr: string): TemplateResult {
   return html`
     <div class="rpc-clean-option" role="group" aria-labelledby=${id}>
@@ -172,6 +177,9 @@ function optionsBlock(p: CleanDialogProps): TemplateResult {
   const { lang, run, draft } = p;
   const asSet = (now: string | null) => now ? t(lang, 'clean.asSetNamed', { value: now }) : t(lang, 'clean.asSet');
   const modeNow = run.currentMode ? t(lang, MODE_KEY[run.currentMode]) : null;
+  // v3.4 b4: the mode this run cleans in decides what else fits — no
+  // wetness when it only vacuums, no suction when it only mops.
+  const mode = draft.options.mode ?? run.currentMode;
   return html`
     ${run.modes.length ? chips(t(lang, 'clean.mode'), 'rpc-clean-mode',
       [{ v: null, text: asSet(modeNow) }, ...run.modes.map(m => ({ v: m, text: t(lang, MODE_KEY[m]) }))],
@@ -179,8 +187,13 @@ function optionsBlock(p: CleanDialogProps): TemplateResult {
     ${run.twoPass ? chips(t(lang, 'clean.passes'), 'rpc-clean-passes',
       [{ v: null, text: asSet(run.twoPassNow === null ? null : run.twoPassNow ? '2×' : '1×') }, { v: 'true' as const, text: '2×' }],
       draft.options.twoPass ? 'true' : null, 'twoPass') : nothing}
-    ${run.wetness ? chips(t(lang, 'clean.wetness'), 'rpc-clean-wetness',
-      [{ v: null, text: asSet(run.wetnessNow) }, { v: '1' as const, text: '1' }, { v: '2' as const, text: '2' }, { v: '3' as const, text: '3' }],
+    ${run.suction && mode !== 'mop' ? chips(t(lang, 'clean.suction'), 'rpc-clean-suction',
+      [{ v: null, text: asSet(run.suction.now ? suctionText(lang, run.suction.now) : null) },
+        ...run.suction.options.map(o => ({ v: o, text: suctionText(lang, o) }))],
+      draft.options.suction, 'suction') : nothing}
+    ${run.wetness && mode !== 'vacuum' ? chips(t(lang, 'clean.wetness'), 'rpc-clean-wetness',
+      [{ v: null, text: asSet(run.wetnessNow) },
+        ...(['1', '2', '3'] as const).slice(0, run.wetnessLevels).map(v => ({ v, text: v }))],
       draft.options.wetness, 'wetness') : nothing}
     ${run.smartScrub ? chips(t(lang, 'clean.smartScrub'), 'rpc-clean-scrub',
       [{ v: null, text: t(lang, 'clean.asSet') }, { v: 'true' as const, text: t(lang, 'settings.on') }],

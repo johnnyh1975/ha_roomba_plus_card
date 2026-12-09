@@ -40,7 +40,7 @@ import { isPureClickKey, clickReducer, ClickState, ClickPayload } from './click-
 import { t, resolveLang } from './i18n/index.js';
 import { planAction } from './action-plan.js';
 import { emptyDraft, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
-  setOption, setTab, fromNames, pickedList, request as draftRequest, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
+  setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
 import { renderCleanDialog, CLEAN_RUN_OP, PlanView } from './dialogs/clean-dialog.js';
 import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
@@ -1665,17 +1665,20 @@ class RoombaPlusCard extends HTMLElement {
    *  success; a refusal stays in it with the integration's reason. */
   private async runCleanRun(): Promise<void> {
     const segs = this.segs();
-    // Review b3 #11: smart scrub picked before the option went away
-    // (Roomba+ 4.9 says the robot cannot) is not sent.
-    const draft = this.draft.options.smartScrub && !cleanOptionsRole(this._hass, this.robotName).run.smartScrub
-      ? setOption(this.draft, 'smartScrub', null) : this.draft;
+    // Only what the robot is offered now and fits the run's mode (review b3
+    // #11, b4): see forRun.
+    const run = cleanOptionsRole(this._hass, this.robotName).run;
+    const draft = { ...this.draft, options: forRun(this.draft.options, run) };
     const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
     if (!req) return;
+    // v3.4 b4 (#67): the suction is a pick the next start carries.
+    const suction = draft.options.suction && run.suction ? { id: run.suction.id, option: draft.options.suction } : null;
     // R4: the state shown when the call goes out — that report predates it.
     const entity = this.activeRobot;
     const before = this._hass.states[entity];
     const startedAt = Date.now();
     const ok = await this.ops.run(CLEAN_RUN_OP, async () => {
+      if (suction) await callService(this._hass, 'select', 'select_option', { entity_id: suction.id, option: suction.option });
       await callService(this._hass, 'roomba_plus', req.service, req.data);
       return true;
     }, { describeError: e => describeServiceError(this._hass, e) });
