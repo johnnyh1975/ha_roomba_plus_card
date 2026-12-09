@@ -37,6 +37,26 @@ import {
   canEditPlans, dayConflicts, draftReady,
 } from '../schedules.js';
 
+/** b4 (Z5): a room or zone a Prime plan can clean. */
+export interface PlanRoomOption { name: string; kind: 'room' | 'zone'; map: string | null }
+
+const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+const FREQ_KEY: Record<string, Parameters<typeof t>[1]> = {
+  weekly: 'plan.weekly', bi_weekly: 'plan.biWeekly', monthly: 'plan.monthly', once: 'plan.once',
+};
+
+/**
+ * The rooms a plan can take: those on the plan's map — the floor of the
+ * rooms it has (Roomba+ refuses rooms of two maps). A new plan, or one
+ * whose rooms the list does not place: the robot's floor, else all.
+ */
+export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, robotMap: string | null): PlanRoomOption[] {
+  const byName = new Map(options.map(o => [o.name, o]));
+  const planMap = draft.more.rooms.map(r => byName.get(r.name)?.map).find(m => !!m) ?? null;
+  const map = planMap ?? robotMap;
+  return map ? options.filter(o => !o.map || o.map === map) : options;
+}
+
 /** What the card shows after a write (Z6). */
 export type PlanNote =
   | { kind: 'saved'; what?: string } | { kind: 'deleted' } | { kind: 'unconfirmed' }
@@ -71,6 +91,10 @@ export interface PlanProps {
   /** b3: the last write is still waiting for the robot (Classic waits up to 10 s). */
   slow?: (key: string) => boolean;
   note?: PlanNote | null;
+  /** b4 (Z5), Prime: the rooms and zones a plan can clean, with the map
+   *  (floor) each is on, from the robot's room list, and the robot's map. */
+  planRooms?: PlanRoomOption[];
+  robotMap?: string | null;
   /** Several Prime robots in Home Assistant: their home's plans are listed
    *  for each, and the card cannot tell whose a plan is — it only shows
    *  (review b3 #3, until the integration says, I30). */
@@ -226,6 +250,60 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
   ${open ? editor(props, p) : nothing}`;
 }
 
+/**
+ * b4 (Z5), Prime: rooms (in clean order), how often, wetness and name —
+ * each only where the format keeps it (`limits`). A whole-home plan stays
+ * whole home (Roomba+ does not turn one into a room plan); a room plan
+ * keeps at least one room.
+ */
+function moreFields(props: PlanProps, draft: PlanDraft, isNew: boolean, busy: boolean): TemplateResult | typeof nothing {
+  const { lang } = props;
+  const L = props.set?.limits;
+  if (!L) return nothing;
+  const m = draft.more;
+  const wholeHome = !isNew && draft.was!.more.rooms.length === 0;
+  const robotMap = typeof props.robotMap === 'string' ? props.robotMap : null;
+  const choices = L.rooms && !wholeHome ? roomChoices(props.planRooms ?? [], draft, robotMap) : [];
+  const picked = new Map(m.rooms.map((r, i) => [r.name, i + 1]));
+  // Rooms the plan has that the list does not show (another floor, or a
+  // name the list spells otherwise) stay, and can be taken out.
+  const extra = m.rooms.filter(r => !choices.some(c => c.name === r.name));
+  const roomBtn = (name: string) => {
+    const n = picked.get(name);
+    return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
+      aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${name}</button>`;
+  };
+  const freqs = L.frequency.length > 1 ? L.frequency : [];
+  const showWet = L.padWetness && !isNew && draft.was!.more.padWetness !== null;
+  return html`
+    ${L.rooms ? html`<div class="rpc-plan-field">
+      <span class="rpc-schedule-label" id="rpc-plan-rooms-label">${t(lang, 'plan.rooms')}</span>
+      ${wholeHome ? html`<div class="rpc-plan-hint">${t(lang, 'plan.wholeHome')} · ${t(lang, 'plan.wholeHomeStays')}</div>`
+        : html`<div class="rpc-plan-room-picks" role="group" aria-labelledby="rpc-plan-rooms-label">
+            ${[...extra.map(r => r.name), ...choices.map(c => c.name)].map(roomBtn)}
+          </div>`}
+    </div>` : nothing}
+    ${freqs.length ? html`<div class="rpc-plan-field">
+      <span class="rpc-schedule-label" id="rpc-plan-freq-label">${t(lang, 'plan.frequency')}</span>
+      <div class="rpc-plan-chips" role="group" aria-labelledby="rpc-plan-freq-label">
+        ${freqs.map(f => html`<button class="rpc-pass-chip${m.frequency === f ? ' rpc-pass-chip--selected' : ''}" data-plan-freq=${f}
+          aria-pressed=${m.frequency === f ? 'true' : 'false'} ?disabled=${busy}>${cap(FREQ_KEY[f] ? t(lang, FREQ_KEY[f]) : f)}</button>`)}
+      </div>
+    </div>` : nothing}
+    ${showWet ? html`<div class="rpc-plan-field">
+      <span class="rpc-schedule-label" id="rpc-plan-wet-label">${t(lang, 'clean.wetness')}</span>
+      <div class="rpc-plan-chips" role="group" aria-labelledby="rpc-plan-wet-label">
+        ${[1, 2, 3].map(v => html`<button class="rpc-pass-chip${m.padWetness === v ? ' rpc-pass-chip--selected' : ''}" data-plan-wet=${String(v)}
+          aria-pressed=${m.padWetness === v ? 'true' : 'false'} ?disabled=${busy}>${v}</button>`)}
+      </div>
+    </div>` : nothing}
+    ${L.name ? html`<label class="rpc-plan-field">
+      <span class="rpc-schedule-label">${t(lang, 'plan.name')}</span>
+      <input class="rpc-plan-name-input" type="text" maxlength="40" data-plan-name .value=${m.name} ?disabled=${busy}
+        placeholder=${t(lang, 'plan.namePlaceholder')}>
+    </label>` : nothing}`;
+}
+
 /** "Mon 08:00, Fri" — the days a Classic plan would take from another. */
 function conflictText(list: { day: Weekday; time: string | null; off: boolean }[], locale: string, lang: string): string {
   return list.map(c => `${dayName(c.day, locale)}${c.time ? ` ${clock(c.time, locale)}` : ''}${c.off ? ` (${t(lang, 'settings.off')})` : ''}`).join(', ');
@@ -276,8 +354,9 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
         <span aria-hidden="true">${draft.enabled ? '●' : '○'}</span> ${t(lang, draft.enabled ? 'settings.on' : 'settings.off')}
       </button>
     </div>` : nothing}
+    ${moreFields(props, draft, isNew, busy)}
     ${set.limits?.onePerDay ? html`<div class="rpc-plan-hint">${t(lang, 'plan.onePerDay')}</div>` : nothing}
-    ${isNew && set.limits?.rooms ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
+    ${isNew && set.limits?.rooms && !draft.more.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
     ${isNew && set.hold?.on && set.hold.byPresence ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newWhilePaused')}</div>` : nothing}
     ${conflicts.length ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.replaces', { days: conflictText(conflicts, locale, lang) })}</div>` : nothing}
     ${props.writeError ? html`<div class="rpc-send-error" role="alert">${props.writeError}</div>`

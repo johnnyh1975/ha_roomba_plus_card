@@ -40,9 +40,22 @@ A **Classic** robot keeps one run a weekday. The card says so, and when the days
 
 After saving or deleting, the card reads the plans again. When the robot stored something other than what you sent, the line above the plans says what it stored; when it has not confirmed the change yet — or still lists a deleted plan — it says that, and the list shows what the robot reports. *Saved* and *Deleted* go after a few seconds; the other lines stay until you open a plan again. A change the integration turns down stays open with its reason in your language.
 
-<img src="../images/plan-edit-prime.png" alt="A new plan for a Prime robot: time 9:00 AM, Tuesday and Thursday picked, and the note that a new plan runs weekly and cleans what one of your plans cleans, with Save and Cancel" width="420">
+### Rooms, how often, wetness and name (Prime)
 
-What a plan cleans, how often and its name are kept as they are; change them in the iRobot app. On **Prime** the integration makes a new plan from one of your plans: it runs weekly and cleans what that plan cleans — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
+**Applies to:** Prime, with Roomba+ 4.9 or later.
+
+<img src="../images/plan-edit-prime.png" alt="A Prime plan opened in the Plan tab: time, days, the rooms Kitchen and Hallway picked as 1 and 2 with the other rooms of that floor beside them, How often set to Weekly, Pad wetness 2 and the plan's name" width="420">
+
+A Prime plan opened shows more:
+
+- **Rooms** — the rooms and zones of the plan's floor; tap to add or take out, the numbers are the order it cleans them in. A plan keeps at least one room. A plan for the whole home stays one: Roomba+ does not turn it into a plan with rooms.
+- **How often** — weekly, every other week, monthly or once.
+- **Pad wetness** — where the plan mops.
+- **Name** — as the iRobot app shows it. Left empty, the name stays as it is.
+
+A **new** Prime plan is made by Roomba+ from one of your plans and runs weekly. Pick its rooms in the editor; without any, it cleans what that plan cleans — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
+
+A **Classic** plan has no rooms, frequency or name to change here: it cleans the whole home, weekly.
 
 ## Quiet hours
 

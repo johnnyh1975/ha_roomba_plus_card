@@ -325,3 +325,45 @@ describe('b3: the editor', () => {
     expect(out(props({ set: legacy, note: { kind: 'saved' } }))).toContain('>Saved.<');
   });
 });
+
+describe('b4: the Prime fields in the editor', () => {
+  const L = { onePerDay: false, enabled: true, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, padWetness: true };
+  const prime = set([plan({ id: 'A', name: 'Morning', rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }], padWetness: 2, frequency: 'weekly', switchId: 'switch.robo_schedule_a' }),
+    plan({ id: 'W', time: '12:00', rooms: [], switchId: 'switch.robo_schedule_w' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
+  const rooms = [{ name: 'Kitchen', kind: 'room' as const, map: 'Ground' }, { name: 'Hall', kind: 'room' as const, map: 'Ground' },
+    { name: 'Attic', kind: 'room' as const, map: 'Upstairs' }];
+  const dom = (p: PlanProps) => { const d = document.createElement('div'); render(renderPlanZone(p), d); return d; };
+  const draftA = () => draftFor(planRows(prime).find(r => rowKey(r) === 'A')!);
+
+  it('rooms of the plan\'s floor, picked ones numbered in order; how often; wetness; name', () => {
+    const d = dom(props({ set: prime, draft: draftA(), planRooms: rooms, robotMap: 'Upstairs' }));
+    const picks = [...d.querySelectorAll('[data-plan-room]')];
+    expect(picks.map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall']);   // not Attic: another floor
+    expect(picks[0].getAttribute('aria-pressed')).toBe('true');
+    expect(picks[0].textContent).toBe('1Kitchen');
+    expect([...d.querySelectorAll('[data-plan-freq]')].map(b => b.textContent)).toEqual(['Weekly', 'Every other week', 'Monthly', 'Once']);
+    expect(d.querySelector('[data-plan-freq="weekly"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(d.querySelector('[data-plan-wet="2"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect((d.querySelector('[data-plan-name]') as HTMLInputElement).value).toBe('Morning');
+  });
+  it('a whole-home plan stays one: no room picks', () => {
+    const w = draftFor(planRows(prime).find(r => rowKey(r) === 'W')!);
+    const d = dom(props({ set: prime, draft: w, planRooms: rooms }));
+    expect(d.querySelector('[data-plan-room]')).toBeNull();
+    expect(d.textContent).toContain('a whole-home plan stays one');
+  });
+  it('a new plan: rooms of the robot\'s floor; the template hint only until a room is picked', () => {
+    const fresh = draftFor(null);
+    const d = dom(props({ set: prime, draft: fresh, planRooms: rooms, robotMap: 'Upstairs' }));
+    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Attic']);
+    expect(d.textContent).toContain('cleans what one of your plans cleans');
+    const picked = dom(props({ set: prime, draft: { ...fresh, more: { ...fresh.more, rooms: [{ name: 'Attic', id: null }] } }, planRooms: rooms, robotMap: 'Upstairs' }));
+    expect(picked.textContent).not.toContain('cleans what one of your plans cleans');
+  });
+  it('Classic: none of these fields', () => {
+    const LC = { ...L, rooms: false, name: false, padWetness: false, frequency: ['weekly'], onePerDay: true };
+    const c = set([plan({ id: 'mon', days: ['mon'] })], { source: 'integration', format: 'classic_rooms', canCreate: true, limits: LC });
+    const d = dom(props({ set: c, draft: draftFor(planRows(c)[0]), planRooms: rooms }));
+    expect(d.querySelector('[data-plan-room], [data-plan-freq], [data-plan-wet], [data-plan-name]')).toBeNull();
+  });
+});

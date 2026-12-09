@@ -337,6 +337,21 @@ export function planRows(set: PlanSet): PlanRow[] {
 export const rowKey = (r: { ids: string[] }): string => r.ids.join(',');
 
 /** A plan being changed or made, as the card holds it. */
+/** A room of a plan in the editor: its name, and its id where the plan
+ *  has it (`map1/12`) — a room added in the editor goes by name, which
+ *  the integration finds on the plan's map (I28). */
+export interface DraftRoom { name: string; id: string | null }
+
+/** b4 (Z5), Prime: what a plan cleans and how it runs. */
+export interface PlanMore {
+  /** In clean order; [] = whole home (or, for a new plan, the rooms of
+   *  the plan Roomba+ starts it from). */
+  rooms: DraftRoom[];
+  name: string;
+  frequency: string | null;
+  padWetness: number | null;
+}
+
 export interface PlanDraft {
   /** `new`, or the row's key. */
   key: string;
@@ -344,15 +359,26 @@ export interface PlanDraft {
   time: string;
   days: Weekday[];
   enabled: boolean | null;
-  was: { time: string; days: Weekday[]; enabled: boolean | null } | null;
+  more: PlanMore;
+  was: { time: string; days: Weekday[]; enabled: boolean | null; more: PlanMore } | null;
 }
 
+const moreOf = (row: PlanRow | null): PlanMore => row
+  ? { rooms: (row.rooms ?? []).map(r => ({ name: r.name, id: r.id })), name: row.name ?? '', frequency: row.frequency, padWetness: row.padWetness }
+  : { rooms: [], name: '', frequency: 'weekly', padWetness: null };
+
 export function draftFor(row: PlanRow | null): PlanDraft {
-  if (!row) return { key: 'new', ids: [], time: '09:00', days: [], enabled: null, was: null };
+  if (!row) return { key: 'new', ids: [], time: '09:00', days: [], enabled: null, more: moreOf(null), was: null };
   const days = [...row.days];
   const time = row.time ?? '';
-  return { key: rowKey(row), ids: [...row.ids], time, days, enabled: row.enabled, was: { time, days: [...days], enabled: row.enabled } };
+  const more = moreOf(row);
+  return { key: rowKey(row), ids: [...row.ids], time, days, enabled: row.enabled, more,
+    was: { time, days: [...days], enabled: row.enabled, more: { ...more, rooms: [...more.rooms] } } };
 }
+
+const sameRooms = (a: DraftRoom[], b: DraftRoom[]) => a.length === b.length && a.every((r, i) => r.name === b[i].name);
+const sameMore = (a: PlanMore, b: PlanMore) => sameRooms(a.rooms, b.rooms) && a.name.trim() === b.name.trim()
+  && a.frequency === b.frequency && a.padWetness === b.padWetness;
 
 const HHMM_ONLY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -383,8 +409,14 @@ const sameDays = (a: Weekday[], b: Weekday[]) => a.length === b.length && a.ever
 export function draftReady(draft: PlanDraft): boolean {
   if (!HHMM_ONLY.test(draft.time) || !draft.days.length) return false;
   const w = draft.was;
-  return !w || w.time !== draft.time || !sameDays(w.days, draft.days) || w.enabled !== draft.enabled;
+  // A plan with rooms keeps at least one: Roomba+ does not turn a room
+  // plan into a whole-home one (schedule_whole_home_unsupported).
+  if (w && w.more.rooms.length > 0 && draft.more.rooms.length === 0) return false;
+  return !w || w.time !== draft.time || !sameDays(w.days, draft.days) || w.enabled !== draft.enabled || !sameMore(w.more, draft.more);
 }
+
+/** A room as the integration takes it: its id where known, else its name. */
+const roomRef = (r: DraftRoom) => r.id ?? r.name;
 
 export type ScheduleService = 'create_schedule' | 'update_schedule' | 'delete_schedule';
 export interface ScheduleCall { service: ScheduleService; data: Record<string, unknown> }
@@ -412,8 +444,21 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
   const time = `${draft.time}:00`;
   const days = WEEKDAYS.filter(d => draft.days.includes(d));
   const w = draft.was;
+  const L = set.limits;
+  const m = draft.more;
   if (!w) {
-    return [scheduleCall('create_schedule', { entity_id: vacuumId, days: days, time: time, replace_day: replace })];
+    // b4 (Z5): rooms, name, how often and wetness where the format has them
+    // (Prime); without rooms the new plan cleans what its template does.
+    const newRooms = L?.rooms && m.rooms.length ? m.rooms.map(roomRef) : undefined;
+    const newName = L?.name && m.name.trim() ? m.name.trim() : undefined;
+    const newFrequency = m.frequency && m.frequency !== 'weekly' && L?.frequency.includes(m.frequency) ? m.frequency : undefined;
+    const newWetness = L?.padWetness && m.padWetness !== null ? m.padWetness : undefined;
+    const call = scheduleCall('create_schedule', {
+      entity_id: vacuumId, days: days, time: time, replace_day: replace,
+      rooms: newRooms, name: newName, frequency: newFrequency, pad_wetness: newWetness,
+    });
+    for (const k of Object.keys(call.data)) if (call.data[k] === undefined) delete call.data[k];
+    return [call];
   }
   if (draft.ids.length === 1) {
     // What changed, else undefined (dropped below). Plain names in the call
@@ -422,9 +467,14 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const newDays = sameDays(w.days, days) ? undefined : days;
     const newTime = w.time !== draft.time ? time : undefined;
     const replaceDay = replace || undefined;
+    const newRooms = L?.rooms && m.rooms.length && !sameRooms(w.more.rooms, m.rooms) ? m.rooms.map(roomRef) : undefined;
+    const newName = L?.name && m.name.trim() && m.name.trim() !== w.more.name.trim() ? m.name.trim() : undefined;
+    const newFrequency = L?.frequency.includes(m.frequency ?? '') && m.frequency !== w.more.frequency ? m.frequency : undefined;
+    const newWetness = L?.padWetness && m.padWetness !== null && m.padWetness !== w.more.padWetness ? m.padWetness : undefined;
     const call = scheduleCall('update_schedule', {
       entity_id: vacuumId, schedule_id: draft.ids[0],
       days: newDays, time: newTime, enabled: newEnabled, replace_day: replaceDay,
+      rooms: newRooms, name: newName, frequency: newFrequency, pad_wetness: newWetness,
     });
     for (const k of Object.keys(call.data)) if (call.data[k] === undefined) delete call.data[k];
     return Object.keys(call.data).length > 2 ? [call] : [];
@@ -476,4 +526,25 @@ export function compareSaved(set: PlanSet, draft: PlanDraft, answer: SaveAnswer 
   const timeOk = time === null || time === draft.time;
   const daysOk = days === null || sameDays(days, expect);
   return timeOk && daysOk ? { kind: 'ok' } : { kind: 'differs', time, days: days ?? [] };
+}
+
+/** b4 (Z5): the rooms and zones a Prime plan can clean — the robot's room
+ *  list (`prime_zone_select`) with the map each is on (`segment_map`), and
+ *  the map the robot is on (`robot_on_map`). Classic: none (Roomba+ does
+ *  not write rooms to a Classic plan, `limits.rooms` false). */
+export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null }[]; robotMap: string | null } {
+  const sel = robot(hass, n).st('select', 'prime_zone_select');
+  if (!sel || sel.state === 'unavailable') return { options: [], robotMap: null };
+  const obj = (k: string): Record<string, unknown> => {
+    const v = sel.attributes?.[k];
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  };
+  const types = obj('segment_type');
+  const maps = obj('segment_map');
+  const names = Array.isArray(sel.attributes?.options) ? (sel.attributes.options as unknown[]).filter((o): o is string => typeof o === 'string') : [];
+  return {
+    options: names.map(name => ({ name, kind: types[name] === 'zone' ? 'zone' as const : 'room' as const,
+      map: typeof maps[name] === 'string' && maps[name] ? maps[name] as string : null })),
+    robotMap: typeof sel.attributes?.robot_on_map === 'string' ? sel.attributes.robot_on_map : null,
+  };
 }

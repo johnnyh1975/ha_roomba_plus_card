@@ -42,6 +42,7 @@ export type ClickActionKey =
   | 'diag-copy'
   | 'plan-retry'
   | 'plan-edit' | 'plan-new' | 'plan-day' | 'plan-enabled' | 'plan-save' | 'plan-cancel' | 'plan-delete'
+  | 'plan-room' | 'plan-freq' | 'plan-wet'
   | 'explain'
   | 'replay'
   | 'map'
@@ -101,6 +102,9 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-plan-edit]', 'plan-edit'],   // v3.4 b3 — a row opens its editor
   ['[data-plan-new]', 'plan-new'],
   ['[data-plan-day]', 'plan-day'],
+  ['[data-plan-room]', 'plan-room'], // v3.4 b4 — a Prime plan's rooms, how often, wetness
+  ['[data-plan-freq]', 'plan-freq'],
+  ['[data-plan-wet]', 'plan-wet'],
   ['[data-plan-enabled]', 'plan-enabled'],
   ['[data-plan-save]', 'plan-save'],
   ['[data-plan-cancel]', 'plan-cancel'],

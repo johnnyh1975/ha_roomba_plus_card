@@ -11,7 +11,7 @@ import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient, apiVersionSeen } from './mission-api.js';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite,
-  PlanDraft, Weekday, WEEKDAYS, planRows, rowKey, draftFor, draftReady, canEditPlans, saveCalls, deleteCalls,
+  PlanDraft, Weekday, WEEKDAYS, planRows, rowKey, draftFor, draftReady, canEditPlans, saveCalls, deleteCalls, planRoomOptions,
   compareSaved, ScheduleCall, SaveAnswer,
 } from './schedules.js';
 import type { PlanNote } from './zones/plan-zone.js';
@@ -65,7 +65,8 @@ const FOCUS_KEYS = [
   'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
   'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry',
-  'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time', 'data-attention', 'data-household-back',
+  'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time',
+  'data-plan-room', 'data-plan-freq', 'data-plan-wet', 'data-plan-name', 'data-attention', 'data-household-back',
   'data-robot-select', 'data-close', 'data-close-day', 'data-close-maint', 'data-hold-action',
   'data-clean-seg', 'data-clean-tab', 'data-clean-focus', 'data-clean-move', 'data-clean-opt', 'data-clean-open',
 ];
@@ -902,6 +903,10 @@ class RoombaPlusCard extends HTMLElement {
         slow: (k: string) => this.ops.slow(k),
         draft: this.planDraft, deleteArmed: this.planDeleteArmed, note: this.planNote,
         severalPrime: panelTab === 'plan' && this.severalPrimeRobots(),
+        ...(panelTab === 'plan' && this.planDraft ? (() => {
+          const o = planRoomOptions(this._hass, this.robotName);
+          return { planRooms: o.options, robotMap: o.robotMap };
+        })() : {}),
         writeError: err && err.key.startsWith('plan:') ? err.message : null,
       },
       care: {
@@ -1009,6 +1014,16 @@ class RoombaPlusCard extends HTMLElement {
   };
 
   private readonly handleDelegatedChange = (e: Event): void => {
+    // v3.4 b4 (Z5): the plan's name.
+    const nameInput = (e.target as Element | null)?.closest('[data-plan-name]') as HTMLInputElement | null;
+    if (nameInput) {
+      e.stopPropagation();
+      if (this.planDraft) {
+        this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, name: nameInput.value } };
+        this.requestUpdate();
+      }
+      return;
+    }
     // v3.4 b3: the time in the plan editor.
     const time = (e.target as Element | null)?.closest('[data-plan-time]') as HTMLInputElement | null;
     if (time) {
@@ -1357,6 +1372,31 @@ class RoombaPlusCard extends HTMLElement {
         if (!this.planDraft || !WEEKDAYS.includes(d)) return;
         const days = this.planDraft.days.includes(d) ? this.planDraft.days.filter(x => x !== d) : [...this.planDraft.days, d];
         this.planDraft = { ...this.planDraft, days: WEEKDAYS.filter(x => days.includes(x)) };
+        this.requestUpdate();
+        return;
+      }
+
+      // b4 (Z5): rooms in tap order, how often, wetness.
+      case 'plan-room': {
+        const name = ds.planRoom;
+        if (!this.planDraft || !name) return;
+        const m = this.planDraft.more;
+        const has = m.rooms.some(r => r.name === name);
+        const was = this.planDraft.was?.more.rooms.find(r => r.name === name);
+        const rooms = has ? m.rooms.filter(r => r.name !== name) : [...m.rooms, { name, id: was?.id ?? null }];
+        this.planDraft = { ...this.planDraft, more: { ...m, rooms } };
+        this.requestUpdate();
+        return;
+      }
+      case 'plan-freq':
+        if (!this.planDraft || !ds.planFreq) return;
+        this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, frequency: ds.planFreq } };
+        this.requestUpdate();
+        return;
+      case 'plan-wet': {
+        const v = Number(ds.planWet);
+        if (!this.planDraft || !(v >= 1 && v <= 3)) return;
+        this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, padWetness: v } };
         this.requestUpdate();
         return;
       }

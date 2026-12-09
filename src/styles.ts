@@ -567,6 +567,17 @@ export const STYLES = `
     border-color: transparent; font-weight: 600; }
   .rpc-plan-day:disabled { opacity: 0.45; cursor: default; }
   .rpc-plan-hint { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  /* v3.4 b4 (Z5) — a Prime plan's rooms, how often, name. */
+  .rpc-plan-room-picks, .rpc-plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rpc-plan-room { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border-radius: 18px;
+    font: inherit; font-size: var(--rpc-fs-m); border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff);
+    color: var(--primary-text-color); cursor: pointer; }
+  .rpc-plan-room--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); border-color: transparent; }
+  .rpc-plan-room:disabled { opacity: 0.45; cursor: default; }
+  .rpc-plan-room-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; font-size: var(--rpc-fs-s);
+    font-weight: 600; background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+  .rpc-plan-name-input { font: inherit; padding: 6px 8px; min-height: 40px; border-radius: 8px; border: 1px solid var(--rpc-ctl-border);
+    background: var(--card-background-color, #fff); color: var(--primary-text-color); max-width: 100%; box-sizing: border-box; }
   .rpc-plan-warn { font-size: var(--rpc-fs-m); color: var(--rpc-orange-text); }
   .rpc-plan-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .rpc-plan-editor-actions .rpc-plan-delete { margin-inline-start: auto; }

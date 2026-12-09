@@ -211,13 +211,12 @@ test('plan tab, changing a plan', async ({ page }) => {
   await shotCard(page, 'plan-edit');
 });
 
-// b3: a new Prime plan — the editor says it is made from one of your plans.
-test('plan tab, a new Prime plan', async ({ page }) => {
+// b4: a Prime plan opened — its rooms in order, how often, wetness, name.
+test('plan tab, a Prime plan opened', async ({ page }) => {
   await open(page, { robots: 'two', schedules: primeSchedules(),
     config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
-  await card(page).locator('[data-plan-new]').click();
-  await card(page).locator('[data-plan-day="tue"]').click();
-  await card(page).locator('[data-plan-day="thu"]').click();
+  await card(page).locator('[data-plan-edit="01AAA"]').click();
+  await card(page).locator('[data-plan-name]').waitFor();
   await shotCard(page, 'plan-edit-prime');
 });
 

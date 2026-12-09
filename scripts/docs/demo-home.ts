@@ -241,6 +241,10 @@ export function primeRows(): Row[] {
     ['switch.upstairs_schedule_01bbb', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Living room, Bedroom Sat 10:00' }],
     ['switch.upstairs_schedule_01ccc', 'prime_schedule', 'off', { friendly_name: 'Upstairs Schedule – Office Wed 14:00' }],
     ['binary_sensor.upstairs_prime_quiet_hours', 'prime_quiet_hours', 'off', { windows: [{ start: '22:00:00', end: '07:00:00', enabled: true }] }],
+    // v3.4 b4: the room list a plan picks from (one floor).
+    ['select.upstairs_prime_zone_select', 'prime_zone_select', 'Kitchen', {
+      options: ['Bedroom', 'Hallway', 'Kitchen', 'Living room', 'Office'],
+      segment_type: { Bedroom: 'room', Hallway: 'room', Kitchen: 'room', 'Living room': 'room', Office: 'room' } }],
   ];
 }
 
@@ -326,7 +330,8 @@ export function legacySchedules(): unknown {
 export function primeSchedules(): unknown {
   const room = (id: string, name: string) => ({ id: `map1/${id}`, name, kind: 'room' });
   const plan = (id: string, days: string[], time: string, enabled: boolean, rooms: unknown[]) => ({
-    id, enabled, name: null, days, time, frequency: 'weekly', rooms, mode: 'vacuum', pad_wetness: null,
+    id, enabled, name: id === '01AAA' ? 'Weekday mornings' : null, days, time, frequency: 'weekly', rooms,
+    mode: id === '01AAA' ? 'vacuum_and_mop' : 'vacuum', pad_wetness: id === '01AAA' ? 2 : null,
     switch: `switch.upstairs_schedule_${id.toLowerCase()}`, next_run: null, robot: 'own', robot_entity: null });
   return {
     format: 'prime', can_create: true, cannot_create_reason: null,

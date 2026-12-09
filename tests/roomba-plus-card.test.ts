@@ -1168,6 +1168,34 @@ describe('Plan tab (v3.4)', () => {
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Saved — cleans 2 rooms.');
     });
 
+    it('b4 (Z5): a Prime plan — a room added by name, how often, a new name — in one update', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.p': st('docked', { friendly_name: 'P' }), 'calendar.p_schedule': st('off'),
+        'select.p_prime_zone_select': st('Kitchen', { options: ['Kitchen', 'Hall'], segment_type: { Kitchen: 'room', Hall: 'room' } }) });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { id: '01A', confirmed: true, time: '09:00', days: ['mon'], ids: ['01A'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
+        limits: { one_per_day: false, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, pad_wetness: true, enabled: true },
+        schedules: [{ id: '01A', enabled: true, name: 'Morning', days: ['mon'], time: '09:00', frequency: 'weekly',
+          rooms: [{ id: 'map1/1', name: 'Kitchen', kind: 'room' }], robot: 'own', robot_entity: null }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.p', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', '01A');
+      await flush();
+      click(el, 'plan-room', 'data-plan-room', 'Hall');
+      click(el, 'plan-freq', 'data-plan-freq', 'bi_weekly');
+      await flush();
+      const name = el.shadowRoot!.querySelector('[data-plan-name]') as HTMLInputElement;
+      name.value = 'Kitchen and hall';
+      name.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: {
+        entity_id: 'vacuum.p', schedule_id: '01A', rooms: ['map1/1', 'Hall'], frequency: 'bi_weekly', name: 'Kitchen and hall' } });
+    });
+
     it('classic_rooms: Active in the editor switches a plan that is off back on', async () => {
       const calls: Record<string, unknown>[] = [];
       const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off') });

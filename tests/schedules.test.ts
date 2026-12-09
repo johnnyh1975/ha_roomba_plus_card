@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug,
-  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved,
+  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, planRoomOptions,
 } from '../src/schedules';
 import type { Plan, PlanLimits, PlanSet, Weekday } from '../src/schedules';
 
@@ -326,5 +326,51 @@ describe('I30: whose a plan is (Roomba+ 4.9.0b2)', () => {
       ['a', 'own', null], ['b', 'other', 'vacuum.upstairs'], ['c', null, null], ['d', null, null]]);
     const old = parseSchedules({ format: 'prime', schedules: [{ id: 'a', days: ['mon'], time: '09:00' }] })!;
     expect(old.plans[0].robot).toBeUndefined();
+  });
+});
+
+// ── b4 (Z5): a Prime plan's rooms, how often, wetness, name ────────────────
+describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
+  const V = `vacuum.${n}`;
+  const LIM: PlanLimits = { onePerDay: false, enabled: true, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, padWetness: true };
+  const p = (over: Partial<Plan>): Plan => ({ id: 'A', enabled: true, name: 'Kitchen mornings', days: ['mon'], time: '09:00', frequency: 'weekly',
+    rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }, { id: 'm1/2', name: 'Hall', kind: 'room' }], mode: 'vacuum_and_mop', padWetness: 2,
+    switchId: 'switch.robo_schedule_a', nextRun: null, ...over });
+  const S = (plans: Plan[]): PlanSet => ({ source: 'integration', format: 'prime', canCreate: true, cannotCreateReason: null, limits: LIM, plans, quietHours: [] });
+  const set = S([p({})]);
+  const d0 = () => draftFor(planRows(set)[0]);
+
+  it('only what changed is sent: rooms by id where the plan has them, by name where added, in tap order', () => {
+    const d = d0();
+    const more = { ...d.more, rooms: [d.more.rooms[1], { name: 'Bath', id: null }] };
+    expect(saveCalls(set, { ...d, more }, V)).toEqual([{ service: 'update_schedule', data: { entity_id: V, schedule_id: 'A', rooms: ['m1/2', 'Bath'] } }]);
+    expect(saveCalls(set, { ...d, more: { ...d.more, frequency: 'bi_weekly', padWetness: 3, name: '  Late kitchen ' } }, V)[0].data)
+      .toEqual({ entity_id: V, schedule_id: 'A', frequency: 'bi_weekly', pad_wetness: 3, name: 'Late kitchen' });
+    expect(saveCalls(set, d, V)).toEqual([]);
+  });
+  it('a room plan keeps a room; a cleared name is not sent (Roomba+ keeps it)', () => {
+    const d = d0();
+    expect(draftReady({ ...d, more: { ...d.more, rooms: [] } })).toBe(false);
+    expect(draftReady({ ...d, more: { ...d.more, name: '' } })).toBe(true);
+    expect(saveCalls(set, { ...d, more: { ...d.more, name: '' } }, V)).toEqual([]);
+  });
+  it('a new plan with rooms, a name and how often; without rooms it cleans what its template does', () => {
+    const fresh = { ...draftFor(null), days: ['tue'] as Weekday[] };
+    expect(saveCalls(set, { ...fresh, more: { ...fresh.more, rooms: [{ name: 'Bath', id: null }], name: 'Bath', frequency: 'monthly' } }, V)[0].data)
+      .toEqual({ entity_id: V, days: ['tue'], time: '09:00:00', replace_day: false, rooms: ['Bath'], name: 'Bath', frequency: 'monthly' });
+    expect(saveCalls(set, fresh, V)[0].data).toEqual({ entity_id: V, days: ['tue'], time: '09:00:00', replace_day: false });
+  });
+  it('a format without these fields sends none of them (Classic)', () => {
+    const classic: PlanSet = { ...set, format: 'classic_rooms', limits: { ...LIM, rooms: false, name: false, padWetness: false, frequency: ['weekly'], onePerDay: true } };
+    const d = d0();
+    expect(saveCalls(classic, { ...d, more: { ...d.more, rooms: [d.more.rooms[0]], name: 'x', frequency: 'monthly', padWetness: 1 } }, V)).toEqual([]);
+  });
+  it('the robot\'s room list with each entry\'s map, and the map the robot is on', () => {
+    const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: st('Kitchen', {
+      options: ['Kitchen', 'Rug', 'Attic'], segment_type: { Kitchen: 'room', Rug: 'zone', Attic: 'room' },
+      segment_map: { Kitchen: 'Ground', Rug: 'Ground', Attic: 'Upstairs' }, robot_on_map: 'Ground' }) });
+    expect(planRoomOptions(hass, n)).toEqual({ robotMap: 'Ground', options: [
+      { name: 'Kitchen', kind: 'room', map: 'Ground' }, { name: 'Rug', kind: 'zone', map: 'Ground' }, { name: 'Attic', kind: 'room', map: 'Upstairs' }] });
+    expect(planRoomOptions(makeHass({ [`vacuum.${n}`]: st('docked') }), n)).toEqual({ options: [], robotMap: null });
   });
 });

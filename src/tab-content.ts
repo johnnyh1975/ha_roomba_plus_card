@@ -21,7 +21,7 @@ import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, re
 import type { MaintItem } from './maintenance.js';
 import { renderPlanZone } from './zones/plan-zone.js';
 import type { PlanSet, PlanDraft } from './schedules.js';
-import type { PlanNote } from './zones/plan-zone.js';
+import type { PlanNote, PlanRoomOption } from './zones/plan-zone.js';
 import { firstWeekdayIndex } from './heatmap.js';
 import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
@@ -77,6 +77,7 @@ export interface TabContentContext {
     /** v3.4 b3: the editor. */
     slow?: (key: string) => boolean; draft?: PlanDraft | null; deleteArmed?: boolean; note?: PlanNote | null; writeError?: string | null;
     severalPrime?: boolean;
+    planRooms?: PlanRoomOption[]; robotMap?: string | null;
   };
 
   // settings state
@@ -160,7 +161,8 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
         error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
         robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
         slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
-        note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false });
+        note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false,
+        planRooms: ctx.plan?.planRooms ?? [], robotMap: ctx.plan?.robotMap ?? null });
     }
 
     case 'settings':
