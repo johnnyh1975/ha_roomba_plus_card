@@ -343,15 +343,21 @@ describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
   it('only what changed is sent: rooms by id where the plan has them, by name where added, in tap order', () => {
     const d = d0();
     const more = { ...d.more, rooms: [d.more.rooms[1], { name: 'Bath', id: null }] };
-    expect(saveCalls(set, { ...d, more }, V)).toEqual([{ service: 'update_schedule', data: { entity_id: V, schedule_id: 'A', rooms: ['m1/2', 'Bath'] } }]);
+    // The plan's wetness goes along with changed rooms, so the added room
+    // has it too (review b4 #6).
+    expect(saveCalls(set, { ...d, more }, V)).toEqual([{ service: 'update_schedule', data: { entity_id: V, schedule_id: 'A', rooms: ['m1/2', 'Bath'], pad_wetness: 2 } }]);
+    const dry = S([p({ padWetness: null, mode: 'vacuum' })]);
+    const dd = draftFor(planRows(dry)[0]);
+    expect(saveCalls(dry, { ...dd, more: { ...dd.more, rooms: [dd.more.rooms[0]] } }, V)[0].data).toEqual({ entity_id: V, schedule_id: 'A', rooms: ['m1/1'] });
     expect(saveCalls(set, { ...d, more: { ...d.more, frequency: 'bi_weekly', padWetness: 3, name: '  Late kitchen ' } }, V)[0].data)
       .toEqual({ entity_id: V, schedule_id: 'A', frequency: 'bi_weekly', pad_wetness: 3, name: 'Late kitchen' });
     expect(saveCalls(set, d, V)).toEqual([]);
   });
-  it('a room plan keeps a room; a cleared name is not sent (Roomba+ keeps it)', () => {
+  it('a room plan keeps a room; a cleared name is no change (Roomba+ keeps it)', () => {
     const d = d0();
     expect(draftReady({ ...d, more: { ...d.more, rooms: [] } })).toBe(false);
-    expect(draftReady({ ...d, more: { ...d.more, name: '' } })).toBe(true);
+    // Review b4 #7: nothing to save, and Save does not light up for it.
+    expect(draftReady({ ...d, more: { ...d.more, name: '  ' } })).toBe(false);
     expect(saveCalls(set, { ...d, more: { ...d.more, name: '' } }, V)).toEqual([]);
   });
   it('a new plan with rooms, a name and how often; without rooms it cleans what its template does', () => {
@@ -365,12 +371,18 @@ describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
     const d = d0();
     expect(saveCalls(classic, { ...d, more: { ...d.more, rooms: [d.more.rooms[0]], name: 'x', frequency: 'monthly', padWetness: 1 } }, V)).toEqual([]);
   });
-  it('the robot\'s room list with each entry\'s map, and the map the robot is on', () => {
-    const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: st('Kitchen', {
+  it('the robot\'s room list with each entry\'s map, and how many maps it has', () => {
+    const zones = st('Kitchen', {
       options: ['Kitchen', 'Rug', 'Attic'], segment_type: { Kitchen: 'room', Rug: 'zone', Attic: 'room' },
-      segment_map: { Kitchen: 'Ground', Rug: 'Ground', Attic: 'Upstairs' }, robot_on_map: 'Ground' }) });
-    expect(planRoomOptions(hass, n)).toEqual({ robotMap: 'Ground', options: [
+      segment_map: { Kitchen: 'Ground', Rug: 'Ground', Attic: 'Upstairs' }, robot_on_map: 'Ground' });
+    const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: zones,
+      [`select.${n}_prime_map`]: st('follow_robot', { options: ['follow_robot', 'Ground', 'Upstairs'] }) });
+    expect(planRoomOptions(hass, n)).toEqual({ mapCount: 2, options: [
       { name: 'Kitchen', kind: 'room', map: 'Ground' }, { name: 'Rug', kind: 'zone', map: 'Ground' }, { name: 'Attic', kind: 'room', map: 'Upstairs' }] });
-    expect(planRoomOptions(makeHass({ [`vacuum.${n}`]: st('docked') }), n)).toEqual({ options: [], robotMap: null });
+    // The map select has not read the maps, or is missing: not known.
+    const unread = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: zones,
+      [`select.${n}_prime_map`]: st('follow_robot', { options: ['follow_robot'] }) });
+    expect(planRoomOptions(unread, n).mapCount).toBeNull();
+    expect(planRoomOptions(makeHass({ [`vacuum.${n}`]: st('docked') }), n)).toEqual({ options: [], mapCount: null });
   });
 });

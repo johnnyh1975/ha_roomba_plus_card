@@ -300,7 +300,18 @@ describe('b3: the editor', () => {
     const d = dom(props({ set: unknown, severalPrime: true }));
     expect([...d.querySelectorAll('[data-plan-edit]')].map(b => b.getAttribute('data-plan-edit'))).toEqual(['N', 'H']);
     expect(d.textContent).not.toContain('With several Prime robots');
-    expect(d.querySelector('[data-plan-new]')).not.toBeNull();
+    // Review b4 #3: a new plan starts from one of this robot's plans —
+    // without one that is surely its own, none here.
+    expect(d.querySelector('[data-plan-new]')).toBeNull();
+    const withOwn = set([...unknown.plans, plan({ id: 'O', time: '14:00', robot: 'own' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    expect(dom(props({ set: withOwn, severalPrime: true })).querySelector('[data-plan-new]')).not.toBeNull();
+    // A `null` plan keeps its rooms: it may be on another robot's map.
+    const roomy = set([plan({ id: 'N', robot: null, rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }] })],
+      { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    const opts = [{ name: 'Kitchen', kind: 'room' as const, map: 'Ground' }, { name: 'Hall', kind: 'room' as const, map: 'Ground' }];
+    const open = (several: boolean) => dom(props({ set: roomy, severalPrime: several, draft: draftFor(planRows(roomy)[0]), planRooms: opts, mapCount: 1 }));
+    expect([...open(true).querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen']);
+    expect([...open(false).querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall']);
     // Roomba+ 4.9.0b1: no field at all — shown, not changed, and said why.
     const old = set([plan({ id: 'A' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
     const o = dom(props({ set: old, severalPrime: true }));
@@ -336,29 +347,89 @@ describe('b4: the Prime fields in the editor', () => {
   const draftA = () => draftFor(planRows(prime).find(r => rowKey(r) === 'A')!);
 
   it('rooms of the plan\'s floor, picked ones numbered in order; how often; wetness; name', () => {
-    const d = dom(props({ set: prime, draft: draftA(), planRooms: rooms, robotMap: 'Upstairs' }));
+    const d = dom(props({ set: prime, draft: draftA(), planRooms: rooms, mapCount: 2, wetnessLevels: 3 }));
     const picks = [...d.querySelectorAll('[data-plan-room]')];
     expect(picks.map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall']);   // not Attic: another floor
     expect(picks[0].getAttribute('aria-pressed')).toBe('true');
-    expect(picks[0].textContent).toBe('1Kitchen');
+    // The number is seen; a screen reader hears the name, then the place.
+    expect(picks[0].querySelector('[aria-hidden="true"]')!.textContent).toBe('1');
+    expect(picks[0].textContent).toBe('1Kitchen, 1');
     expect([...d.querySelectorAll('[data-plan-freq]')].map(b => b.textContent)).toEqual(['Weekly', 'Every other week', 'Monthly', 'Once']);
     expect(d.querySelector('[data-plan-freq="weekly"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(d.querySelector('[data-plan-wet="2"]')!.getAttribute('aria-pressed')).toBe('true');
     expect((d.querySelector('[data-plan-name]') as HTMLInputElement).value).toBe('Morning');
   });
+  // Review b4 #1: Roomba+ places a room sent by name on the plan's map by
+  // its number — a room of another floor would become another room.
+  it('several maps: rooms only from the plan\'s own floor; none where that floor is not known', () => {
+    const upstairsOnly = [{ name: 'Attic', kind: 'room' as const, map: 'Upstairs' }];
+    const d = dom(props({ set: prime, draft: draftA(), planRooms: upstairsOnly, mapCount: 2 }));
+    const picks = [...d.querySelectorAll('[data-plan-room]')] as HTMLButtonElement[];
+    expect(picks.map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen']);   // its own room stays
+    expect(d.textContent).toContain('Can’t change rooms here');
+    // Map names unread: not known either, even if a room has none.
+    const unnamed = rooms.map(r => ({ ...r, map: null }));
+    expect([...dom(props({ set: prime, draft: draftA(), planRooms: unnamed, mapCount: null })).querySelectorAll('[data-plan-room]')]
+      .map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen']);
+    // One map: every room is on the plan's.
+    expect([...dom(props({ set: prime, draft: draftA(), planRooms: unnamed, mapCount: 1 })).querySelectorAll('[data-plan-room]')]
+      .map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall', 'Attic']);
+  });
+  it('a room taken out can be put back, where no others can be added', () => {
+    const upstairsOnly = [{ name: 'Attic', kind: 'room' as const, map: 'Upstairs' }];
+    const a = draftA();
+    const d = dom(props({ set: prime, draft: { ...a, more: { ...a.more, rooms: [] } }, planRooms: upstairsOnly, mapCount: 2 }));
+    const kitchen = d.querySelector('[data-plan-room="Kitchen"]') as HTMLButtonElement;
+    expect(kitchen.getAttribute('aria-pressed')).toBe('false');
+    expect(kitchen.disabled).toBe(false);
+  });
+  // Review b4 #2: a zone by name is found only among the last command's.
+  it('zones: only those the plan has', () => {
+    const withZone = [...rooms.slice(0, 2), { name: 'Rug', kind: 'zone' as const, map: 'Ground' }, { name: 'Sofa', kind: 'zone' as const, map: 'Ground' }];
+    const zp = set([plan({ id: 'Z', rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }, { id: 'm1/zid_3', name: 'Rug', kind: 'zone' }], switchId: 'switch.robo_schedule_z' })],
+      { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    const d = dom(props({ set: zp, draft: draftFor(planRows(zp)[0]), planRooms: withZone, mapCount: 1 }));
+    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall', 'Rug']);
+  });
+  it('a room without a name shows as its number, not its id', () => {
+    const np = set([plan({ id: 'U', rooms: [{ id: 'm1/12', name: 'm1/12', kind: 'room' }], switchId: 'switch.robo_schedule_u' })],
+      { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    const b = dom(props({ set: np, draft: draftFor(planRows(np)[0]), planRooms: [], mapCount: 1 })).querySelector('[data-plan-room]')!;
+    expect(b.textContent).toContain('#12');
+    expect(b.textContent).not.toContain('m1/');
+  });
   it('a whole-home plan stays one: no room picks', () => {
     const w = draftFor(planRows(prime).find(r => rowKey(r) === 'W')!);
-    const d = dom(props({ set: prime, draft: w, planRooms: rooms }));
+    const d = dom(props({ set: prime, draft: w, planRooms: rooms, mapCount: 1 }));
     expect(d.querySelector('[data-plan-room]')).toBeNull();
-    expect(d.textContent).toContain('a whole-home plan stays one');
+    expect(d.textContent).toContain('rooms can’t be added to it here');
   });
-  it('a new plan: rooms of the robot\'s floor; the template hint only until a room is picked', () => {
+  it('a new plan: rooms only with one map and a plan with rooms; the template hint only until a room is picked', () => {
     const fresh = draftFor(null);
-    const d = dom(props({ set: prime, draft: fresh, planRooms: rooms, robotMap: 'Upstairs' }));
-    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Attic']);
+    const one = rooms.map(r => ({ ...r, map: null }));
+    const d = dom(props({ set: prime, draft: fresh, planRooms: one, mapCount: 1 }));
+    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall', 'Attic']);
     expect(d.textContent).toContain('cleans what one of your plans cleans');
-    const picked = dom(props({ set: prime, draft: { ...fresh, more: { ...fresh.more, rooms: [{ name: 'Attic', id: null }] } }, planRooms: rooms, robotMap: 'Upstairs' }));
+    const picked = dom(props({ set: prime, draft: { ...fresh, more: { ...fresh.more, rooms: [{ name: 'Attic', id: null }] } }, planRooms: one, mapCount: 1 }));
     expect(picked.textContent).not.toContain('cleans what one of your plans cleans');
+    // Several maps: which floor the new plan is on is not known.
+    expect(dom(props({ set: prime, draft: fresh, planRooms: rooms, mapCount: 2 })).querySelector('[data-plan-room]')).toBeNull();
+    // Review b4 #4: only whole-home plans — Roomba+ refuses rooms on a copy of one.
+    const whole = set([plan({ id: 'W', rooms: [], switchId: 'switch.robo_schedule_w' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    expect(dom(props({ set: whole, draft: fresh, planRooms: one, mapCount: 1 })).querySelector('[data-plan-room]')).toBeNull();
+  });
+  // Review b4 #6: wetness only where the plan mops, up to the robot's levels.
+  it('wetness: where the plan mops, up to the robot\'s levels', () => {
+    const wet = (over: Partial<Plan>, levels: number) => {
+      const s2 = set([plan({ id: 'A', rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }], padWetness: 2, switchId: 'switch.robo_schedule_a', ...over })],
+        { source: 'integration', format: 'prime', canCreate: true, limits: L });
+      return [...dom(props({ set: s2, draft: draftFor(planRows(s2)[0]), planRooms: rooms, mapCount: 1, wetnessLevels: levels }))
+        .querySelectorAll('[data-plan-wet]')].map(b => b.getAttribute('data-plan-wet'));
+    };
+    expect(wet({ mode: 'vacuum_and_mop' }, 3)).toEqual(['1', '2', '3']);
+    expect(wet({ mode: 'mop' }, 2)).toEqual(['1', '2']);
+    expect(wet({ mode: 'vacuum' }, 3)).toEqual([]);
+    expect(wet({ mode: 'mop' }, 0)).toEqual([]);   // the robot has not said
   });
   it('Classic: none of these fields', () => {
     const LC = { ...L, rooms: false, name: false, padWetness: false, frequency: ['weekly'], onePerDay: true };

@@ -132,8 +132,6 @@ export function numberOf(d: CleanDraft, key: string, segments: Segment[]): numbe
 export interface CleanRequest {
   service: 'clean_room' | 'clean_zone';
   data: Record<string, unknown>;
-  /** v3.4 b4: the suction to pick on the select just before the start. */
-  suction?: { id: string; option: string };
   /** The names in run order, for the button and the active run. */
   names: string[];
 }

@@ -569,7 +569,7 @@ export const STYLES = `
   .rpc-plan-hint { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   /* v3.4 b4 (Z5) — a Prime plan's rooms, how often, name. */
   .rpc-plan-room-picks, .rpc-plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .rpc-plan-room { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border-radius: 18px;
+  .rpc-plan-room { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border-radius: 18px;
     font: inherit; font-size: var(--rpc-fs-m); border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff);
     color: var(--primary-text-color); cursor: pointer; }
   .rpc-plan-room--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); border-color: transparent; }

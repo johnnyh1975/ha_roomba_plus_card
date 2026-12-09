@@ -439,6 +439,26 @@ describe('suction and wetness for this run (Prime)', () => {
     expect(calls.map(c => c[1])).toEqual([expect.stringMatching(/^clean_(room|zone)$/)]);
     expect(calls[0][2]).not.toHaveProperty('pad_wetness');
   });
+  // Review b4 #5: the pick is a setting of the select, made before the
+  // start; a refused start leaves it — the guide says so.
+  it('a refused start: the suction pick was made, the refusal is shown', async () => {
+    const calls: unknown[][] = [];
+    const hass = twoRobots({ callService: (async (...a: unknown[]) => {
+      calls.push(a);
+      if (a[0] === 'roomba_plus') throw new Error('The robot is busy');
+    }) as HomeAssistant['callService'] });
+    hass.states['vacuum.a'] = st('docked', { friendly_name: 'A' });
+    hass.states['sensor.a_prime_mission_status'] = st('idle');
+    hass.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
+    hass.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    tapRoom(el, 'Kitchen');
+    el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep' } };
+    await el.runCleanRun().catch(() => undefined);
+    await flush();
+    expect(calls.map(c => c[0])).toEqual(['select', 'roomba_plus']);
+    expect(el.shadowRoot!.textContent).toContain('The robot is busy');
+  });
 });
 
 describe('attention chip (U1, U21)', () => {
@@ -1171,7 +1191,8 @@ describe('Plan tab (v3.4)', () => {
     it('b4 (Z5): a Prime plan — a room added by name, how often, a new name — in one update', async () => {
       const calls: Record<string, unknown>[] = [];
       const hass = makeHass({ 'vacuum.p': st('docked', { friendly_name: 'P' }), 'calendar.p_schedule': st('off'),
-        'select.p_prime_zone_select': st('Kitchen', { options: ['Kitchen', 'Hall'], segment_type: { Kitchen: 'room', Hall: 'room' } }) });
+        'select.p_prime_zone_select': st('Kitchen', { options: ['Kitchen', 'Hall'], segment_type: { Kitchen: 'room', Hall: 'room' } }),
+        'select.p_prime_map': st('follow_robot', { options: ['follow_robot', 'Home'] }) });
       const ws = entryWS();
       hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
         ? (calls.push(msg), { response: { id: '01A', confirmed: true, time: '09:00', days: ['mon'], ids: ['01A'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
@@ -1183,17 +1204,45 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', '01A');
       await flush();
+      // One map: the robot's rooms are the plan's floor.
+      expect(el.shadowRoot!.querySelector('[data-plan-room="Hall"]')).not.toBeNull();
       click(el, 'plan-room', 'data-plan-room', 'Hall');
       click(el, 'plan-freq', 'data-plan-freq', 'bi_weekly');
+      // Kitchen out and back in: it is sent by its id again, not its name.
+      click(el, 'plan-room', 'data-plan-room', 'Kitchen');
+      click(el, 'plan-room', 'data-plan-room', 'Kitchen');
       await flush();
+      // Review b4 #8: typed and saved at once, without leaving the field.
       const name = el.shadowRoot!.querySelector('[data-plan-name]') as HTMLInputElement;
       name.value = 'Kitchen and hall';
-      name.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      name.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(calls).toHaveLength(1);
       expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: {
-        entity_id: 'vacuum.p', schedule_id: '01A', rooms: ['map1/1', 'Hall'], frequency: 'bi_weekly', name: 'Kitchen and hall' } });
+        entity_id: 'vacuum.p', schedule_id: '01A', rooms: ['Hall', 'map1/1'], frequency: 'bi_weekly', name: 'Kitchen and hall' } });
+    });
+
+    it('b4: the wetness of a mopping plan, up to the robot\'s levels', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.p': st('docked', { friendly_name: 'P', pad_wetness_levels: 2 }), 'calendar.p_schedule': st('off'),
+        'sensor.p_prime_mission_status': st('idle') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { id: '01A', confirmed: true, time: '09:00', days: ['mon'], ids: ['01A'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
+        limits: { one_per_day: false, rooms: true, frequency: ['weekly'], name: true, pad_wetness: true, enabled: true },
+        schedules: [{ id: '01A', enabled: true, days: ['mon'], time: '09:00', mode: 'mop', pad_wetness: 2,
+          rooms: [{ id: 'map1/1', name: 'Kitchen', kind: 'room' }], robot: 'own' }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.p', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', '01A');
+      await flush();
+      expect([...el.shadowRoot!.querySelectorAll('[data-plan-wet]')].map(b => b.getAttribute('data-plan-wet'))).toEqual(['1', '2']);
+      click(el, 'plan-wet', 'data-plan-wet', '1');
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { entity_id: 'vacuum.p', schedule_id: '01A', pad_wetness: 1 } });
     });
 
     it('classic_rooms: Active in the editor switches a plan that is off back on', async () => {

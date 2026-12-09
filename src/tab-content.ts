@@ -77,7 +77,7 @@ export interface TabContentContext {
     /** v3.4 b3: the editor. */
     slow?: (key: string) => boolean; draft?: PlanDraft | null; deleteArmed?: boolean; note?: PlanNote | null; writeError?: string | null;
     severalPrime?: boolean;
-    planRooms?: PlanRoomOption[]; robotMap?: string | null;
+    planRooms?: PlanRoomOption[]; mapCount?: number | null; wetnessLevels?: number;
   };
 
   // settings state
@@ -162,7 +162,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
         robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
         slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
         note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false,
-        planRooms: ctx.plan?.planRooms ?? [], robotMap: ctx.plan?.robotMap ?? null });
+        planRooms: ctx.plan?.planRooms ?? [], mapCount: ctx.plan?.mapCount ?? null, wetnessLevels: ctx.plan?.wetnessLevels ?? 0 });
     }
 
     case 'settings':

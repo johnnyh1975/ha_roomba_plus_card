@@ -262,6 +262,7 @@ class RoombaPlusCard extends HTMLElement {
     // B3 (v2.1.0): delegated listeners on the persistent ShadowRoot.
     this.root.addEventListener('click', this.handleDelegatedClick);
     this.root.addEventListener('change', this.handleDelegatedChange);
+    this.root.addEventListener('input', this.handlePlanNameInput);
     this.root.addEventListener('keydown', this.handleDelegatedKeydown);
     // v3.0 A5: two columns on a wide card. Observed, not a media query —
     // the card's own width counts (a sections dashboard column, a panel
@@ -298,6 +299,7 @@ class RoombaPlusCard extends HTMLElement {
     document.removeEventListener('click', this.handleOutsideClick);
     this.root.removeEventListener('click', this.handleDelegatedClick);
     this.root.removeEventListener('change', this.handleDelegatedChange);
+    this.root.removeEventListener('input', this.handlePlanNameInput);
     this.root.removeEventListener('keydown', this.handleDelegatedKeydown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -905,7 +907,8 @@ class RoombaPlusCard extends HTMLElement {
         severalPrime: panelTab === 'plan' && this.severalPrimeRobots(),
         ...(panelTab === 'plan' && this.planDraft ? (() => {
           const o = planRoomOptions(this._hass, this.robotName);
-          return { planRooms: o.options, robotMap: o.robotMap };
+          return { planRooms: o.options, mapCount: o.mapCount,
+            wetnessLevels: cleanOptionsRole(this._hass, this.robotName).run.wetnessLevels };
         })() : {}),
         writeError: err && err.key.startsWith('plan:') ? err.message : null,
       },
@@ -1011,6 +1014,16 @@ class RoombaPlusCard extends HTMLElement {
     if (!hit) return;
     e.stopPropagation();
     this.dispatchClick(hit.key, hit.el);
+  };
+
+  /** b4 (review #8): the plan's name as it is typed, so Save knows of it
+   *  before the field loses focus. Only the draft — no render needed for
+   *  the field itself; Save's state follows. */
+  private readonly handlePlanNameInput = (e: Event): void => {
+    const input = (e.target as Element | null)?.closest?.('[data-plan-name]') as HTMLInputElement | null;
+    if (!input || !this.planDraft) return;
+    this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, name: input.value } };
+    this.requestUpdate();
   };
 
   private readonly handleDelegatedChange = (e: Event): void => {

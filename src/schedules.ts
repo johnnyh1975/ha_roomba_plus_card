@@ -377,7 +377,8 @@ export function draftFor(row: PlanRow | null): PlanDraft {
 }
 
 const sameRooms = (a: DraftRoom[], b: DraftRoom[]) => a.length === b.length && a.every((r, i) => r.name === b[i].name);
-const sameMore = (a: PlanMore, b: PlanMore) => sameRooms(a.rooms, b.rooms) && a.name.trim() === b.name.trim()
+// An empty name is no change: Roomba+ keeps the name (review b4 #7).
+const sameMore = (a: PlanMore, b: PlanMore) => sameRooms(a.rooms, b.rooms) && (!b.name.trim() || a.name.trim() === b.name.trim())
   && a.frequency === b.frequency && a.padWetness === b.padWetness;
 
 const HHMM_ONLY = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -470,7 +471,9 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const newRooms = L?.rooms && m.rooms.length && !sameRooms(w.more.rooms, m.rooms) ? m.rooms.map(roomRef) : undefined;
     const newName = L?.name && m.name.trim() && m.name.trim() !== w.more.name.trim() ? m.name.trim() : undefined;
     const newFrequency = L?.frequency.includes(m.frequency ?? '') && m.frequency !== w.more.frequency ? m.frequency : undefined;
-    const newWetness = L?.padWetness && m.padWetness !== null && m.padWetness !== w.more.padWetness ? m.padWetness : undefined;
+    // The plan's wetness goes again with changed rooms, so a room added by
+    // name gets it too (review b4 #6).
+    const newWetness = L?.padWetness && m.padWetness !== null && (m.padWetness !== w.more.padWetness || newRooms) ? m.padWetness : undefined;
     const call = scheduleCall('update_schedule', {
       entity_id: vacuumId, schedule_id: draft.ids[0],
       days: newDays, time: newTime, enabled: newEnabled, replace_day: replaceDay,
@@ -532,9 +535,14 @@ export function compareSaved(set: PlanSet, draft: PlanDraft, answer: SaveAnswer 
  *  list (`prime_zone_select`) with the map each is on (`segment_map`), and
  *  the map the robot is on (`robot_on_map`). Classic: none (Roomba+ does
  *  not write rooms to a Classic plan, `limits.rooms` false). */
-export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null }[]; robotMap: string | null } {
+export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null }[]; mapCount: number | null } {
   const sel = robot(hass, n).st('select', 'prime_zone_select');
-  if (!sel || sel.state === 'unavailable') return { options: [], robotMap: null };
+  // How many maps the robot has: the map select lists them after "follow
+  // the robot" — null where it is missing or has not read them.
+  const mapSel = robot(hass, n).st('select', 'prime_map');
+  const listed = Array.isArray(mapSel?.attributes?.options) ? (mapSel!.attributes.options as unknown[]).length - 1 : 0;
+  const mapCount = mapSel && mapSel.state !== 'unavailable' && listed > 0 ? listed : null;
+  if (!sel || sel.state === 'unavailable') return { options: [], mapCount };
   const obj = (k: string): Record<string, unknown> => {
     const v = sel.attributes?.[k];
     return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -545,6 +553,6 @@ export function planRoomOptions(hass: HomeAssistant, n: string): { options: { na
   return {
     options: names.map(name => ({ name, kind: types[name] === 'zone' ? 'zone' as const : 'room' as const,
       map: typeof maps[name] === 'string' && maps[name] ? maps[name] as string : null })),
-    robotMap: typeof sel.attributes?.robot_on_map === 'string' ? sel.attributes.robot_on_map : null,
+    mapCount,
   };
 }

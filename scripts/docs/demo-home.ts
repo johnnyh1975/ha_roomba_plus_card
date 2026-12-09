@@ -227,7 +227,7 @@ export function classic900Rows(variant: Variant900): Row[] {
 
 export function primeRows(): Row[] {
   return [
-    ['vacuum.upstairs', null, 'docked', { friendly_name: 'Upstairs', supported_features: 16383, favorites: [{ id: '42', name: 'Weekly deep clean' }] }],
+    ['vacuum.upstairs', null, 'docked', { friendly_name: 'Upstairs', supported_features: 16383, favorites: [{ id: '42', name: 'Weekly deep clean' }], pad_wetness_levels: 3 }],
     ['sensor.upstairs_battery', null, '100', { device_class: 'battery', unit_of_measurement: '%' }],
     ['sensor.upstairs_prime_phase', 'phase', 'charging', {}],
     ['sensor.upstairs_prime_readiness', 'readiness', 'ready', { code: 0 }],
@@ -241,7 +241,8 @@ export function primeRows(): Row[] {
     ['switch.upstairs_schedule_01bbb', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Living room, Bedroom Sat 10:00' }],
     ['switch.upstairs_schedule_01ccc', 'prime_schedule', 'off', { friendly_name: 'Upstairs Schedule – Office Wed 14:00' }],
     ['binary_sensor.upstairs_prime_quiet_hours', 'prime_quiet_hours', 'off', { windows: [{ start: '22:00:00', end: '07:00:00', enabled: true }] }],
-    // v3.4 b4: the room list a plan picks from (one floor).
+    // v3.4 b4: one map, so every room is on a plan's floor; the room list a plan picks from.
+    ['select.upstairs_prime_map', 'prime_map', 'follow_robot', { options: ['follow_robot', 'Home'] }],
     ['select.upstairs_prime_zone_select', 'prime_zone_select', 'Kitchen', {
       options: ['Bedroom', 'Hallway', 'Kitchen', 'Living room', 'Office'],
       segment_type: { Bedroom: 'room', Hallway: 'room', Kitchen: 'room', 'Living room': 'room', Office: 'room' } }],

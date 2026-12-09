@@ -145,4 +145,6 @@ describe('clean draft — options for this run', () => {
     expect(forRun(o({ wetness: '1', suction: 'deep', smartScrub: true }), run({ wetness: false, suction: null, smartScrub: false })))
       .toMatchObject({ wetness: null, suction: null, smartScrub: null });
   });
+  it('mode not picked and not known: both go — the robot may do either', () =>
+    expect(forRun(o({ suction: 'deep', wetness: '2' }), run({ currentMode: null }))).toMatchObject({ suction: 'deep', wetness: '2' }));
 });

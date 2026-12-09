@@ -46,15 +46,29 @@ const FREQ_KEY: Record<string, Parameters<typeof t>[1]> = {
 };
 
 /**
- * The rooms a plan can take: those on the plan's map — the floor of the
- * rooms it has (Roomba+ refuses rooms of two maps). A new plan, or one
- * whose rooms the list does not place: the robot's floor, else all.
+ * The rooms a plan can take (review b4 #1, #2, #4). Roomba+ finds a room
+ * sent by name by its number and places it on the plan's own map, so a
+ * room of another floor would become the room of that number on the
+ * plan's. Rooms are offered only where their floor is surely the plan's:
+ * the robot has one map, or the plan's own rooms are on a named floor
+ * (`segment_map`) and only that floor's rooms are offered. A new plan:
+ * only with one map, and only where some plan has rooms to start from (a
+ * whole-home template refuses rooms). Zones only those the plan has — a
+ * zone by name is found only among the zones of the last command.
+ * Null where rooms cannot be added here.
  */
-export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, robotMap: string | null): PlanRoomOption[] {
+export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, set: PlanSet, mapCount: number | null): PlanRoomOption[] | null {
+  const own = new Set((draft.was?.more.rooms ?? []).map(r => r.name));
+  const usable = (o: PlanRoomOption) => o.kind === 'room' || own.has(o.name);
+  if (!draft.was) {
+    const someWithRooms = set.plans.some(p => (p.rooms ?? []).length > 0);
+    return mapCount === 1 && someWithRooms ? options.filter(o => o.kind === 'room') : null;
+  }
+  if (mapCount === 1) return options.filter(usable);
   const byName = new Map(options.map(o => [o.name, o]));
-  const planMap = draft.more.rooms.map(r => byName.get(r.name)?.map).find(m => !!m) ?? null;
-  const map = planMap ?? robotMap;
-  return map ? options.filter(o => !o.map || o.map === map) : options;
+  const planMaps = new Set(draft.was.more.rooms.map(r => byName.get(r.name)?.map ?? null));
+  const planMap = planMaps.size === 1 ? [...planMaps][0] : null;
+  return planMap ? options.filter(o => o.map === planMap && usable(o)) : null;
 }
 
 /** What the card shows after a write (Z6). */
@@ -94,7 +108,11 @@ export interface PlanProps {
   /** b4 (Z5), Prime: the rooms and zones a plan can clean, with the map
    *  (floor) each is on, from the robot's room list, and the robot's map. */
   planRooms?: PlanRoomOption[];
-  robotMap?: string | null;
+  /** How many maps the robot has (`select.*_prime_map`), null unknown. */
+  mapCount?: number | null;
+  /** The robot's pad wetness levels (Prime, `pad_wetness_levels`), 0 when
+   *  it has no choice or has not said. */
+  wetnessLevels?: number;
   /** Several Prime robots in Home Assistant: their home's plans are listed
    *  for each, and the card cannot tell whose a plan is — it only shows
    *  (review b3 #3, until the integration says, I30). */
@@ -256,32 +274,47 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
  * whole home (Roomba+ does not turn one into a room plan); a room plan
  * keeps at least one room.
  */
-function moreFields(props: PlanProps, draft: PlanDraft, isNew: boolean, busy: boolean): TemplateResult | typeof nothing {
+function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isNew: boolean, busy: boolean): TemplateResult | typeof nothing {
   const { lang } = props;
   const L = props.set?.limits;
   if (!L) return nothing;
   const m = draft.more;
   const wholeHome = !isNew && draft.was!.more.rooms.length === 0;
-  const robotMap = typeof props.robotMap === 'string' ? props.robotMap : null;
-  const choices = L.rooms && !wholeHome ? roomChoices(props.planRooms ?? [], draft, robotMap) : [];
+  // Review b4 #3: with several Prime robots a plan Roomba+ cannot place
+  // (`robot: null`) may be another robot's, on its map — its rooms stay.
+  const unplaced = !!props.severalPrime && row?.robot === null;
+  const choices = L.rooms && !wholeHome && !unplaced ? roomChoices(props.planRooms ?? [], draft, props.set!, props.mapCount ?? null) : null;
   const picked = new Map(m.rooms.map((r, i) => [r.name, i + 1]));
-  // Rooms the plan has that the list does not show (another floor, or a
-  // name the list spells otherwise) stay, and can be taken out.
-  const extra = m.rooms.filter(r => !choices.some(c => c.name === r.name));
+  // Rooms the plan has, or had when opened, that the list does not show
+  // (another floor, or a name the list spells otherwise) stay, and can be
+  // taken out and put back: they keep their id.
+  const had = new Set((draft.was?.more.rooms ?? []).map(r => r.name));
+  const extra = [...m.rooms.map(r => r.name), ...had].filter((n, i, all) => all.indexOf(n) === i
+    && !(choices ?? []).some(c => c.name === n));
   const roomBtn = (name: string) => {
     const n = picked.get(name);
+    // A room without a name shows as its number, never as `map/12`.
+    const text = name.includes('/') ? `#${name.split('/').pop()}` : name;
     return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
-      aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${name}</button>`;
+      aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !had.has(name))}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n
+        ? html`<span class="rpc-visually-hidden">, ${n}</span>` : nothing}</button>`;
   };
   const freqs = L.frequency.length > 1 ? L.frequency : [];
-  const showWet = L.padWetness && !isNew && draft.was!.more.padWetness !== null;
+  // Review b4 #6: wetness where the plan mops (its mode is not vacuum only),
+  // up to the robot's levels; not for a new plan (its template decides).
+  const levels = props.wetnessLevels ?? 0;
+  const showWet = L.padWetness && !isNew && draft.was!.more.padWetness !== null && levels >= 2
+    && (row?.mode ?? null) !== 'vacuum' && m.rooms.length > 0;
+  // A new plan without rooms to pick starts as a copy (`plan.newCopies`).
+  const showRooms = L.rooms && !(isNew && !choices);
   return html`
-    ${L.rooms ? html`<div class="rpc-plan-field">
+    ${showRooms ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-rooms-label">${t(lang, 'plan.rooms')}</span>
       ${wholeHome ? html`<div class="rpc-plan-hint">${t(lang, 'plan.wholeHome')} · ${t(lang, 'plan.wholeHomeStays')}</div>`
         : html`<div class="rpc-plan-room-picks" role="group" aria-labelledby="rpc-plan-rooms-label">
-            ${[...extra.map(r => r.name), ...choices.map(c => c.name)].map(roomBtn)}
-          </div>`}
+            ${[...extra, ...(choices ?? []).map(c => c.name)].map(roomBtn)}
+          </div>
+          ${!choices ? html`<div class="rpc-plan-hint">${t(lang, 'plan.roomsInApp')}</div>` : nothing}`}
     </div>` : nothing}
     ${freqs.length ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-freq-label">${t(lang, 'plan.frequency')}</span>
@@ -293,7 +326,7 @@ function moreFields(props: PlanProps, draft: PlanDraft, isNew: boolean, busy: bo
     ${showWet ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-wet-label">${t(lang, 'clean.wetness')}</span>
       <div class="rpc-plan-chips" role="group" aria-labelledby="rpc-plan-wet-label">
-        ${[1, 2, 3].map(v => html`<button class="rpc-pass-chip${m.padWetness === v ? ' rpc-pass-chip--selected' : ''}" data-plan-wet=${String(v)}
+        ${[1, 2, 3].slice(0, Math.min(3, levels)).map(v => html`<button class="rpc-pass-chip${m.padWetness === v ? ' rpc-pass-chip--selected' : ''}" data-plan-wet=${String(v)}
           aria-pressed=${m.padWetness === v ? 'true' : 'false'} ?disabled=${busy}>${v}</button>`)}
       </div>
     </div>` : nothing}
@@ -354,7 +387,7 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
         <span aria-hidden="true">${draft.enabled ? '●' : '○'}</span> ${t(lang, draft.enabled ? 'settings.on' : 'settings.off')}
       </button>
     </div>` : nothing}
-    ${moreFields(props, draft, isNew, busy)}
+    ${moreFields(props, row, draft, isNew, busy)}
     ${set.limits?.onePerDay ? html`<div class="rpc-plan-hint">${t(lang, 'plan.onePerDay')}</div>` : nothing}
     ${isNew && set.limits?.rooms && !draft.more.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
     ${isNew && set.hold?.on && set.hold.byPresence ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newWhilePaused')}</div>` : nothing}
@@ -452,7 +485,10 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
   const creating = editableSet && props.draft?.key === 'new';
   // Create: where the integration can (Prime needs a plan to start from —
   // without one, the app makes the first; never another robot's, I30).
-  const canCreate = editableSet && set.canCreate && !guarded;
+  // Review b4 #3: with several Prime robots only once a plan is this
+  // robot's — else Roomba+ may start it from another robot's plan.
+  const canCreate = editableSet && set.canCreate && !guarded
+    && (!(set.format === 'prime' && props.severalPrime) || set.plans.some(p => p.robot === 'own'));
   const unknownOwner = guarded;
   const noPlanHint = set && !canCreate && set.cannotCreateReason !== 'no_robot_schedule' ? ` ${t(lang, 'plan.createInApp')}` : '';
   return html`<div class="rpc-zone rpc-plan">
