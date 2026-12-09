@@ -937,6 +937,15 @@ describe('header — v3.1 honest header', () => {
     }
     expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st(when), [`switch.${n}_schedule_hold`]: st('off') }), n, 'en')).not.toBeNull();
   });
+  // Roomba+ 4.9.0b2: next_clean is unknown while held, with `held: true`;
+  // the schedule calendar still lists its next event then.
+  it('next_clean held (4.9.0b2): no run from the calendar either', () => {
+    const start = new Date(Date.now() + 48 * 3600e3);
+    const wall = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')} 09:00:00`;
+    const cal = { [`calendar.${n}_schedule`]: st('off', { start_time: wall }) };
+    expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st('unknown', { held: true }), ...cal }), n, 'en')).toBeNull();
+    expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st('unknown', { held: false }), ...cal }), n, 'en')).not.toBeNull();
+  });
   it('U23: a past or missing next clean gives no line', () => {
     const hass = makeHass({ [`sensor.${n}_next_clean`]: st(new Date(Date.now() - 3600e3).toISOString()) });
     expect(nextRun(hass, n, 'en')).toBeNull();

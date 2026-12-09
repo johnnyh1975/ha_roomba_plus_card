@@ -291,19 +291,24 @@ describe('b3: the editor', () => {
     expect(d.querySelector('[data-plan-new]')).not.toBeNull();
   });
 
-  it('review 2 #1: several Prime robots — an owner the integration cannot tell (null, or no field before 4.9.0b2) is only shown; New plan only with a plan of this robot', () => {
+  // Decision 9.12.: follow Roomba+ 4.9.0b2 — `null` is "not provably
+  // another robot's", and the integration allows changing it.
+  it('several Prime robots: null (not provably another robot\'s) opens like the integration allows; no field (4.9.0b1) is only shown', () => {
     const L = { ...LIM, onePerDay: false, rooms: true, enabled: true };
     const unknown = set([plan({ id: 'N', robot: null }), plan({ id: 'H', time: '13:00', robot: 'household' })],
       { source: 'integration', format: 'prime', canCreate: true, limits: L });
     const d = dom(props({ set: unknown, severalPrime: true }));
-    expect([...d.querySelectorAll('[data-plan-edit]')].map(b => b.getAttribute('data-plan-edit'))).toEqual(['H']);
-    expect(d.textContent).toContain('With several Prime robots');
-    expect(d.querySelector('[data-plan-new]')).toBeNull();
-    // One robot: null is this robot's (the integration could not compare).
-    expect(dom(props({ set: unknown })).querySelectorAll('[data-plan-edit]')).toHaveLength(2);
-    // Roomba+ 4.9.0b1: no field at all.
+    expect([...d.querySelectorAll('[data-plan-edit]')].map(b => b.getAttribute('data-plan-edit'))).toEqual(['N', 'H']);
+    expect(d.textContent).not.toContain('With several Prime robots');
+    expect(d.querySelector('[data-plan-new]')).not.toBeNull();
+    // Roomba+ 4.9.0b1: no field at all — shown, not changed, and said why.
     const old = set([plan({ id: 'A' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
-    expect(dom(props({ set: old, severalPrime: true })).querySelector('[data-plan-edit]')).toBeNull();
+    const o = dom(props({ set: old, severalPrime: true }));
+    expect(o.querySelector('[data-plan-edit]')).toBeNull();
+    expect(o.querySelector('[data-plan-new]')).toBeNull();
+    expect(o.textContent).toContain('With several Prime robots');
+    // One Prime robot: no lock either way.
+    expect(dom(props({ set: old })).querySelectorAll('[data-plan-edit]')).toHaveLength(1);
     // Review 2 #9: no plans, nothing to explain.
     expect(dom(props({ set: { ...old, plans: [] }, severalPrime: true })).textContent).not.toContain('With several Prime robots');
   });

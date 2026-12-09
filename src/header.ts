@@ -184,7 +184,11 @@ export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Da
   // does not know the pause, the Plan tab says "Paused".
   if (schedulePause(hass, n).held) return null;
   const R = robot(hass, n);
-  const next = R.st('sensor', 'next_clean')?.state;
+  const nextSensor = R.st('sensor', 'next_clean');
+  // Roomba+ 4.9.0b2: `next_clean` is `unknown` while the schedule is held,
+  // with `held: true` — then the calendar's next event is no run either.
+  if (nextSensor?.attributes?.held === true) return null;
+  const next = nextSensor?.state;
   let when: Date | null = known(next) ? new Date(next) : null;
   // The sensor is an instant: shown in HA's time zone. The calendar's
   // `start_time` is HA's local wall time without offset ("YYYY-MM-DD

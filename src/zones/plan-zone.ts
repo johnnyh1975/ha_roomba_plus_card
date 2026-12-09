@@ -361,19 +361,20 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
     <button class="rpc-btn rpc-btn-quiet" data-plan-retry="1">${t(lang, 'header.retry')}</button></div>`;
   const rows = set ? planRows(set) : [];
   const editableSet = canEditPlans(set);
-  // I30: another robot's plan is only shown. With several Prime robots in
-  // Home Assistant only a plan the integration says is this robot's or the
-  // home's opens (review 2 #1): `null` — it cannot tell — and no field at
-  // all (Roomba+ 4.9.0b1) are shown, not changed.
-  const guarded = editableSet && set.format === 'prime' && !!props.severalPrime;
-  const rowEditable = (p: Plan) => editableSet && p.robot !== 'other'
-    && (!guarded || p.robot === 'own' || p.robot === 'household');
+  // I30: another robot's plan is only shown — the integration says so
+  // with `robot: "other"` where it can prove it, refuses changing it, and
+  // allows the rest (Roomba+ 4.9.0b2: `null` is "not provably another
+  // robot's"; decision 9.12. to follow it). Before 4.9.0b2 there is no
+  // `robot` field: with several Prime robots in Home Assistant the card
+  // then only shows, as it cannot tell (fallback).
+  const noOwners = !!set && set.plans.length > 0 && set.plans.every(p => p.robot === undefined);
+  const guarded = editableSet && set.format === 'prime' && !!props.severalPrime && noOwners;
+  const rowEditable = (p: Plan) => editableSet && p.robot !== 'other' && !guarded;
   const creating = editableSet && props.draft?.key === 'new';
   // Create: where the integration can (Prime needs a plan to start from —
-  // without one, the app makes the first). With several Prime robots only
-  // once a plan is this robot's: the new one is made from such a plan.
-  const canCreate = editableSet && set.canCreate && (!guarded || set.plans.some(p => p.robot === 'own'));
-  const unknownOwner = guarded && rows.some(p => p.robot !== 'other' && !rowEditable(p));
+  // without one, the app makes the first; never another robot's, I30).
+  const canCreate = editableSet && set.canCreate && !guarded;
+  const unknownOwner = guarded;
   const noPlanHint = set && !canCreate && set.cannotCreateReason !== 'no_robot_schedule' ? ` ${t(lang, 'plan.createInApp')}` : '';
   return html`<div class="rpc-zone rpc-plan">
     ${summary(props)}

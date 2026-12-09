@@ -64,9 +64,8 @@ The card reads the plans from the robot's schedule calendar — their days and t
 
 ## Several Prime robots
 
-**Applies to:** Prime robots in one iRobot home; the lock below, any two Prime robots in Home Assistant.
+**Applies to:** Prime robots in one iRobot home; the fallback below, any two Prime robots in Home Assistant with Roomba+ 4.9.0b1.
 
-The iRobot cloud keeps the plans per home, and the Plan tab of each robot shows the plans of the whole home. Where Roomba+ says whose each plan is (4.9.0b2 or later), a plan of another robot says so — *Belongs to Upstairs*, where that robot is in Roomba+ too — and is changed and switched only on that robot's card; Roomba+ refuses the change from another. This robot's plans and the home's open as usual.
+The iRobot cloud keeps the plans per home, and the Plan tab of each robot shows the plans of the whole home. Where Roomba+ can prove that a plan is another robot's (4.9.0b2 or later), the plan says so — *Belongs to Upstairs*, where that robot is in Roomba+ too — and is changed and switched only on that robot's card; Roomba+ refuses the change from another, and no longer gives this robot a switch for it. Every other plan — this robot's, the home's, or one Roomba+ cannot place — opens as usual, as Roomba+ allows.
 
-With more than one Prime robot in Home Assistant, the card changes only plans Roomba+ says are this robot's or the home's. A plan whose robot Roomba+ cannot tell — every plan with Roomba+ 4.9.0b1 — is shown, not changed, and the card says so: change it in the iRobot app, where each plan has its robot. The card cannot see which iRobot home a robot is in, so this also holds for two Prime robots in different homes.
-
+With Roomba+ 4.9.0b1 the card cannot tell whose a plan is. With more than one Prime robot in Home Assistant it then only shows the plans and says so: change them in the iRobot app, where each plan has its robot. The card cannot see which iRobot home a robot is in, so this also holds for two Prime robots in different homes.
