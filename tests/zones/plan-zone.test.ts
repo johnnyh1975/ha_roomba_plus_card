@@ -537,6 +537,27 @@ describe('I33: rooms by id (Roomba+ 4.9.0b5)', () => {
     expect(elsewhere.textContent).toContain('can’t be added');
   });
 
+  it('a plan on two maps, or with a zone that has no map: nothing to add — Roomba+ would refuse a room of the other', () => {
+    const open = (rooms: { id: string; name: string; kind: 'room' | 'zone' }[]) => {
+      const s = prime([plan({ id: 'X', rooms, switchId: 'switch.robo_schedule_x' })]);
+      const d = dom(props({ set: s, draft: draftFor(planRows(s)[0]), planRooms: list }));
+      return [...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room-id'));
+    };
+    expect(open([{ id: 'g1/1', name: 'Kitchen', kind: 'room' }, { id: 'u2/2', name: 'Attic', kind: 'room' }])).toEqual(['g1/1', 'u2/2']);
+    expect(open([{ id: 'g1/1', name: 'Kitchen', kind: 'room' }, { id: 'zid_5', name: 'zid_5', kind: 'zone' }])).toEqual(['g1/1', 'zid_5']);
+  });
+
+  it('an unnamed zone without a map shows by the list\'s name; an entry without an id is not offered', () => {
+    const s = prime([plan({ id: 'Z', rooms: [{ id: 'g1/1', name: 'Kitchen', kind: 'room' }, { id: 'zid_5', name: 'zid_5', kind: 'zone' }], switchId: 'switch.robo_schedule_z' })]);
+    const d = dom(props({ set: s, draft: draftFor(planRows(s)[0]), planRooms: [...list, room('Porch', 'zid_5', 'zone')] }));
+    expect(d.querySelector('[data-plan-room-id="zid_5"]')!.textContent).toContain('Porch');
+    const one = prime([ground]);
+    const partial = [{ ...list[1], id: null }, ...list.slice(2)];
+    const ids = [...dom(props({ set: one, draft: draftFor(planRows(one)[0]), planRooms: partial })).querySelectorAll('[data-plan-room]')]
+      .map(b => b.getAttribute('data-plan-room') + '=' + (b.getAttribute('data-plan-room-id') ?? ''));
+    expect(ids).toEqual(['Kitchen=g1/1', 'g1/9=g1/9', 'Rug=g1/zid_7']);
+  });
+
   it('without ids (an older Roomba+), rooms go as in b4: none with several maps', () => {
     const s = prime([ground]);
     const old = list.map(o => ({ ...o, id: null }));

@@ -151,11 +151,9 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   if (d.options.twoPass) opts.two_pass = true;
   if (d.options.wetness) opts.pad_wetness = d.options.wetness;
   if (d.options.smartScrub) opts.smart_scrub = true;
-  // I33 (Roomba+ 4.9.0b5): the suction goes with the start, for each room.
-  // Only with a mode that vacuums picked for the run: Roomba+ sends the
-  // level to every room, also one set to only mop (the iRobot app sends
-  // none there); with the mode as set, the card picks it on the select.
-  if (suctionWithStart && d.options.suction && d.options.mode && d.options.mode !== 'mop') opts.suction_level = d.options.suction;
+  // I33 (Roomba+ 4.9.0b5): the suction goes with the start, for each room
+  // (the caller says when: suctionWithStart).
+  if (suctionWithStart && d.options.suction) opts.suction_level = d.options.suction;
   // Prime: zones go alone through clean_zone; Classic sends zones as rooms.
   const viaZone = !zonesWithRooms && live.every(p => p.segment!.kind === 'zone');
   return viaZone
@@ -176,6 +174,21 @@ export function forRun(o: RunOptions, run: CleanOptionsRole['run']): RunOptions 
   const wetness = o.wetness && run.wetness && mode !== 'vacuum' && Number(o.wetness) <= run.wetnessLevels ? o.wetness : null;
   const suction = o.suction && run.suction && mode !== 'mop' && run.suction.options.includes(o.suction) ? o.suction : null;
   return { ...o, wetness, suction, smartScrub: o.smartScrub && run.smartScrub ? true : null };
+}
+
+/**
+ * I33: whether the suction can go with the start (Roomba+ 4.9.0b5). Roomba+
+ * then gives the level to every room, also one that only mops — where the
+ * iRobot app sends none. A room cleans in the run's mode, else in the mode
+ * of Roomba+'s cleaning-mode select (`currentMode`; every Prime robot has
+ * it, one that only vacuums shows `vacuum`), else as the room is set. So:
+ * where that mode is known and vacuums. Where it is not known, a room may
+ * be set to only mop: the card picks the suction on the select, which
+ * leaves such a room without it.
+ */
+export function suctionWithStart(o: RunOptions, run: CleanOptionsRole['run']): boolean {
+  const mode = o.mode ?? run.currentMode;
+  return !!mode && mode !== 'mop';
 }
 
 /** Drop stale keys (after a start, or when the user asks). */

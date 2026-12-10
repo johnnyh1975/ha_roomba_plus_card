@@ -470,26 +470,51 @@ describe('suction and wetness for this run (Prime)', () => {
     expect(el.shadowRoot!.textContent).toContain('The robot is busy');
   });
   // I33: from Roomba+ 4.9.0b5 the suction goes with the start, the select
-  // untouched — a refused start leaves nothing for the next one. With the
-  // mode as set, a room set to only mop would get it too: then the select.
-  it('Roomba+ 4.9.0b5: the suction with the start where the run vacuums; with the mode as set, on the select', async () => {
+  // untouched — a refused start leaves nothing for the next one. Where a
+  // room could only mop (a combo robot, mode not known), the select.
+  const combo = (h: HomeAssistant, mode: string) => {
+    h.states['vacuum.a'] = st('docked', { friendly_name: 'A' });
+    h.states['sensor.a_prime_mission_status'] = st('idle');
+    h.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
+    h.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    h.states['select.a_prime_cleaning_mode'] = st(mode, { options: ['vacuum', 'mop', 'vacuum_and_mop'] });
+  };
+  it('Roomba+ 4.9.0b5: the suction with the start where every room vacuums; mode not known, on the select', async () => {
     const calls: unknown[][] = [];
     const hass = twoRobots({ callService: (async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService'] });
-    hass.states['vacuum.a'] = st('docked', { friendly_name: 'A' });
-    hass.states['sensor.a_prime_mission_status'] = st('idle');
-    hass.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
-    hass.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    combo(hass, 'unknown');
     await version(hass, '4.9.0b5');
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    await flush(10);
+    const start = async (mode: string | null) => {
+      calls.length = 0;
+      tapRoom(el, 'Kitchen');
+      el.draft = { ...el.draft, options: { ...el.draft.options, mode, suction: 'deep' } };
+      await el.runCleanRun();
+    };
+    await start('vacuum');
+    expect(calls.map(c => c[0])).toEqual(['roomba_plus']);
+    expect(calls[0][2]).toMatchObject({ cleaning_mode: 'vacuum', suction_level: 'deep' });
+    await start(null);
+    expect(calls.map(c => c[0])).toEqual(['select', 'roomba_plus']);
+    expect(calls[1][2]).not.toHaveProperty('suction_level');
+    // As set, with the select's mode known: every room takes it.
+    hass.states['select.a_prime_cleaning_mode'] = st('vacuum', { options: ['vacuum', 'mop', 'vacuum_and_mop'] });
+    el.hass = { ...hass };
+    await flush();
+    await start(null);
+    expect(calls.map(c => c[0])).toEqual(['roomba_plus']);
+    expect(calls[0][2]).toMatchObject({ suction_level: 'deep' });
+  });
+  it('Roomba+ 4.9.0b4: the field is unknown there — the select, never suction_level', async () => {
+    const calls: unknown[][] = [];
+    const hass = twoRobots({ callService: (async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService'] });
+    combo(hass, 'vacuum');
+    await version(hass, '4.9.0b4');
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     await flush(10);
     tapRoom(el, 'Kitchen');
     el.draft = { ...el.draft, options: { ...el.draft.options, mode: 'vacuum', suction: 'deep' } };
-    await el.runCleanRun();
-    expect(calls.map(c => c[0])).toEqual(['roomba_plus']);
-    expect(calls[0][2]).toMatchObject({ cleaning_mode: 'vacuum', suction_level: 'deep' });
-    calls.length = 0;
-    tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, mode: null, suction: 'deep' } };
     await el.runCleanRun();
     expect(calls.map(c => c[0])).toEqual(['select', 'roomba_plus']);
     expect(calls[1][2]).not.toHaveProperty('suction_level');

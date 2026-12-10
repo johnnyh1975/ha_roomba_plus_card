@@ -45,8 +45,9 @@ export interface PlanRoomOption {
   id?: string | null;
 }
 
-/** Every room of the list has its id (Roomba+ 4.9.0b5): rooms then go by id. */
-export const roomsById = (options: PlanRoomOption[]) => options.length > 0 && options.every(o => !!o.id);
+/** The list names the rooms' ids (Roomba+ 4.9.0b5): rooms then go by id,
+ *  and only those with one are offered. */
+export const roomsById = (options: PlanRoomOption[]) => options.some(o => !!o.id);
 
 /** The map of a room id (`map/12` → `map`); null for one without (`zid_3`). */
 const mapOf = (id: string | null | undefined) => {
@@ -343,11 +344,12 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   const roomBtn = (room: DraftRoom) => {
     const name = room.name;
     const n = picked.get(key(room));
-    // A room without a name shows as its number, never as `map/12` — or by
-    // the list's name for its id, where the list has one.
-    // Only an id (`map/12`, `map/zid_3`), not a name with a slash in it.
-    const id = /^[^/]+\/(?:zid_)?(\d+)$/.exec(name);
-    const text = id ? (room.id && listed.get(room.id)) || `#${id[1]}` : name;
+    // A room without a name comes with its id as its name: shown by the
+    // list's name for that id, else as its number — never as `map/12`. A
+    // name with a slash in it (`Kids/Guest`) stays a name.
+    const unnamed = name === room.id || /^[^/]+\/(?:zid_)?\d+$/.test(name);
+    const num = unnamed ? /(\d+)$/.exec(name) : null;
+    const text = (unnamed && room.id && listed.get(room.id)) || (num ? `#${num[1]}` : name);
     return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
       data-plan-room-id=${room.id ?? nothing}
       aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !room.id)}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n

@@ -40,7 +40,7 @@ import { isPureClickKey, clickReducer, ClickState, ClickPayload } from './click-
 import { t, resolveLang } from './i18n/index.js';
 import { planAction } from './action-plan.js';
 import { emptyDraft, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
-  setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
+  setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, suctionWithStart, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
 import { renderCleanDialog, CLEAN_RUN_OP, PlanView } from './dialogs/clean-dialog.js';
 import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, CleanOptionsRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
@@ -1737,7 +1737,8 @@ class RoombaPlusCard extends HTMLElement {
     const run = this.runOptions();
     const draft = { ...this.draft, options: forRun(this.draft.options, run) };
     // I33: from Roomba+ 4.9.0b5 the suction goes with the start (see request).
-    const withStart = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0;
+    const withStart = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0
+      && suctionWithStart(draft.options, run);
     const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart);
     if (!req) return;
     // v3.4 b4 (#67): otherwise the suction is a pick the next start carries.
