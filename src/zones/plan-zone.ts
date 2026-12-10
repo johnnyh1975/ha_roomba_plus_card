@@ -33,7 +33,7 @@ import { t } from '../i18n/index.js';
 import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
 import {
-  Plan, PlanSet, PlanRow, PlanDraft, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
+  Plan, PlanSet, PlanRow, PlanDraft, DraftRoom, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
   canEditPlans, dayConflicts, draftReady,
 } from '../schedules.js';
 
@@ -279,25 +279,30 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   if (!L) return nothing;
   const m = draft.more;
   const wholeHome = !isNew && draft.was!.more.rooms.length === 0;
-  // Review b4 #3: with several Prime robots a plan Roomba+ cannot place
-  // (`robot: null`) may be another robot's, on its map — its rooms stay.
-  const unplaced = !!props.severalPrime && row?.robot === null;
+  // Review b4 #3, b4-2 N3: with several Prime robots only this robot's own
+  // plans take rooms. One Roomba+ cannot place, or the home's, may be on
+  // another robot's map, where this robot's room numbers are other rooms.
+  const unplaced = !!props.severalPrime && row?.robot !== 'own';
   const choices = L.rooms && !wholeHome && !unplaced ? roomChoices(props.planRooms ?? [], draft, props.set!, props.mapCount ?? null) : null;
-  const picked = new Map(m.rooms.map((r, i) => [r.name, i + 1]));
-  // Rooms the plan has, or had when opened, that the list does not show
-  // (another floor, or a name the list spells otherwise) stay, and can be
-  // taken out and put back: they keep their id.
-  const had = new Set((draft.was?.more.rooms ?? []).map(r => r.name));
-  const extra = [...m.rooms.map(r => r.name), ...had].filter((n, i, all) => all.indexOf(n) === i
-    && !(choices ?? []).some(c => c.name === n));
-  const roomBtn = (name: string) => {
-    const n = picked.get(name);
+  // A room is known by its id where it has one (two rooms of a plan may
+  // share a name, review b4-2 N6), else by its name.
+  const key = (r: DraftRoom) => r.id ?? r.name;
+  const picked = new Map(m.rooms.map((r, i) => [key(r), i + 1]));
+  // The plan's rooms keep their place, also taken out, and can be put back
+  // with their id (b4-2 N5); then rooms added here, then the others offered.
+  const had = draft.was?.more.rooms ?? [];
+  const mine = [...had, ...m.rooms].filter((r, i, all) => all.findIndex(o => key(o) === key(r)) === i);
+  const offered = (choices ?? []).filter(c => !mine.some(r => r.name === c.name)).map(c => ({ name: c.name, id: null }));
+  const roomBtn = (room: DraftRoom) => {
+    const name = room.name;
+    const n = picked.get(key(room));
     // A room without a name shows as its number, never as `map/12`.
     // Only an id (`map/12`, `map/zid_3`), not a name with a slash in it.
     const id = /^[^/]+\/(?:zid_)?(\d+)$/.exec(name);
     const text = id ? `#${id[1]}` : name;
     return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
-      aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !had.has(name))}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n
+      data-plan-room-id=${room.id ?? nothing}
+      aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !room.id)}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n
         ? html`<span class="rpc-visually-hidden">, ${n}</span>` : nothing}</button>`;
   };
   const freqs = L.frequency.length > 1 ? L.frequency : [];
@@ -313,7 +318,7 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
       <span class="rpc-schedule-label" id="rpc-plan-rooms-label">${t(lang, 'plan.rooms')}</span>
       ${wholeHome ? html`<div class="rpc-plan-hint">${t(lang, 'plan.wholeHome')} · ${t(lang, 'plan.wholeHomeStays')}</div>`
         : html`<div class="rpc-plan-room-picks" role="group" aria-labelledby="rpc-plan-rooms-label">
-            ${[...extra, ...(choices ?? []).map(c => c.name)].map(roomBtn)}
+            ${[...mine, ...offered].map(roomBtn)}
           </div>
           ${!choices ? html`<div class="rpc-plan-hint">${t(lang, 'plan.roomsInApp')}</div>` : nothing}
           ${!isNew && !m.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.keepOneRoom')}</div>` : nothing}`}

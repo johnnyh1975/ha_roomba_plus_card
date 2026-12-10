@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug,
-  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, planRoomOptions,
+  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, planRoomOptions, sameRooms,
 } from '../src/schedules';
 import type { Plan, PlanLimits, PlanSet, Weekday } from '../src/schedules';
 
@@ -352,6 +352,10 @@ describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
     expect(saveCalls(set, { ...d, more: { ...d.more, frequency: 'bi_weekly', padWetness: 3, name: '  Late kitchen ' } }, V)[0].data)
       .toEqual({ entity_id: V, schedule_id: 'A', frequency: 'bi_weekly', pad_wetness: 3, name: 'Late kitchen' });
     expect(saveCalls(set, d, V)).toEqual([]);
+  });
+  it('rooms are the same by id where they have one: two of one name swapped are a change', () => {
+    expect(sameRooms([{ name: 'Bath', id: 'm1/3' }, { name: 'Bath', id: 'm1/4' }], [{ name: 'Bath', id: 'm1/4' }, { name: 'Bath', id: 'm1/3' }])).toBe(false);
+    expect(sameRooms([{ name: 'Bath', id: 'm1/3' }], [{ name: 'Bath', id: 'm1/3' }])).toBe(true);
   });
   it('a room plan keeps a room; a cleared name is no change (Roomba+ keeps it)', () => {
     const d = d0();

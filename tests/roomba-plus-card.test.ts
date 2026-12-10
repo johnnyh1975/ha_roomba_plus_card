@@ -1236,9 +1236,15 @@ describe('Plan tab (v3.4)', () => {
       expect(el.shadowRoot!.querySelector('[data-plan-room="Hall"]')).not.toBeNull();
       click(el, 'plan-room', 'data-plan-room', 'Hall');
       click(el, 'plan-freq', 'data-plan-freq', 'bi_weekly');
-      // Kitchen out and back in: it is sent by its id again, not its name.
-      click(el, 'plan-room', 'data-plan-room', 'Kitchen');
-      click(el, 'plan-room', 'data-plan-room', 'Kitchen');
+      // Kitchen out and back in, by its own button: it is sent by its id
+      // again, not its name.
+      await flush();
+      const kitchen = () => el.shadowRoot!.querySelector('[data-plan-room="Kitchen"]') as HTMLButtonElement;
+      expect(kitchen().dataset.planRoomId).toBe('map1/1');
+      el.dispatchClick('plan-room' as never, kitchen());
+      await flush();
+      expect(kitchen().getAttribute('aria-pressed')).toBe('false');
+      el.dispatchClick('plan-room' as never, kitchen());
       await flush();
       // Review b4 #8: typed and saved at once, without leaving the field.
       const name = el.shadowRoot!.querySelector('[data-plan-name]') as HTMLInputElement;
@@ -1251,6 +1257,28 @@ describe('Plan tab (v3.4)', () => {
         entity_id: 'vacuum.p', schedule_id: '01A', rooms: ['Hall', 'map1/1'], frequency: 'bi_weekly', name: 'Kitchen and hall' } });
       // Review b4-2 S5: what Roomba+ made of the rooms is said.
       expect(el.shadowRoot!.textContent).toContain('Saved — cleans Hall, Kitchen.');
+    });
+
+    // Review b4-2 N6: of two rooms with one name, only the one tapped goes.
+    it('b4: two rooms of one name — the one tapped is taken out, by its id', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.p': st('docked', { friendly_name: 'P' }), 'calendar.p_schedule': st('off'),
+        'select.p_prime_zone_select': st('Bath', { options: ['Bath'], segment_type: { Bath: 'room' } }) });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { id: '01A', confirmed: true, time: '09:00', days: ['mon'], ids: ['01A'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
+        limits: { one_per_day: false, rooms: true, frequency: ['weekly'], name: true, pad_wetness: false, enabled: true },
+        schedules: [{ id: '01A', enabled: true, days: ['mon'], time: '09:00', robot: 'own',
+          rooms: [{ id: 'map1/3', name: 'Bath', kind: 'room' }, { id: 'map1/4', name: 'Bath', kind: 'room' }] }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.p', default_tab: 'plan' }, hass);
+      await flush(40);
+      click(el, 'plan-edit', 'data-plan-edit', '01A');
+      await flush();
+      el.dispatchClick('plan-room' as never, el.shadowRoot!.querySelector('[data-plan-room-id="map1/4"]') as HTMLElement);
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { schedule_id: '01A', rooms: ['map1/3'] } });
     });
 
     it('b4: the wetness of a mopping plan, up to the robot\'s levels', async () => {

@@ -387,6 +387,30 @@ describe('b4: the Prime fields in the editor', () => {
     // Map names not known: one map in the plans and one listed is enough.
     expect(names(props({ set: prime, draft: draftA(), planRooms: ground.map(r => ({ ...r, map: null })), mapCount: 1 }))).toEqual(['Kitchen', 'Hall']);
   });
+  // Review b4-2 N3: the home's plan may be on another robot's map, where
+  // this robot's room numbers are other rooms.
+  it('several Prime robots: rooms added only to this robot\'s own plans', () => {
+    const owned = (robot: Plan['robot']) => {
+      const s2 = set([plan({ id: 'A', robot, rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }], switchId: 'switch.robo_schedule_a' })],
+        { source: 'integration', format: 'prime', canCreate: true, limits: L });
+      return [...dom(props({ set: s2, severalPrime: true, draft: draftFor(planRows(s2)[0]), planRooms: ground, mapCount: 1 }))
+        .querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'));
+    };
+    expect(owned('own')).toEqual(['Kitchen', 'Hall']);
+    expect(owned('household')).toEqual(['Kitchen']);
+    expect(owned(null)).toEqual(['Kitchen']);
+  });
+  // Review b4-2 N5, N6: a room keeps its place when taken out, and two
+  // rooms of one name are two buttons, each by its id.
+  it('the plan\'s rooms keep their place; two of one name are told apart by id', () => {
+    const two = set([plan({ id: 'T', rooms: [{ id: 'm1/3', name: 'Bath', kind: 'room' }, { id: 'm1/1', name: 'Kitchen', kind: 'room' }, { id: 'm1/4', name: 'Bath', kind: 'room' }],
+      switchId: 'switch.robo_schedule_t' })], { source: 'integration', format: 'prime', canCreate: true, limits: L });
+    const d0 = draftFor(planRows(two)[0]);
+    const without = { ...d0, more: { ...d0.more, rooms: d0.more.rooms.filter(r => r.id !== 'm1/3') } };
+    const b = [...dom(props({ set: two, draft: without, planRooms: ground, mapCount: 1 })).querySelectorAll('[data-plan-room]')] as HTMLElement[];
+    expect(b.map(x => [x.dataset.planRoom, x.dataset.planRoomId ?? null, x.getAttribute('aria-pressed')])).toEqual([
+      ['Bath', 'm1/3', 'false'], ['Kitchen', 'm1/1', 'true'], ['Bath', 'm1/4', 'true'], ['Hall', null, 'false']]);
+  });
   it('a room taken out can be put back, where no others can be added', () => {
     const upstairsOnly = [{ name: 'Attic', kind: 'room' as const, map: 'Upstairs' }];
     const a = draftA();
@@ -401,7 +425,8 @@ describe('b4: the Prime fields in the editor', () => {
     const zp = set([plan({ id: 'Z', rooms: [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }, { id: 'm1/zid_3', name: 'Rug', kind: 'zone' }], switchId: 'switch.robo_schedule_z' })],
       { source: 'integration', format: 'prime', canCreate: true, limits: L });
     const d = dom(props({ set: zp, draft: draftFor(planRows(zp)[0]), planRooms: withZone, mapCount: 1 }));
-    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Hall', 'Rug']);
+    // The plan's own first, in its order; then the rooms offered.
+    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'Rug', 'Hall']);
   });
   it('a room without a name shows as its number, not its id', () => {
     const np = set([plan({ id: 'U', rooms: [{ id: 'm1/12', name: 'm1/12', kind: 'room' }], switchId: 'switch.robo_schedule_u' })],

@@ -1395,10 +1395,13 @@ class RoombaPlusCard extends HTMLElement {
       case 'plan-room': {
         const name = ds.planRoom;
         if (!this.planDraft || !name) return;
+        // By its id where it has one: two rooms of a plan may share a name.
+        const id = ds.planRoomId ?? null;
+        const same = (r: { name: string; id: string | null }) => id ? r.id === id : (r.id === null && r.name === name);
         const m = this.planDraft.more;
-        const has = m.rooms.some(r => r.name === name);
-        const was = this.planDraft.was?.more.rooms.find(r => r.name === name);
-        const rooms = has ? m.rooms.filter(r => r.name !== name) : [...m.rooms, { name, id: was?.id ?? null }];
+        const has = m.rooms.some(same);
+        const was = id ? this.planDraft.was?.more.rooms.find(same) : undefined;
+        const rooms = has ? m.rooms.filter(r => !same(r)) : [...m.rooms, { name, id: was?.id ?? null }];
         this.planDraft = { ...this.planDraft, more: { ...m, rooms } };
         this.requestUpdate();
         return;
