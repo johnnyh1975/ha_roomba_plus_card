@@ -142,7 +142,7 @@ export interface CleanRequest {
  * `clean_room`; Prime false: a zone run goes through `clean_zone`). Options
  * left on "as set" are not sent.
  */
-export function request(d: CleanDraft, segments: Segment[], entityId: string, zonesWithRooms: boolean): CleanRequest | null {
+export function request(d: CleanDraft, segments: Segment[], entityId: string, zonesWithRooms: boolean, suctionWithStart = false): CleanRequest | null {
   const live = pickedList(d, segments).filter(p => p.segment);
   if (live.length === 0) return null;
   const names = live.map(p => p.segment!.name);
@@ -151,6 +151,11 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   if (d.options.twoPass) opts.two_pass = true;
   if (d.options.wetness) opts.pad_wetness = d.options.wetness;
   if (d.options.smartScrub) opts.smart_scrub = true;
+  // I33 (Roomba+ 4.9.0b5): the suction goes with the start, for each room.
+  // Only with a mode that vacuums picked for the run: Roomba+ sends the
+  // level to every room, also one set to only mop (the iRobot app sends
+  // none there); with the mode as set, the card picks it on the select.
+  if (suctionWithStart && d.options.suction && d.options.mode && d.options.mode !== 'mop') opts.suction_level = d.options.suction;
   // Prime: zones go alone through clean_zone; Classic sends zones as rooms.
   const viaZone = !zonesWithRooms && live.every(p => p.segment!.kind === 'zone');
   return viaZone

@@ -49,7 +49,7 @@ import { roomsOverdueId } from './entity-ids.js';
 import { getMapView, setMapView } from './map-view-store.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, SUCTION_PICK_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -1400,8 +1400,8 @@ class RoombaPlusCard extends HTMLElement {
         const same = (r: { name: string; id: string | null }) => id ? r.id === id : (r.id === null && r.name === name);
         const m = this.planDraft.more;
         const has = m.rooms.some(same);
-        const was = id ? this.planDraft.was?.more.rooms.find(same) : undefined;
-        const rooms = has ? m.rooms.filter(r => !same(r)) : [...m.rooms, { name, id: was?.id ?? null }];
+        // Put back or added with its id: the plan's own, or the list's (I33).
+        const rooms = has ? m.rooms.filter(r => !same(r)) : [...m.rooms, { name, id }];
         this.planDraft = { ...this.planDraft, more: { ...m, rooms } };
         this.requestUpdate();
         return;
@@ -1736,10 +1736,13 @@ class RoombaPlusCard extends HTMLElement {
     // #11, b4): see forRun.
     const run = this.runOptions();
     const draft = { ...this.draft, options: forRun(this.draft.options, run) };
-    const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
+    // I33: from Roomba+ 4.9.0b5 the suction goes with the start (see request).
+    const withStart = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0;
+    const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart);
     if (!req) return;
-    // v3.4 b4 (#67): the suction is a pick the next start carries.
-    const suction = draft.options.suction && run.suction ? { id: run.suction.id, option: draft.options.suction } : null;
+    // v3.4 b4 (#67): otherwise the suction is a pick the next start carries.
+    const suction = draft.options.suction && run.suction && !('suction_level' in req.data)
+      ? { id: run.suction.id, option: draft.options.suction } : null;
     // R4: the state shown when the call goes out — that report predates it.
     const entity = this.activeRobot;
     const before = this._hass.states[entity];

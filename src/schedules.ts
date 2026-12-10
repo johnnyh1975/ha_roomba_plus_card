@@ -535,7 +535,7 @@ export function compareSaved(set: PlanSet, draft: PlanDraft, answer: SaveAnswer 
  *  list (`prime_zone_select`) with the map each is on (`segment_map`), and
  *  the map the robot is on (`robot_on_map`). Classic: none (Roomba+ does
  *  not write rooms to a Classic plan, `limits.rooms` false). */
-export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null }[]; mapCount: number | null } {
+export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null; id: string | null }[]; mapCount: number | null } {
   const sel = robot(hass, n).st('select', 'prime_zone_select');
   // How many maps the robot has: the map select lists them after "follow
   // the robot" — null where it is missing or has not read them.
@@ -549,10 +549,14 @@ export function planRoomOptions(hass: HomeAssistant, n: string): { options: { na
   };
   const types = obj('segment_type');
   const maps = obj('segment_map');
+  // I33 (Roomba+ 4.9.0b5): each room's id as the plan actions take it
+  // (`map/12`, `map/zid_3`); a name two maps share carries its floor.
+  const ids = obj('segment_id');
   const names = Array.isArray(sel.attributes?.options) ? (sel.attributes.options as unknown[]).filter((o): o is string => typeof o === 'string') : [];
   return {
     options: names.map(name => ({ name, kind: types[name] === 'zone' ? 'zone' as const : 'room' as const,
-      map: typeof maps[name] === 'string' && maps[name] ? maps[name] as string : null })),
+      map: typeof maps[name] === 'string' && maps[name] ? maps[name] as string : null,
+      id: typeof ids[name] === 'string' && ids[name] ? ids[name] as string : null })),
     mapCount,
   };
 }

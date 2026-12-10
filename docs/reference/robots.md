@@ -39,7 +39,7 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 ³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
 ⁴ Parts always; care tasks on a calendar with *Cleaning reminders* on in Roomba+ (off by default). → [Look after the robot](../guides/care.md#parts-and-care-tasks)
 ⁵ With Roomba+ 4.9, where the robot keeps a schedule. One run a weekday; the whole schedule switches off with **Schedule**, a single plan where the robot keeps on and off per plan. → [Plan cleanings](../guides/plans.md#change-a-plan)
-⁶ With Roomba+ 4.9. Each plan has its own switch; rooms (on a robot with one map), how often, pad wetness and name change here too. → [Plan cleanings](../guides/plans.md#change-a-plan)
+⁶ With Roomba+ 4.9. Each plan has its own switch; rooms of the plan's floor, how often, pad wetness and name change here too. → [Plan cleanings](../guides/plans.md#change-a-plan)
 
 Which options a run offers — mode, two passes, suction (Prime, Roomba+ 4.8 or later), pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 

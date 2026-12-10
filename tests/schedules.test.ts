@@ -382,11 +382,19 @@ describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
     const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: zones,
       [`select.${n}_prime_map`]: st('follow_robot', { options: ['follow_robot', 'Ground', 'Upstairs'] }) });
     expect(planRoomOptions(hass, n)).toEqual({ mapCount: 2, options: [
-      { name: 'Kitchen', kind: 'room', map: 'Ground' }, { name: 'Rug', kind: 'zone', map: 'Ground' }, { name: 'Attic', kind: 'room', map: 'Upstairs' }] });
+      { name: 'Kitchen', kind: 'room', map: 'Ground', id: null }, { name: 'Rug', kind: 'zone', map: 'Ground', id: null },
+      { name: 'Attic', kind: 'room', map: 'Upstairs', id: null }] });
     // The map select has not read the maps, or is missing: not known.
     const unread = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: zones,
       [`select.${n}_prime_map`]: st('follow_robot', { options: ['follow_robot'] }) });
     expect(planRoomOptions(unread, n).mapCount).toBeNull();
     expect(planRoomOptions(makeHass({ [`vacuum.${n}`]: st('docked') }), n)).toEqual({ options: [], mapCount: null });
+  });
+  it('each room\'s id where Roomba+ names it (I33, 4.9.0b5)', () => {
+    const zones = st('Kitchen', {
+      options: ['Hall (Ground)', 'Hall (Upstairs)', 'Rug'], segment_type: { 'Hall (Ground)': 'room', 'Hall (Upstairs)': 'room', Rug: 'zone' },
+      segment_id: { 'Hall (Ground)': 'g1/4', 'Hall (Upstairs)': 'u2/4', Rug: 'g1/zid_7' } });
+    const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: zones });
+    expect(planRoomOptions(hass, n).options.map(o => o.id)).toEqual(['g1/4', 'u2/4', 'g1/zid_7']);
   });
 });

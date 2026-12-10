@@ -72,6 +72,23 @@ describe('clean draft — request', () => {
     });
   });
 
+  it('I33: the suction with the start (Roomba+ 4.9.0b5) — only with a mode that vacuums picked', () => {
+    const P = zone('Carpet');
+    const at = (mode: 'vacuum' | 'mop' | 'vacuum_and_mop' | null, withStart = true) => {
+      let d = toggle(emptyDraft(), P.key, [K, P], false);
+      d = setOption(d, 'suction', 'deep');
+      if (mode) d = setOption(d, 'mode', mode);
+      return request(d, [K, P], 'vacuum.max', false, withStart)!.data.suction_level;
+    };
+    expect(at('vacuum')).toBe('deep');
+    expect(at('vacuum_and_mop')).toBe('deep');
+    // Roomba+ would send it to a room set to only mop too.
+    expect(at(null)).toBeUndefined();
+    expect(at('mop')).toBeUndefined();
+    // Older Roomba+ refuses the field.
+    expect(at('vacuum', false)).toBeUndefined();
+  });
+
   it('an empty draft sends nothing', () => {
     expect(request(emptyDraft(), segs, 'vacuum.j9', true)).toBeNull();
   });

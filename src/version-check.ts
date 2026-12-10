@@ -31,6 +31,10 @@ export const CHECK_SNOOZE_FROM = '4.8.0b2';
  *  start carries and ends; before, it wrote the robot's stored setting.
  *  The card offers suction for a run only from here (review b4-2 S2). */
 export const SUCTION_PICK_FROM = '4.8.0';
+/** v3.4 b4 (I33): from 4.9.0b5 `clean_room` and `clean_zone` take
+ *  `suction_level`, so the suction goes with the start and the select is
+ *  not touched. Older versions refuse the field as an unknown key. */
+export const SUCTION_WITH_START_FROM = '4.9.0b5';
 /** v3.3 (M7): the newest Roomba+ REST API version this card reads
  *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
  *  A higher one changed something a reader can trip over. */

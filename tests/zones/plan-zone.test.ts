@@ -491,3 +491,56 @@ describe('b4: the Prime fields in the editor', () => {
     expect(d.querySelector('[data-plan-room], [data-plan-freq], [data-plan-wet], [data-plan-name]')).toBeNull();
   });
 });
+
+describe('I33: rooms by id (Roomba+ 4.9.0b5)', () => {
+  const L = { onePerDay: false, enabled: true, rooms: true, frequency: ['weekly'], name: true, padWetness: false };
+  const dom = (p: PlanProps) => { const d = document.createElement('div'); render(renderPlanZone(p), d); return d; };
+  const room = (name: string, id: string, kind: 'room' | 'zone' = 'room') => ({ name, kind, map: null, id });
+  // Two floors, a name both have, a zone, a room without a name in a plan.
+  const list = [room('Kitchen', 'g1/1'), room('Hall (Ground)', 'g1/4'), room('Rug', 'g1/zid_7', 'zone'), room('Pantry', 'g1/9'),
+    room('Hall (Upstairs)', 'u2/4'), room('Attic', 'u2/2'), room('Desk', 'u2/zid_3', 'zone')];
+  const ground = plan({ id: 'G', rooms: [{ id: 'g1/1', name: 'Kitchen', kind: 'room' }, { id: 'g1/9', name: 'g1/9', kind: 'room' }], switchId: 'switch.robo_schedule_g' });
+  const prime = (plans: Plan[]) => set(plans, { source: 'integration', format: 'prime', canCreate: true, limits: L });
+  const picks = (d: HTMLElement) => [...d.querySelectorAll('[data-plan-room]')].map(b => `${b.textContent!.replace(/\s+/g, ' ').trim()}=${b.getAttribute('data-plan-room-id')}`);
+
+  it('a plan takes the rooms and zones of its own map, by id, with several maps', () => {
+    const s = prime([ground]);
+    const d = dom(props({ set: s, draft: draftFor(planRows(s)[0]), planRooms: list, mapCount: 2 }));
+    // The plan's own first (the unnamed one by the list's name), then the
+    // rest of its floor — the other floor and its "Hall" never.
+    expect(picks(d)).toEqual(['1Kitchen, 1=g1/1', '2Pantry, 2=g1/9', 'Hall (Ground)=g1/4', 'Rug=g1/zid_7']);
+    expect(d.querySelector('[data-plan-room-id="g1/4"]')!.hasAttribute('disabled')).toBe(false);
+    expect(d.textContent).not.toContain('can’t be added');
+  });
+
+  it('a new plan: the floors a plan has rooms on, then the floor of the first pick', () => {
+    const up = plan({ id: 'U', time: '15:00', rooms: [{ id: 'u2/2', name: 'Attic', kind: 'room' }], switchId: 'switch.robo_schedule_u' });
+    const one = prime([ground]);
+    const ids = (s: PlanSet, rooms: { name: string; id: string }[] = []) => {
+      const d0 = draftFor(null);
+      return [...dom(props({ set: s, draft: { ...d0, more: { ...d0.more, rooms } }, planRooms: list }))
+        .querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room-id'));
+    };
+    expect(ids(one)).toEqual(['g1/1', 'g1/4', 'g1/zid_7', 'g1/9']);
+    expect(ids(prime([ground, up]))).toEqual(list.map(o => o.id));
+    expect(ids(prime([ground, up]), [{ name: 'Attic', id: 'u2/2' }])).toEqual(['u2/2', 'u2/4', 'u2/zid_3']);
+    // Another robot's plan is never the template: its floor is not offered.
+    expect(ids(prime([ground, { ...up, robot: 'other' }]))).toEqual(['g1/1', 'g1/4', 'g1/zid_7', 'g1/9']);
+  });
+
+  it('several Prime robots: a plan of the home on this robot\'s map takes rooms; on another\'s, none', () => {
+    const home = (id: string) => prime([plan({ id: 'H', robot: 'household', rooms: [{ id, name: 'Kitchen', kind: 'room' }], switchId: 'switch.robo_schedule_h' })]);
+    const open = (s: PlanSet) => dom(props({ set: s, severalPrime: true, draft: draftFor(planRows(s)[0]), planRooms: list }));
+    expect(open(home('g1/1')).querySelector('[data-plan-room-id="g1/4"]')).not.toBeNull();
+    const elsewhere = open(home('x9/1'));
+    expect(elsewhere.querySelectorAll('[data-plan-room]').length).toBe(1);
+    expect(elsewhere.textContent).toContain('can’t be added');
+  });
+
+  it('without ids (an older Roomba+), rooms go as in b4: none with several maps', () => {
+    const s = prime([ground]);
+    const old = list.map(o => ({ ...o, id: null }));
+    const d = dom(props({ set: s, draft: draftFor(planRows(s)[0]), planRooms: old, mapCount: 2 }));
+    expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'g1/9']);
+  });
+});

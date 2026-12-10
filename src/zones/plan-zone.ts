@@ -38,7 +38,21 @@ import {
 } from '../schedules.js';
 
 /** b4 (Z5): a room or zone a Prime plan can clean. */
-export interface PlanRoomOption { name: string; kind: 'room' | 'zone'; map: string | null }
+export interface PlanRoomOption {
+  name: string; kind: 'room' | 'zone'; map: string | null;
+  /** I33 (Roomba+ 4.9.0b5): the id the plan actions take (`map/12`,
+   *  `map/zid_3`); null or missing with an older Roomba+. */
+  id?: string | null;
+}
+
+/** Every room of the list has its id (Roomba+ 4.9.0b5): rooms then go by id. */
+export const roomsById = (options: PlanRoomOption[]) => options.length > 0 && options.every(o => !!o.id);
+
+/** The map of a room id (`map/12` → `map`); null for one without (`zid_3`). */
+const mapOf = (id: string | null | undefined) => {
+  const i = id ? id.indexOf('/') : -1;
+  return i > 0 ? id!.slice(0, i) : null;
+};
 
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 const FREQ_KEY: Record<string, Parameters<typeof t>[1]> = {
@@ -59,6 +73,7 @@ const FREQ_KEY: Record<string, Parameters<typeof t>[1]> = {
  * added here; a plan's own rooms then stay, sent by id.
  */
 export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, set: PlanSet, mapCount: number | null): PlanRoomOption[] | null {
+  if (roomsById(options)) return roomChoicesById(options, draft, set);
   const planMaps = new Set(set.plans.flatMap(p => p.rooms ?? []).filter(r => r.id.includes('/')).map(r => r.id.split('/')[0]));
   const listMaps = new Set(options.map(o => o.map).filter((m): m is string => !!m));
   if (mapCount !== 1 || planMaps.size > 1 || listMaps.size > 1) return null;
@@ -68,6 +83,31 @@ export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, set: Pl
   }
   const own = new Set(draft.was.more.rooms.map(r => r.name));
   return options.filter(o => o.kind === 'room' || own.has(o.name));
+}
+
+/**
+ * The rooms a plan can take where every room has its id (I33, Roomba+
+ * 4.9.0b5). An id carries its map, and Roomba+ refuses a room of another
+ * map, so: a plan takes the rooms and zones of its own map — the map its
+ * rooms are on. A new plan is made from a plan with rooms on the map of
+ * the rooms picked (never another robot's), so it takes those of a map
+ * one of the plans has rooms on, and once one is picked, those of that
+ * map. A map id is the robot's own, so a plan of the home on another
+ * robot's map finds none here. Null where none can be added.
+ */
+function roomChoicesById(options: PlanRoomOption[], draft: PlanDraft, set: PlanSet): PlanRoomOption[] | null {
+  const onMaps = (maps: Set<string | null>) => {
+    const list = options.filter(o => maps.has(mapOf(o.id)) && mapOf(o.id) !== null);
+    return list.length ? list : null;
+  };
+  if (draft.was) {
+    const maps = new Set(draft.was.more.rooms.map(r => mapOf(r.id)));
+    return maps.size === 1 && !maps.has(null) ? onMaps(maps) : null;
+  }
+  const planMaps = new Set(set.plans.filter(p => p.robot !== 'other').flatMap(p => p.rooms ?? []).map(r => mapOf(r.id)));
+  const pickedMaps = new Set(draft.more.rooms.map(r => mapOf(r.id)));
+  if (pickedMaps.size === 0) return onMaps(planMaps);
+  return pickedMaps.size === 1 && planMaps.has([...pickedMaps][0]) ? onMaps(pickedMaps) : null;
 }
 
 /** What the card shows after a write (Z6). */
@@ -282,8 +322,12 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   // Review b4 #3, b4-2 N3: with several Prime robots only this robot's own
   // plans take rooms. One Roomba+ cannot place, or the home's, may be on
   // another robot's map, where this robot's room numbers are other rooms.
-  const unplaced = !!props.severalPrime && row?.robot !== 'own';
-  const choices = L.rooms && !wholeHome && !unplaced ? roomChoices(props.planRooms ?? [], draft, props.set!, props.mapCount ?? null) : null;
+  // Without ids, rooms are added only to this robot's own plans; with ids
+  // a room of another robot's map is never offered (roomChoicesById).
+  const options = props.planRooms ?? [];
+  const byId = roomsById(options);
+  const unplaced = !!props.severalPrime && row?.robot !== 'own' && !byId;
+  const choices = L.rooms && !wholeHome && !unplaced ? roomChoices(options, draft, props.set!, props.mapCount ?? null) : null;
   // A room is known by its id where it has one (two rooms of a plan may
   // share a name, review b4-2 N6), else by its name.
   const key = (r: DraftRoom) => r.id ?? r.name;
@@ -292,14 +336,18 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   // with their id (b4-2 N5); then rooms added here, then the others offered.
   const had = draft.was?.more.rooms ?? [];
   const mine = [...had, ...m.rooms].filter((r, i, all) => all.findIndex(o => key(o) === key(r)) === i);
-  const offered = (choices ?? []).filter(c => !mine.some(r => r.name === c.name)).map(c => ({ name: c.name, id: null }));
+  // By id where the list has them (I33): a name two maps share carries its
+  // floor in the list, and the plan's own rooms come by id.
+  const offered = (choices ?? []).filter(c => !mine.some(r => c.id ? key(r) === c.id : r.name === c.name)).map(c => ({ name: c.name, id: c.id ?? null }));
+  const listed = new Map(options.filter(o => o.id).map(o => [o.id!, o.name]));
   const roomBtn = (room: DraftRoom) => {
     const name = room.name;
     const n = picked.get(key(room));
-    // A room without a name shows as its number, never as `map/12`.
+    // A room without a name shows as its number, never as `map/12` — or by
+    // the list's name for its id, where the list has one.
     // Only an id (`map/12`, `map/zid_3`), not a name with a slash in it.
     const id = /^[^/]+\/(?:zid_)?(\d+)$/.exec(name);
-    const text = id ? `#${id[1]}` : name;
+    const text = id ? (room.id && listed.get(room.id)) || `#${id[1]}` : name;
     return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
       data-plan-room-id=${room.id ?? nothing}
       aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !room.id)}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n
