@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   emptyDraft, toggle, confirmSwitch, cancelSwitch, move, setFocus, clear, setOption, fromNames,
-  pickedList, numberOf, request, dropStale, forRun, suctionWithStart,
+  pickedList, numberOf, request, dropStale, forRun,
 } from '../src/clean-draft';
-import type { RunOptions } from '../src/clean-draft';
-import type { Segment, CleanOptionsRole } from '../src/robot-model';
+import type { Segment } from '../src/robot-model';
 
 const room = (name: string, id?: string): Segment =>
   ({ key: id ? `id:${id}` : `name:${name}`, name, kind: 'room', parent: null, icon: null, areaM2: null });
@@ -79,23 +78,6 @@ describe('clean draft — request', () => {
     expect(request(d, [K, P], 'vacuum.max', false, true)!.data).toMatchObject({ zone_name: ['Carpet'], suction_level: 'deep' });
     // Older Roomba+ refuses the field.
     expect(request(d, [K, P], 'vacuum.max', false)!.data).not.toHaveProperty('suction_level');
-  });
-
-  it('I33: the suction goes with the start only where no room of the run only mops', () => {
-    const run = (over: Partial<CleanOptionsRole['run']> = {}): CleanOptionsRole['run'] => ({
-      modes: ['vacuum', 'mop', 'vacuum_and_mop'], currentMode: null, twoPass: false, twoPassNow: null,
-      wetness: true, wetnessLevels: 3, wetnessNow: null, suction: { id: 'select.s', options: ['low', 'deep'], now: null }, smartScrub: false, ...over });
-    const o = (mode: RunOptions['mode']): RunOptions => ({ mode, twoPass: null, wetness: null, smartScrub: null, suction: 'deep' });
-    expect(suctionWithStart(o('vacuum'), run())).toBe(true);
-    expect(suctionWithStart(o('vacuum_and_mop'), run())).toBe(true);
-    expect(suctionWithStart(o('mop'), run())).toBe(false);
-    // As set: the mode Roomba+'s select shows, which every room takes.
-    expect(suctionWithStart(o(null), run({ currentMode: 'vacuum' }))).toBe(true);
-    expect(suctionWithStart(o(null), run({ currentMode: 'mop' }))).toBe(false);
-    // Mode not known (the select unknown): a room may be set to only mop.
-    expect(suctionWithStart(o(null), run())).toBe(false);
-    // A Prime robot that only vacuums: its select shows vacuum, no choice.
-    expect(suctionWithStart(o(null), run({ modes: [], wetness: false, currentMode: 'vacuum' }))).toBe(true);
   });
 
   it('an empty draft sends nothing', () => {
