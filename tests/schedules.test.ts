@@ -346,6 +346,11 @@ describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
     // The plan's wetness goes along with changed rooms, so the added room
     // has it too (review b4 #6).
     expect(saveCalls(set, { ...d, more }, V)).toEqual([{ service: 'update_schedule', data: { entity_id: V, schedule_id: 'A', rooms: ['m1/2', 'Bath'], pad_wetness: 2 } }]);
+    // By id (Roomba+ 4.9.0b5) the added room takes the settings of the
+    // plan's first room of its kind; the wetness would make them one again.
+    const byId = { ...d.more, rooms: [d.more.rooms[1], { name: 'Bath', id: 'm1/3' }] };
+    expect(saveCalls(set, { ...d, more: byId }, V)).toEqual([{ service: 'update_schedule', data: { entity_id: V, schedule_id: 'A', rooms: ['m1/2', 'm1/3'] } }]);
+    expect(saveCalls(set, { ...d, more: { ...byId, padWetness: 3 } }, V)[0].data).toMatchObject({ rooms: ['m1/2', 'm1/3'], pad_wetness: 3 });
     const dry = S([p({ padWetness: null, mode: 'vacuum' })]);
     const dd = draftFor(planRows(dry)[0]);
     expect(saveCalls(dry, { ...dd, more: { ...dd.more, rooms: [dd.more.rooms[0]] } }, V)[0].data).toEqual({ entity_id: V, schedule_id: 'A', rooms: ['m1/1'] });

@@ -558,6 +558,24 @@ describe('I33: rooms by id (Roomba+ 4.9.0b5)', () => {
     expect(ids).toEqual(['Kitchen=g1/1', 'g1/9=g1/9', 'Rug=g1/zid_7']);
   });
 
+  it('an unnamed room the list names only by its id shows as its number', () => {
+    const s = prime([ground]);
+    const d = dom(props({ set: s, draft: draftFor(planRows(s)[0]), planRooms: [...list.filter(o => o.id !== 'g1/9'), room('g1/9', 'g1/9')] }));
+    expect(d.querySelector('[data-plan-room-id="g1/9"]')!.textContent).toContain('#9');
+  });
+
+  it('a new plan\'s picks stay in view where a reload took the offer away; several robots by id', () => {
+    const d0 = draftFor(null);
+    const picked = { ...d0, more: { ...d0.more, rooms: [{ name: 'Attic', id: 'u2/2' }] } };
+    const d = dom(props({ set: prime([ground]), draft: picked, planRooms: list }));
+    expect(d.querySelector('[data-plan-room-id="u2/2"]')!.getAttribute('aria-pressed')).toBe('true');
+    // Several Prime robots: a new plan takes the floors of the plans here,
+    // by id — the robot's own map ids, never another robot's plan.
+    const own = prime([{ ...ground, robot: 'own' }, plan({ id: 'O', time: '15:00', robot: 'other', rooms: [{ id: 'u2/2', name: 'Attic', kind: 'room' }] })]);
+    const several = dom(props({ set: own, severalPrime: true, draft: d0, planRooms: list }));
+    expect([...several.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room-id'))).toEqual(['g1/1', 'g1/4', 'g1/zid_7', 'g1/9']);
+  });
+
   it('without ids (an older Roomba+), rooms go as in b4: none with several maps', () => {
     const s = prime([ground]);
     const old = list.map(o => ({ ...o, id: null }));

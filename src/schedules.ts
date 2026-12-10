@@ -471,9 +471,13 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const newRooms = L?.rooms && m.rooms.length && !sameRooms(w.more.rooms, m.rooms) ? m.rooms.map(roomRef) : undefined;
     const newName = L?.name && m.name.trim() && m.name.trim() !== w.more.name.trim() ? m.name.trim() : undefined;
     const newFrequency = L?.frequency.includes(m.frequency ?? '') && m.frequency !== w.more.frequency ? m.frequency : undefined;
-    // The plan's wetness goes again with changed rooms, so a room added by
-    // name gets it too (review b4 #6).
-    const newWetness = L?.padWetness && m.padWetness !== null && (m.padWetness !== w.more.padWetness || newRooms) ? m.padWetness : undefined;
+    // The plan's wetness goes again with changed rooms where a room goes by
+    // name (Roomba+ up to 4.9.0b4, review b4 #6), so the added one gets it
+    // too. By id (4.9.0b5) Roomba+ gives an added room the settings of the
+    // plan's first room of its kind; a wetness sent along would make the
+    // rooms' own wetness one again (review I33-2 #1).
+    const byName = !!newRooms && m.rooms.some(r => !r.id);
+    const newWetness = L?.padWetness && m.padWetness !== null && (m.padWetness !== w.more.padWetness || byName) ? m.padWetness : undefined;
     const call = scheduleCall('update_schedule', {
       entity_id: vacuumId, schedule_id: draft.ids[0],
       days: newDays, time: newTime, enabled: newEnabled, replace_day: replaceDay,

@@ -349,7 +349,8 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
     // name with a slash in it (`Kids/Guest`) stays a name.
     const unnamed = name === room.id || /^[^/]+\/(?:zid_)?\d+$/.test(name);
     const num = unnamed ? /(\d+)$/.exec(name) : null;
-    const text = (unnamed && room.id && listed.get(room.id)) || (num ? `#${num[1]}` : name);
+    const fromList = unnamed && room.id ? listed.get(room.id) : undefined;
+    const text = (fromList && !/^(?:[^/]+\/)?(?:zid_)?\d+$/.test(fromList) ? fromList : null) || (num ? `#${num[1]}` : name);
     return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
       data-plan-room-id=${room.id ?? nothing}
       aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !room.id)}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n
@@ -362,7 +363,8 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   const showWet = L.padWetness && !isNew && draft.was!.more.padWetness !== null && levels >= 2
     && (row?.mode ?? null) !== 'vacuum' && m.rooms.length > 0;
   // A new plan without rooms to pick starts as a copy (`plan.newCopies`).
-  const showRooms = L.rooms && !(isNew && !choices);
+  // Picked rooms stay in view, also where a reload took the offer away.
+  const showRooms = L.rooms && !(isNew && !choices && !m.rooms.length);
   return html`
     ${showRooms ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-rooms-label">${t(lang, 'plan.rooms')}</span>
