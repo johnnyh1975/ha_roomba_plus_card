@@ -3,7 +3,7 @@
  * Spec: roomba_plus_card_spec.md + roomba_plus_card_wave_features.md (Wave A)
  */
 
-import { robot, robotIndex } from './registry.js';
+import { robot, robotIndex, RobotEntities } from './registry.js';
 import { html, nothing, render as litRender, TemplateResult } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { CardConfig, HomeAssistant, MissionRecord, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
@@ -12,7 +12,7 @@ import { MissionApiClient, apiVersionSeen } from './mission-api.js';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite,
   PlanDraft, Weekday, WEEKDAYS, planRows, rowKey, draftFor, draftReady, canEditPlans, saveCalls, deleteCalls, planRoomOptions,
-  compareSaved, ScheduleCall, SaveAnswer,
+  compareSaved, ScheduleCall, SaveAnswer, sameRooms
 } from './schedules.js';
 import type { PlanNote } from './zones/plan-zone.js';
 import { isMetricSystem, localDateKey } from './utils.js';
@@ -42,14 +42,14 @@ import { planAction } from './action-plan.js';
 import { emptyDraft, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
   setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
 import { renderCleanDialog, CLEAN_RUN_OP, PlanView } from './dialogs/clean-dialog.js';
-import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole } from './robot-model.js';
+import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, CleanOptionsRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
 import { callServiceWithResponse } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
 import { getMapView, setMapView } from './map-view-store.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, SUCTION_PICK_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -735,8 +735,10 @@ class RoombaPlusCard extends HTMLElement {
       const sent = done.call && Array.isArray(done.call.data.days) ? done.call.data.days as Weekday[] : null;
       const cmp = done.call ? compareSaved(set, draft, done.answer, sent) : { kind: 'ok' as const };
       // A new plan where plans have rooms (Prime) cleans what its template
-      // cleaned (review b3 #2): say what.
-      const rooms = !draft.was && set.limits.rooms && Array.isArray((done.answer as { rooms?: unknown } | null)?.rooms)
+      // cleaned (review b3 #2), and changed rooms are what Roomba+ made of
+      // the names (review b4-2 S5): say what it stored.
+      const roomsChanged = !draft.was || !sameRooms(draft.was.more.rooms, draft.more.rooms);
+      const rooms = roomsChanged && set.limits.rooms && Array.isArray((done.answer as { rooms?: unknown } | null)?.rooms)
         ? ((done.answer as { rooms: unknown[] }).rooms) : null;
       // Names where the integration has them all; else how many (review 2
       // #7: never a room id like "map1/12").
@@ -1663,7 +1665,7 @@ class RoombaPlusCard extends HTMLElement {
       robotLabel: String(this._hass.states[this.activeRobot]?.attributes?.friendly_name ?? this.robotName),
       draft: this.draft,
       segs,
-      run: cleanOptionsRole(this._hass, this.robotName, R).run,
+      run: this.runOptions(R),
       readiness: readinessRole(this._hass, this.robotName, R),
       connectivity: connectivityRole(this._hass, this.robotName, R),
       favorites: favoriteList(this._hass, this.robotName),
@@ -1716,11 +1718,20 @@ class RoombaPlusCard extends HTMLElement {
   /** Start what the dialog holds: `clean_room` (rooms, Classic zones) in the
    *  tapped order, or `clean_zone` (Prime zones). Closes the dialog on
    *  success; a refusal stays in it with the integration's reason. */
+  /** The run's options as the robot offers them; suction only where the
+   *  select is a pick for the next start (Roomba+ 4.8 on) — before, it is
+   *  the robot's stored setting, and a run would change it for good. */
+  private runOptions(R?: RobotEntities): CleanOptionsRole['run'] {
+    const run = (R ? cleanOptionsRole(this._hass, this.robotName, R) : cleanOptionsRole(this._hass, this.robotName)).run;
+    const pick = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_PICK_FROM) ?? -1) >= 0;
+    return pick ? run : { ...run, suction: null };
+  }
+
   private async runCleanRun(): Promise<void> {
     const segs = this.segs();
     // Only what the robot is offered now and fits the run's mode (review b3
     // #11, b4): see forRun.
-    const run = cleanOptionsRole(this._hass, this.robotName).run;
+    const run = this.runOptions();
     const draft = { ...this.draft, options: forRun(this.draft.options, run) };
     const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
     if (!req) return;

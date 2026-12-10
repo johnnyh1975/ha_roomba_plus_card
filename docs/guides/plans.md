@@ -46,16 +46,16 @@ After saving or deleting, the card reads the plans again. When the robot stored 
 
 **Applies to:** Prime, with Roomba+ 4.9 or later.
 
-<img src="../images/plan-edit-prime.png" alt="A Prime plan opened in the Plan tab: time, days, the rooms Kitchen and Hallway picked as 1 and 2 with the other rooms of that floor beside them, How often set to Weekly, Pad wetness 2 and the plan's name" width="420">
+<img src="../images/plan-edit-prime.png" alt="A Prime plan opened in the Plan tab: time, days, the rooms Kitchen and Hallway picked as 1 and 2 with the robot's other rooms beside them, How often set to Weekly, Pad wetness 2 and the plan's name" width="420">
 
 A Prime plan opened shows more:
 
-- **Rooms** — tap to add or take out; the numbers are the order it cleans them in. A plan keeps at least one room. The rooms offered are those of the plan's floor: all of the robot's rooms where it has one map; with several maps, the rooms of the floor the plan's rooms are on. Where the card cannot tell the plan's floor, the plan keeps the rooms it has — they can be taken out and put back — and the editor says rooms can't be changed here. Zones: only those the plan already has. A plan for the whole home stays one: Roomba+ does not turn it into a plan with rooms.
+- **Rooms** — tap to add or take out; the numbers are the order it cleans them in. A plan keeps at least one room. Rooms are added only on a robot with one map: Roomba+ finds a room by its name and places it on the plan's floor by its number, so with several maps a room of another floor — or one of two rooms with the same name — would become a different room. With several maps, or where the card cannot tell how many there are, a plan keeps the rooms it has; they can be taken out and put back, and the editor says rooms can't be added here. Zones: only those the plan already has. A plan for the whole home stays one: Roomba+ does not turn it into a plan with rooms. After saving changed rooms, the card names the rooms Roomba+ stored. An added room takes its settings (such as vacuum or mop) from another of your plans with that room, where there is one — check the plan in the iRobot app if it should clean differently.
 - **How often** — weekly, every other week, monthly or once.
 - **Pad wetness** — where the plan mops, up to the levels your robot has. A plan whose rooms change keeps its wetness, the added rooms too.
 - **Name** — as the iRobot app shows it. Left empty, the name stays as it is.
 
-A **new** Prime plan is made by Roomba+ from one of your plans and runs weekly. Where the robot has one map and one of your plans has rooms, pick its rooms in the editor; without any, it cleans what that plan cleans — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
+A **new** Prime plan is made by Roomba+ from one of your plans, with that plan's settings, and runs as often as **How often** says (weekly unless you pick otherwise). Where the robot has one map and one of your plans has rooms, pick its rooms in the editor; without any, it cleans what that plan cleans — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
 
 ## Quiet hours
 

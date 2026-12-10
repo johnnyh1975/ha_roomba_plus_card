@@ -417,6 +417,12 @@ describe('smart scrub (I23)', () => {
 // v3.4 b4 (#67): the suction for this run is picked on the select just
 // before the start, which carries it (Roomba+ 4.8+); wetness goes with it.
 describe('suction and wetness for this run (Prime)', () => {
+  // The suction select is a pick for the next start from Roomba+ 4.8 on.
+  const version = async (h: HomeAssistant, v: string) => {
+    const { _resetIntegrationVersionCache } = await import('../src/version-check');
+    _resetIntegrationVersionCache();
+    h.callWS = entryWS({ 'manifest/get': { version: v } }) as HomeAssistant['callWS'];
+  };
   it('the suction pick goes first, then the start with the wetness; nothing picked, nothing extra', async () => {
     const calls: unknown[][] = [];
     const hass = twoRobots({ callService: (async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService'] });
@@ -425,7 +431,9 @@ describe('suction and wetness for this run (Prime)', () => {
     h.states['sensor.a_prime_mission_status'] = st('idle');
     h.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
     h.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    await version(h, '4.9.0b4');
     const el = await mountCard({ entity: 'vacuum.a' }, h);
+    await flush(10);
     tapRoom(el, 'Kitchen');
     el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep', wetness: '2' } };
     await el.runCleanRun();
@@ -451,13 +459,32 @@ describe('suction and wetness for this run (Prime)', () => {
     hass.states['sensor.a_prime_mission_status'] = st('idle');
     hass.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
     hass.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    await version(hass, '4.8.7');
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    await flush(10);
     tapRoom(el, 'Kitchen');
     el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep' } };
     await el.runCleanRun().catch(() => undefined);
     await flush();
     expect(calls.map(c => c[0])).toEqual(['select', 'roomba_plus']);
     expect(el.shadowRoot!.textContent).toContain('The robot is busy');
+  });
+  // Review b4-2 S2: before 4.8 the select is the robot's stored suction —
+  // a run would change it for good.
+  it('before Roomba+ 4.8: no suction for a run, none sent', async () => {
+    const calls: unknown[][] = [];
+    const hass = twoRobots({ callService: (async (...a: unknown[]) => { calls.push(a); }) as HomeAssistant['callService'] });
+    hass.states['vacuum.a'] = st('docked', { friendly_name: 'A' });
+    hass.states['sensor.a_prime_mission_status'] = st('idle');
+    hass.states['select.a_prime_zone_select'] = st('Kitchen', { options: ['Kitchen'], segment_type: { Kitchen: 'room' } });
+    hass.states['select.a_prime_suction_level'] = st('normal', { options: ['light', 'normal', 'deep'] });
+    await version(hass, '4.7.1');
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    await flush(10);
+    tapRoom(el, 'Kitchen');
+    el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep' } };
+    await el.runCleanRun();
+    expect(calls.map(c => c[0])).toEqual(['roomba_plus']);
   });
 });
 
@@ -1195,7 +1222,8 @@ describe('Plan tab (v3.4)', () => {
         'select.p_prime_map': st('follow_robot', { options: ['follow_robot', 'Home'] }) });
       const ws = entryWS();
       hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
-        ? (calls.push(msg), { response: { id: '01A', confirmed: true, time: '09:00', days: ['mon'], ids: ['01A'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+        ? (calls.push(msg), { response: { id: '01A', confirmed: true, time: '09:00', days: ['mon'], ids: ['01A'],
+          rooms: [{ id: 'map1/2', name: 'Hall', kind: 'room' }, { id: 'map1/1', name: 'Kitchen', kind: 'room' }] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
       hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'prime', can_create: true,
         limits: { one_per_day: false, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, pad_wetness: true, enabled: true },
         schedules: [{ id: '01A', enabled: true, name: 'Morning', days: ['mon'], time: '09:00', frequency: 'weekly',
@@ -1221,6 +1249,8 @@ describe('Plan tab (v3.4)', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: {
         entity_id: 'vacuum.p', schedule_id: '01A', rooms: ['Hall', 'map1/1'], frequency: 'bi_weekly', name: 'Kitchen and hall' } });
+      // Review b4-2 S5: what Roomba+ made of the rooms is said.
+      expect(el.shadowRoot!.textContent).toContain('Saved — cleans Hall, Kitchen.');
     });
 
     it('b4: the wetness of a mopping plan, up to the robot\'s levels', async () => {

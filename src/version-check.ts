@@ -27,6 +27,10 @@ export const PRIME_MIXED_RUNS_FROM = '4.8.0b1';
 /** v3.3: integration 4.8.0b2 can put off a check the robot asked for
  *  (`snoozed_until` on `check.*`), so the card offers "Later" there too. */
 export const CHECK_SNOOZE_FROM = '4.8.0b2';
+/** v3.4 b4 (#67): from 4.8.0 the Prime suction select is a pick the next
+ *  start carries and ends; before, it wrote the robot's stored setting.
+ *  The card offers suction for a run only from here (review b4-2 S2). */
+export const SUCTION_PICK_FROM = '4.8.0';
 /** v3.3 (M7): the newest Roomba+ REST API version this card reads
  *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
  *  A higher one changed something a reader can trip over. */

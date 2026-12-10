@@ -46,29 +46,28 @@ const FREQ_KEY: Record<string, Parameters<typeof t>[1]> = {
 };
 
 /**
- * The rooms a plan can take (review b4 #1, #2, #4). Roomba+ finds a room
- * sent by name by its number and places it on the plan's own map, so a
- * room of another floor would become the room of that number on the
- * plan's. Rooms are offered only where their floor is surely the plan's:
- * the robot has one map, or the plan's own rooms are on a named floor
- * (`segment_map`) and only that floor's rooms are offered. A new plan:
- * only with one map, and only where some plan has rooms to start from (a
- * whole-home template refuses rooms). Zones only those the plan has — a
- * zone by name is found only among the zones of the last command.
- * Null where rooms cannot be added here.
+ * The rooms a plan can take (review b4 #1, #2, #4; b4-2 B1, S1). Roomba+
+ * finds a room sent by name by its number and places it on the plan's own
+ * map, and its names are one table across all maps — so a room of
+ * another floor, or one of two rooms of the same name, would become the
+ * room of that number on the plan's floor. Rooms are added only where the
+ * robot surely has one map: the map select lists one (`mapCount`), and
+ * neither the plans' room ids nor the room list show a second. Zones only
+ * those the plan has — a zone by name is found only among the zones of
+ * the last command. A new plan only where some plan has rooms to start
+ * from (a whole-home template refuses rooms). Null where rooms cannot be
+ * added here; a plan's own rooms then stay, sent by id.
  */
 export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, set: PlanSet, mapCount: number | null): PlanRoomOption[] | null {
-  const own = new Set((draft.was?.more.rooms ?? []).map(r => r.name));
-  const usable = (o: PlanRoomOption) => o.kind === 'room' || own.has(o.name);
+  const planMaps = new Set(set.plans.flatMap(p => p.rooms ?? []).filter(r => r.id.includes('/')).map(r => r.id.split('/')[0]));
+  const listMaps = new Set(options.map(o => o.map).filter((m): m is string => !!m));
+  if (mapCount !== 1 || planMaps.size > 1 || listMaps.size > 1) return null;
   if (!draft.was) {
     const someWithRooms = set.plans.some(p => (p.rooms ?? []).length > 0);
-    return mapCount === 1 && someWithRooms ? options.filter(o => o.kind === 'room') : null;
+    return someWithRooms ? options.filter(o => o.kind === 'room') : null;
   }
-  if (mapCount === 1) return options.filter(usable);
-  const byName = new Map(options.map(o => [o.name, o]));
-  const planMaps = new Set(draft.was.more.rooms.map(r => byName.get(r.name)?.map ?? null));
-  const planMap = planMaps.size === 1 ? [...planMaps][0] : null;
-  return planMap ? options.filter(o => o.map === planMap && usable(o)) : null;
+  const own = new Set(draft.was.more.rooms.map(r => r.name));
+  return options.filter(o => o.kind === 'room' || own.has(o.name));
 }
 
 /** What the card shows after a write (Z6). */
@@ -294,7 +293,9 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   const roomBtn = (name: string) => {
     const n = picked.get(name);
     // A room without a name shows as its number, never as `map/12`.
-    const text = name.includes('/') ? `#${name.split('/').pop()}` : name;
+    // Only an id (`map/12`, `map/zid_3`), not a name with a slash in it.
+    const id = /^[^/]+\/(?:zid_)?(\d+)$/.exec(name);
+    const text = id ? `#${id[1]}` : name;
     return html`<button class="rpc-plan-room${n ? ' rpc-plan-room--on' : ''}" data-plan-room=${name}
       aria-pressed=${n ? 'true' : 'false'} ?disabled=${busy || (!choices && !n && !had.has(name))}>${n ? html`<span class="rpc-plan-room-n" aria-hidden="true">${n}</span>` : nothing}${text}${n
         ? html`<span class="rpc-visually-hidden">, ${n}</span>` : nothing}</button>`;
@@ -314,7 +315,8 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
         : html`<div class="rpc-plan-room-picks" role="group" aria-labelledby="rpc-plan-rooms-label">
             ${[...extra, ...(choices ?? []).map(c => c.name)].map(roomBtn)}
           </div>
-          ${!choices ? html`<div class="rpc-plan-hint">${t(lang, 'plan.roomsInApp')}</div>` : nothing}`}
+          ${!choices ? html`<div class="rpc-plan-hint">${t(lang, 'plan.roomsInApp')}</div>` : nothing}
+          ${!isNew && !m.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.keepOneRoom')}</div>` : nothing}`}
     </div>` : nothing}
     ${freqs.length ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-freq-label">${t(lang, 'plan.frequency')}</span>

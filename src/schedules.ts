@@ -376,7 +376,7 @@ export function draftFor(row: PlanRow | null): PlanDraft {
     was: { time, days: [...days], enabled: row.enabled, more: { ...more, rooms: [...more.rooms] } } };
 }
 
-const sameRooms = (a: DraftRoom[], b: DraftRoom[]) => a.length === b.length && a.every((r, i) => r.name === b[i].name);
+export const sameRooms = (a: DraftRoom[], b: DraftRoom[]) => a.length === b.length && a.every((r, i) => r.name === b[i].name);
 // An empty name is no change: Roomba+ keeps the name (review b4 #7).
 const sameMore = (a: PlanMore, b: PlanMore) => sameRooms(a.rooms, b.rooms) && (!b.name.trim() || a.name.trim() === b.name.trim())
   && a.frequency === b.frequency && a.padWetness === b.padWetness;
