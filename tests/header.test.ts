@@ -860,6 +860,20 @@ describe('header — v3.1 honest header', () => {
     // Done: Docked again.
     expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('on', { waiting_for: null }) }).sentence).toBe('Docked');
   });
+  it('the last seconds of the hold: ready in a moment', () => {
+    const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'settle' }) });
+    expect(m.sentence).toBe('Ready in a moment');
+    expect(m.tone).toBe('active');
+  });
+  it('the robot reports it is not ready: its reason, in a warning colour', () => {
+    const rfm = { [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'robot' }) };
+    const plain = model({ 'vacuum.roomba': st('docked'), ...rfm });
+    expect(plain.sentence).toBe('Robot not ready');
+    expect(plain.tone).toBe('warn');
+    const reason = model({ 'vacuum.roomba': st('docked'), ...rfm, [`sensor.${n}_readiness`]: st('lid_open') });
+    expect(reason.sentence).not.toBe('Robot not ready');
+    expect(reason.sentence).not.toBe('Docked');
+  });
   it('a full bin and a blocking sensor say more than the map work', () => {
     const map = { [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) };
     expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_bin_full`]: st('on'), ...map }).sentence).toBe('Bin full — empty it before the next clean');

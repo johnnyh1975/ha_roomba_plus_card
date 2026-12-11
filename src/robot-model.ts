@@ -366,12 +366,14 @@ export interface ReadinessRole {
   /** Classic: a start waits for the user's blocking sensors
    *  (`start_blocked`, a window open …). */
   startQueued: boolean;
-  /** Classic Smart Map: after a mission the robot saves and loads its map
-   *  again, up to two minutes after it docked; a start sent then is
-   *  accepted and dropped. From Roomba+ 4.9.0b6 `ready_for_mission` off
-   *  for the map or its last seconds (`waiting_for` `map`/`settle`), on
-   *  older versions `map_saving` on (the save only). */
-  mapWork: boolean;
+  /** Classic: why the robot will not take a new mission yet, where a start
+   *  sent now is accepted and dropped (Roomba+ 4.9.0b6, `ready_for_mission`
+   *  off, its `waiting_for`): `map` — after a mission it saves and loads
+   *  its map again, up to two minutes after it docked; `settle` — the last
+   *  seconds of its hold; `robot` — the robot reports it is not ready.
+   *  `mission` and `dock` are not here: the header says those already.
+   *  Before 4.9.0b6 only `map`, from `map_saving` (the save only). */
+  handoff: 'map' | 'settle' | 'robot' | null;
   /** `binary_sensor.*_maintenance_due`. */
   maintenanceDue: boolean;
   /** Readiness slug when the robot reports another not-ready state, with
@@ -395,15 +397,15 @@ export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities =
   const start = startCheckRole(hass, n, r);
   const readyFor = r.st('binary_sensor', 'ready_for_mission');
   const waitingFor = readyFor?.attributes?.waiting_for;
-  const mapWork = readyFor
-    ? readyFor.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle')
-    : r.st('binary_sensor', 'map_saving')?.state === 'on';
+  const handoff: ReadinessRole['handoff'] = readyFor
+    ? (readyFor.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle' || waitingFor === 'robot') ? waitingFor : null)
+    : (r.st('binary_sensor', 'map_saving')?.state === 'on' ? 'map' : null);
   const ignorable = new Set<string>([READINESS.READY, READINESS.NONE, READINESS.BIN_FULL, READINESS.NO_BIN, 'unknown', 'unavailable', '']);
   return {
     bin: missing ? 'missing' : isFull ? 'full' : null,
     startBlock: start?.blocked ? start : null,
     startQueued: r.st('binary_sensor', 'start_blocked')?.state === 'on',
-    mapWork,
+    handoff,
     maintenanceDue: r.st('binary_sensor', 'maintenance_due')?.state === 'on',
     notReady: readinessId && !ignorable.has(readiness) ? { slug: readiness, entityId: readinessId } : null,
   };

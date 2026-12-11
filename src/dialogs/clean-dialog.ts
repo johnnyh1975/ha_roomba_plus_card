@@ -71,7 +71,9 @@ export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'conne
   if (readiness.bin === 'full') warn.push(t(lang, 'header.binFull'));
   if (readiness.bin === 'missing') warn.push(t(lang, 'header.binMissing'));
   if (readiness.startQueued) warn.push(t(lang, 'header.startQueuedNoNames'));
-  if (readiness.mapWork) warn.push(t(lang, 'clean.mapWork'));
+  if (readiness.handoff === 'map') warn.push(t(lang, 'clean.mapWork'));
+  if (readiness.handoff === 'settle') warn.push(t(lang, 'clean.readySoon'));
+  if (readiness.handoff === 'robot') warn.push(t(lang, 'header.robotNotReady'));
   const modes = readiness.startBlock?.availableModes ?? [];
   if (readiness.startBlock && modes.length > 0) {
     const wantsMop = draft.options.mode === 'mop' || draft.options.mode === 'vacuum_and_mop' || draft.options.mode === 'vacuum_then_mop';

@@ -48,7 +48,7 @@ With Roomba+ 4.8 up to 4.9.0b4 the card picks the suction on Roomba+'s *Suction 
 At the bottom of the dialog:
 
 - **What stops the start** — no contact with the robot, a Prime fault that leaves no mode to clean with. The start button stays off and says why.
-- **What only warns** — the bin is full or missing, a Classic start waits for one of your blocking sensors ("Start waiting for: Kitchen window"), a Classic Smart Map robot is still saving its map after a mission (a start sent then would not be carried out; wait for *Docked*), mopping is picked but only vacuuming is possible right now. You can start anyway.
+- **What only warns** — the bin is full or missing, a Classic start waits for one of your blocking sensors ("Start waiting for: Kitchen window"), a Classic robot that will not take a new mission yet — still saving its map after a mission, in its last seconds before it is ready, or not ready by its own report (a start sent then may not be carried out; wait for *Docked*), mopping is picked but only vacuuming is possible right now. You can start anyway.
 - **How long it takes** — "about 28 min · done around 08:45", from the integration's own plan for exactly these rooms. Rooms it has no estimate for yet are named. It is asked again a moment after each change.
 
 A refused start stays in the dialog with the integration's reason, in your language. A start that takes long (Prime goes through the cloud) says it is still waiting. On success the dialog closes.

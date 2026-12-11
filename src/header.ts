@@ -289,7 +289,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     // Where it happened — once (U7: up to 3.0.3 twice, as "Zone:" and 📍).
     const zone = st(hass, R.id('sensor', 'last_error_zone') ?? '');
     if (known(zone)) details.push(t(lang, 'header.errorWhere', { zone }));
-  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.mapWork)) {
+  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.handoff)) {
     rank = 'blocked'; tone = 'warn';
     if (ready.startBlock) {
       sentence = ready.startBlock.reason ?? t(lang, 'header.startBlocked');
@@ -299,11 +299,15 @@ export function headerModel(props: HeaderProps): HeaderModel {
       sentence = t(lang, 'header.binMissing');
     } else if (ready.bin === 'full') {
       sentence = t(lang, 'header.binFull');
+    } else if (!ready.startQueued && ready.handoff === 'robot') {
+      // The robot's own reason, in the integration's words where the
+      // readiness sensor has one.
+      sentence = ready.notReady ? formatState(hass, ready.notReady.entityId, ready.notReady.slug) : t(lang, 'header.robotNotReady');
     } else if (!ready.startQueued) {
-      // Map work after a mission: a start now would be dropped. Not a
-      // problem, it passes by itself in a minute or two.
+      // The map after a mission, or the last seconds of the hold: a start
+      // now would be dropped. Not a problem, it passes by itself.
       tone = 'active';
-      sentence = t(lang, 'header.savingMap');
+      sentence = t(lang, ready.handoff === 'map' ? 'header.savingMap' : 'header.readySoon');
     } else {
       const ids = R.st('binary_sensor', 'start_blocked')?.attributes?.blocking_entities;
       const names = Array.isArray(ids)
