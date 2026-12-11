@@ -676,6 +676,17 @@ describe('clean dialog in the card (v3.2)', () => {
     expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(false);
   });
 
+  it('I34: Cancel start in the header goes out as roomba_plus.cancel_waiting_start', async () => {
+    const { hass, calls } = recording();
+    hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes,
+      battery_level: 41, waiting_start: { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen'], until: null } } };
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    q(el, '[data-action="cancel-waiting"]')!.click();
+    await flush(20);
+    expect(calls).toContainEqual(['roomba_plus', 'cancel_waiting_start', { entity_id: 'vacuum.a' }]);
+    expect(calls.some(c => c[0] === 'vacuum')).toBe(false);
+  });
+
   it('I34: an older Roomba+ (no waiting_start) neither offers nor sends it', async () => {
     vi.useFakeTimers();
     const { hass, calls } = recording();

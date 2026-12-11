@@ -25,7 +25,7 @@ function props(over: Partial<CleanDialogProps> = {}): CleanDialogProps {
   return {
     lang: 'en', locale: 'en', timeZone: 'UTC', entityId: 'vacuum.j9', robotLabel: 'j9',
     draft: emptyDraft(), segs: classic, run: noRun, readiness: ready, connectivity: { state: 'ok' },
-    favorites: [], canRepeat: false, overdue: [], hasSuggestions: false, plan: null,
+    favorites: [], canRepeat: false, overdue: [], hasSuggestions: false, plan: null, docked: true,
     ops: fakeOps(), confirmPending: null, ...over,
   } as CleanDialogProps;
 }
@@ -116,7 +116,9 @@ describe('clean dialog — rooms tab', () => {
     const h = offered({});
     expect(h).toContain('Needs about 62 % battery, now 41 %');
     expect(h).toContain('data-clean-opt="waitBattery"');
-    expect(waitOffered({ plan, battery: 41, readiness: canWait })).toBe(62);
+    expect(waitOffered({ plan, battery: 41, readiness: canWait, docked: true })).toBe(62);
+    // Off the dock (idle in a room, in a mission) the battery does not rise.
+    expect(offered({ docked: false })).not.toContain('waitBattery');
     // Enough battery: it would start at once.
     expect(offered({ battery: 62 })).not.toContain('waitBattery');
     // Roomba+ does not know what the rooms need (auto would be refused).
@@ -152,8 +154,17 @@ describe('clean dialog — before the start (R3)', () => {
   it('map work after a mission only warns: the start stays possible', () => {
     const p = props({ draft: draftOf(K), readiness: { ...ready, handoff: 'map' } });
     expect(precheck(p)).toEqual({ block: null, warn: [expect.stringContaining('saving its map')] });
-    expect(html(p)).toContain('Wait until the header says Docked');
+    expect(html(p)).toContain('Wait a moment');
     expect(html(p).match(/<button[^>]*data-clean-start[^>]*>/)?.[0]).not.toContain('disabled');
+  });
+
+  it('I34: a start already waiting is named — the new one replaces it', () => {
+    const waiting = { ...ready, canWait: true, waitingStart: { waitingFor: 'battery', neededBattery: 62, rooms: ['Kitchen'], until: null } };
+    expect(precheck(props({ draft: draftOf(K), readiness: waiting })).warn).toEqual(['A start is waiting; this one replaces it.']);
+  });
+
+  it('a robot not ready warns with its own reason where the card has it', () => {
+    expect(precheck({ ...props({ draft: draftOf(K), readiness: { ...ready, handoff: 'robot' } }), notReadyText: 'Lid open' }).warn).toEqual(['Lid open']);
   });
 
   it('the last seconds of the hold and a robot not ready only warn', () => {

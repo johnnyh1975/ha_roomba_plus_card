@@ -80,6 +80,13 @@ describe('clean draft — request', () => {
     expect(request(d, [K, P], 'vacuum.max', false)!.data).not.toHaveProperty('suction_level');
   });
 
+  it('I34: clearing after a start drops the wait for the battery, keeps the other options', () => {
+    const d = setOption(setOption(toggle(emptyDraft(), K.key, [K], true), 'waitBattery', true), 'twoPass', true);
+    const c = clear(d);
+    expect(c.options.waitBattery).toBeNull();
+    expect(c.options.twoPass).toBe(true);
+  });
+
   it('I34: min_battery auto only when picked and the caller says it is offered', () => {
     const d = toggle(emptyDraft(), K.key, [K], true);
     const w = setOption(d, 'waitBattery', true);

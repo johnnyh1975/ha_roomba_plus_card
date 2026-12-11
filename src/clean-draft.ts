@@ -92,7 +92,8 @@ export function setFocus(d: CleanDraft, key: string): CleanDraft {
 }
 
 export function clear(d: CleanDraft): CleanDraft {
-  return { ...d, picked: [], focus: null, pendingSwitch: null };
+  // A wait for the battery is for that one start, not the next one.
+  return { ...d, picked: [], focus: null, pendingSwitch: null, options: { ...d.options, waitBattery: null } };
 }
 
 export function setOption<K extends keyof RunOptions>(d: CleanDraft, k: K, v: RunOptions[K]): CleanDraft {

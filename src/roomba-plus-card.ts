@@ -15,7 +15,7 @@ import {
   compareSaved, ScheduleCall, SaveAnswer, sameRooms
 } from './schedules.js';
 import type { PlanNote } from './zones/plan-zone.js';
-import { isMetricSystem, localDateKey } from './utils.js';
+import { isMetricSystem, localDateKey, formatState } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
 import { resolveLook } from './look.js';
@@ -1660,6 +1660,7 @@ class RoombaPlusCard extends HTMLElement {
   private dialogProps(caps: import('./types.js').RobotCapabilities, segs: ReturnType<typeof segmentsRole>, lang: string) {
     const R = robot(this._hass, this.robotName);
     const repeat = R.st('button', 'repeat_mission');
+    const readiness = readinessRole(this._hass, this.robotName, R);
     return {
       lang,
       locale: this._hass.language || 'en',
@@ -1669,7 +1670,7 @@ class RoombaPlusCard extends HTMLElement {
       draft: this.draft,
       segs,
       run: this.runOptions(R),
-      readiness: readinessRole(this._hass, this.robotName, R),
+      readiness,
       connectivity: connectivityRole(this._hass, this.robotName, R),
       favorites: favoriteList(this._hass, this.robotName),
       canRepeat: !!repeat && repeat.state !== 'unavailable',
@@ -1677,6 +1678,8 @@ class RoombaPlusCard extends HTMLElement {
       hasSuggestions: caps.hasRoomsOverdue,
       plan: this.plan,
       battery: batteryRole(this._hass, this.robotName, R)?.level ?? null,
+      docked: this._hass.states[this.activeRobot]?.state === 'docked',
+      notReadyText: readiness.notReady ? formatState(this._hass, readiness.notReady.entityId, readiness.notReady.slug) : null,
       ops: this.ops,
       confirmPending: this.confirmPending,
     };
@@ -1744,6 +1747,7 @@ class RoombaPlusCard extends HTMLElement {
     const waitFor = !!draft.options.waitBattery && waitOffered({
       plan: this.plan, battery: batteryRole(this._hass, this.robotName)?.level ?? null,
       readiness: readinessRole(this._hass, this.robotName),
+      docked: this._hass.states[this.activeRobot]?.state === 'docked',
     }) !== null;
     const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart, waitFor);
     if (!req) return;

@@ -262,6 +262,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
   let rank: Rank;
   let tone: Tone;
   let sentence = '';
+  let waitShown = false;
   const details: string[] = [];
 
   if (unavailable) {
@@ -304,9 +305,15 @@ export function headerModel(props: HeaderProps): HeaderModel {
       // it goes by itself, or the user cancels it.
       const w = ready.waitingStart;
       tone = 'active';
-      sentence = w.neededBattery !== null && battery
-        ? t(lang, 'header.startWaitsBattery', { needed: w.neededBattery, battery: battery.level })
-        : t(lang, 'header.startWaitsBatteryPlain');
+      waitShown = true;
+      // Roomba+ also waits for the robot (map work, not ready) and for a
+      // mission to end; with the battery already enough, that is what it
+      // waits for.
+      sentence = w.neededBattery !== null && battery && battery.level >= w.neededBattery
+        ? t(lang, 'header.startWaitsReady')
+        : w.neededBattery !== null && battery
+          ? t(lang, 'header.startWaitsBattery', { needed: w.neededBattery, battery: battery.level })
+          : t(lang, 'header.startWaitsBatteryPlain');
       if (w.rooms.length) details.push(w.rooms.join(', '));
       const until = w.until ? new Date(w.until) : null;
       if (until && !Number.isNaN(until.getTime())) {
@@ -440,6 +447,13 @@ export function headerModel(props: HeaderProps): HeaderModel {
     }
   }
 
+  // I34: a start waiting for the battery while the header says something
+  // else (a mission, the bin): one line, so it is not forgotten.
+  if (!waitShown && ready.waitingStart?.waitingFor === 'battery') {
+    const need = ready.waitingStart.neededBattery;
+    details.push(need !== null ? t(lang, 'header.startAlsoWaits', { needed: need }) : t(lang, 'header.startWaitsBatteryPlain'));
+  }
+
   // ── firmware: 24 h after an update (v3.0.1, #32), quiet (U6) ──
   let firmware: string | null = null;
   if (caps.hasFirmware && R.st('binary_sensor', 'firmware_updated')?.state === 'on') {
@@ -553,16 +567,20 @@ function headerActions(a: {
     out.push(act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'));
     return out;
   }
+  // I34: a waiting start can be cancelled in any state that has room for a
+  // button (a start queued during a mission waits for its end).
+  const cancelWait = a.waiting ? [act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕')] : [];
   if (vacState === 'cleaning') {
-    return [act('pause', 'header.pause', 'mdi:pause', '⏸', true), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠')];
+    return [act('pause', 'header.pause', 'mdi:pause', '⏸', true), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'), ...cancelWait];
   }
-  if (a.recharging) return [act('return_home', 'header.cancelMission', 'mdi:close', '✕')];
+  if (a.recharging) return [act('return_home', 'header.cancelMission', 'mdi:close', '✕'), ...cancelWait];
   if (vacState === 'paused') {
     return [act('resume', 'header.resume', 'mdi:play', '▶', true),
       act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'),
       act('stop', 'header.stop', 'mdi:stop', '⏹')];
   }
-  if (vacState === 'returning' || rank === 'offline') return [];
+  if (rank === 'offline') return [];
+  if (vacState === 'returning') return cancelWait;
   const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
   const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', !a.waiting)];
   // I34: a waiting start is cancelled with Roomba+'s own action;

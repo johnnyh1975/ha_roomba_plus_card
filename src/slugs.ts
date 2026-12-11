@@ -25,6 +25,9 @@ export const READINESS = {
   BIN_FULL: 'bin_full',
   /** v3.0.1 (#33): bin removed. */
   NO_BIN: 'no_bin',
+  /** The map save and load after a mission (notReady 39, 68). */
+  SAVING_MAP: 'saving_map',
+  DOWNLOADING_MAP: 'downloading_map',
 } as const;
 
 /** sensor.*_phase (translation_key `phase`). */

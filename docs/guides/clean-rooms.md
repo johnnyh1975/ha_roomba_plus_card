@@ -55,11 +55,11 @@ A refused start stays in the dialog with the integration's reason, in your langu
 
 ## Start when the battery covers it
 
-**Applies to:** rooms (and Classic zones), with Roomba+ 4.9.0b7 or later.
+**Applies to:** rooms, on a robot on its dock, with Roomba+ 4.9.0b7 or later.
 
 Where the battery is below what the picked rooms need, the dialog says so — "Needs about 62 % battery, now 41 %" — and offers **Start: Now · When the battery covers it**. The need is the integration's: what each room took on its own in recent runs, with a margin. Where it does not know yet, or the battery is enough, the choice is not offered.
 
-With **When the battery covers it**, the robot stays on its dock and Roomba+ starts the run once the battery reaches that level, at the latest after two hours. The header says "Starts at 62 % battery — now 41 %", names the rooms and until when it waits, and **Cancel start** drops the waiting start. If Roomba+ gives it up — the robot did not take the start — the header says so for ten minutes. → [The header](../reference/header.md)
+With **When the battery covers it**, the robot stays on its dock and Roomba+ starts the run once the battery reaches that level and the robot is ready, at the latest after two hours — then whatever the battery. The header says "Starts at 62 % battery — now 41 %", names the rooms and when it starts at the latest, and **Cancel start** drops the waiting start; while the robot is busy with something else, a line under it says a start is waiting. A new start from the dialog replaces a waiting one; the dialog says so. If Roomba+ gives it up — the robot did not take the start — the header says so for ten minutes. → [The header](../reference/header.md)
 
 ## Favorites
 

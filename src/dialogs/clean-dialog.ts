@@ -52,6 +52,11 @@ export interface CleanDialogProps {
   plan: PlanView | null;
   /** Battery level now, for "start when the battery covers it". */
   battery: number | null;
+  /** The vacuum is on its dock (`docked`): only there does it charge. */
+  docked: boolean;
+  /** The readiness sensor's reason in the integration's words, for a
+   *  robot that reports it is not ready. */
+  notReadyText?: string | null;
   ops: OpsView;
   confirmPending: string | null;
 }
@@ -64,10 +69,11 @@ export const CLEAN_RUN_OP = 'clean-run';
  * (`waiting_start` on the vacuum), `plan_clean` knows what the rooms need,
  * and the battery is below that. Where Roomba+ knows nothing, `min_battery:
  * auto` would be refused; where the battery is enough, it starts at once.
+ * Only on the dock: a robot idle in a room or in a mission does not charge.
  */
-export function waitOffered(p: { plan: PlanView | null; battery: number | null; readiness: ReadinessRole }): number | null {
+export function waitOffered(p: { plan: PlanView | null; battery: number | null; readiness: ReadinessRole; docked: boolean }): number | null {
   const need = p.plan && !p.plan.loading ? p.plan.batteryNeeded : null;
-  return p.readiness.canWait && need !== null && p.battery !== null && p.battery < need ? need : null;
+  return p.docked && p.readiness.canWait && need !== null && p.battery !== null && p.battery < need ? need : null;
 }
 
 const MODE_KEY: Record<CleaningMode, Parameters<typeof t>[1]> = {
@@ -76,7 +82,7 @@ const MODE_KEY: Record<CleaningMode, Parameters<typeof t>[1]> = {
 };
 
 /** What stops a start, and what only warns. */
-export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'connectivity' | 'draft' | 'run'>): { block: string | null; warn: string[] } {
+export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'connectivity' | 'draft' | 'run'> & { notReadyText?: string | null }): { block: string | null; warn: string[] } {
   const { lang, readiness, connectivity, draft } = p;
   if (connectivity.state === 'no_contact' || connectivity.state === 'robot_offline') {
     return { block: t(lang, 'header.stateNoContact'), warn: [] };
@@ -90,7 +96,9 @@ export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'conne
   if (readiness.startQueued) warn.push(t(lang, 'header.startQueuedNoNames'));
   if (readiness.handoff === 'map') warn.push(t(lang, 'clean.mapWork'));
   if (readiness.handoff === 'settle') warn.push(t(lang, 'clean.readySoon'));
-  if (readiness.handoff === 'robot') warn.push(t(lang, 'header.robotNotReady'));
+  if (readiness.handoff === 'robot') warn.push(p.notReadyText || t(lang, 'header.robotNotReady'));
+  // I34: a new start replaces a waiting one (or ends it by starting).
+  if (readiness.waitingStart) warn.push(t(lang, 'clean.replacesWaiting'));
   const modes = readiness.startBlock?.availableModes ?? [];
   if (readiness.startBlock && modes.length > 0) {
     const wantsMop = draft.options.mode === 'mop' || draft.options.mode === 'vacuum_and_mop' || draft.options.mode === 'vacuum_then_mop';

@@ -352,6 +352,15 @@ describe('readinessRole', () => {
     expect(readinessRole(makeHass({ 'vacuum.roomba': st('docked'),
       'event.roomba_command': st('2026-12-11T14:55:00Z', { event_type: 'start_waiting' }) }), n, undefined, now).startGaveUp).toBeNull();
   });
+  it('4.9.0b6 says robot while the map is saved or loaded: that is the map', () => {
+    const rfm = (readiness: string) => r({
+      'binary_sensor.roomba_ready_for_mission': st('off', { waiting_for: 'robot' }),
+      'sensor.roomba_readiness': st(readiness),
+    }).handoff;
+    expect(rfm('saving_map')).toBe('map');
+    expect(rfm('downloading_map')).toBe('map');
+    expect(rfm('lid_open')).toBe('robot');
+  });
   it('before 4.9.0b6: map_saving, only where ready_for_mission is absent', () => {
     expect(r({ 'binary_sensor.roomba_map_saving': st('on') }).handoff).toBe('map');
     expect(r({ 'binary_sensor.roomba_map_saving': st('off') }).handoff).toBeNull();

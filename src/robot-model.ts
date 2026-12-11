@@ -422,8 +422,13 @@ export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities =
   const start = startCheckRole(hass, n, r);
   const readyFor = r.st('binary_sensor', 'ready_for_mission');
   const waitingFor = readyFor?.attributes?.waiting_for;
+  // 4.9.0b6 says `robot` whenever notReady ≠ 0, also while the robot saves
+  // (39) or loads (68) its map; that is the map work, not a problem.
+  const mapNotReady = readiness === READINESS.SAVING_MAP || readiness === READINESS.DOWNLOADING_MAP
+    || r.st('binary_sensor', 'map_saving')?.state === 'on';
+  const fromSensor = readyFor?.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle' || waitingFor === 'robot') ? waitingFor : null;
   const handoff: ReadinessRole['handoff'] = readyFor
-    ? (readyFor.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle' || waitingFor === 'robot') ? waitingFor : null)
+    ? (fromSensor === 'robot' && mapNotReady ? 'map' : fromSensor)
     : (r.st('binary_sensor', 'map_saving')?.state === 'on' ? 'map' : null);
   const vacAttrs = hass.states[r.vacuumId]?.attributes ?? {};
   const ws = vacAttrs.waiting_start as Record<string, unknown> | null | undefined;

@@ -16,7 +16,7 @@ The first of these that applies is what the header says. A problem is never hidd
 |---|---|---|
 | 1 | **Unavailable** | — |
 | 2 | **An error** — the robot's title and code, what happened, what to do, and "Where: Kitchen"; the note in Care adds **iRobot help** where there is an article. Without a title: "Robot error — check the iRobot app" | Retry · Locate (where the robot can) · Return to dock |
-| 3 | **A start that would not go**, with a warning colour: a Prime fault that leaves one mode working ("Mopping not possible — vacuuming only"), the robot's own reason not to start, "Bin missing — put it back", "Bin full — empty it before the next clean", a Classic start that waits for one of your blocking sensors ("Start waiting for: Kitchen window"), or a Classic robot on its dock that will not take a new mission yet, where a start sent then is accepted and dropped: "Saving its map — ready in a moment" after a mission, "Ready in a moment" in its last seconds (both not in a warning colour), or the robot's own reason, else "Robot not ready". With Roomba+ 4.9.0b6, from *Ready for a new mission*; before, only while a Smart Map robot saves its map. Also a start that waits for the battery (Roomba+ 4.9.0b7): "Starts at 62 % battery — now 41 %", the rooms, and until when it waits, not in a warning colour | Start full clean · Choose …; with a waiting start (battery or blocking sensors, Roomba+ 4.9.0b7) **Cancel start** first |
+| 3 | **A start that would not go**, with a warning colour: a Prime fault that leaves one mode working ("Mopping not possible — vacuuming only"), the robot's own reason not to start, "Bin missing — put it back", "Bin full — empty it before the next clean", a Classic start that waits for one of your blocking sensors ("Start waiting for: Kitchen window"), or a Classic robot on its dock that will not take a new mission yet, where a start sent then is accepted and dropped: "Saving its map — ready in a moment" after a mission, "Ready in a moment" in its last seconds (both not in a warning colour), or the robot's own reason, else "Robot not ready". With Roomba+ 4.9.0b6, from *Ready for a new mission*; before, only while a Smart Map robot saves its map. Also a start that waits for the battery (Roomba+ 4.9.0b7): "Starts at 62 % battery — now 41 %", the rooms, and when it starts at the latest; with the battery already enough, "Starts as soon as the robot is ready"; not in a warning colour | Start full clean · Choose …; with a waiting start (battery or blocking sensors, Roomba+ 4.9.0b7) **Cancel start** first |
 | 4 | **No contact with robot** or **Robot offline** | — |
 | 5 | **The station at work** — "Emptying bin", or what the station reports | — |
 | 6 | **Recharging during a mission** — "Recharging — resuming in ~12 min" where the robot says when | Cancel mission |
@@ -24,6 +24,8 @@ The first of these that applies is what the header says. A problem is never hidd
 | | **Paused** | Resume · Return to dock · Stop |
 | | **Returning to dock** | — |
 | 8 | **Docked** or **Idle**, with a green check | Start full clean · Choose … |
+
+When a start waits for the battery while the header says something else — cleaning, returning, a full bin — a line says "A start waits for 62 % battery", and **Cancel start** is added where there is room (while cleaning, recharging or returning; not while paused).
 
 When Roomba+ gave up a waiting start in the last ten minutes, a line under *Docked* says why: its time ran out, or the robot did not take it (4.9.0b7).
 

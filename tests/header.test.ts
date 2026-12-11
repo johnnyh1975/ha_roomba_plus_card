@@ -866,7 +866,7 @@ describe('header — v3.1 honest header', () => {
     expect(m.sentence).toBe('Starts at 62 % battery — now 41 %');
     expect(m.tone).toBe('active');
     expect(m.details[0]).toBe('Kitchen, Hall');
-    expect(m.details[1]).toMatch(/^Waits until /);
+    expect(m.details[1]).toMatch(/^Starts by .* at the latest$/);
     expect(m.actions.map(a => a.action)).toEqual(['cancel-waiting', 'start']);
     expect(m.actions.find(a => a.action === 'cancel-waiting')?.primary).toBe(true);
     expect(m.actions.find(a => a.action === 'start')?.primary).toBe(false);
@@ -874,6 +874,24 @@ describe('header — v3.1 honest header', () => {
     const idle = model({ 'vacuum.roomba': st('docked', { battery_level: 41, waiting_start: null }) });
     expect(idle.sentence).toBe('Docked');
     expect(idle.actions[0].action).toBe('start');
+  });
+  it('I34: battery already enough — it waits for the robot, and says so', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 40, rooms: [], until: null };
+    const m = model({ 'vacuum.roomba': st('docked', { battery_level: 85, waiting_start: ws }), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) });
+    expect(m.sentence).toBe('Starts as soon as the robot is ready');
+  });
+  it('I34: a start waiting during a mission or behind a full bin is a line, with Cancel where there is room', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen'], until: null };
+    const cleaning = model({ 'vacuum.roomba': st('cleaning', { waiting_start: ws }) });
+    expect(cleaning.details).toContain('A start waits for 62 % battery');
+    expect(cleaning.actions.map(a => a.action)).toEqual(['pause', 'return_home', 'cancel-waiting']);
+    const returning = model({ 'vacuum.roomba': st('returning', { waiting_start: ws }) });
+    expect(returning.actions.map(a => a.action)).toEqual(['cancel-waiting']);
+    const binFull = model({ 'vacuum.roomba': st('docked', { waiting_start: ws }), [`binary_sensor.${n}_bin_full`]: st('on') });
+    expect(binFull.sentence).toBe('Bin full — empty it before the next clean');
+    expect(binFull.details).toContain('A start waits for 62 % battery');
+    // Nothing waits: no line, no Cancel.
+    expect(model({ 'vacuum.roomba': st('returning', { waiting_start: null }) }).actions).toEqual([]);
   });
   it('I34: the sensors\' queue keeps its sentence and gets Cancel too', () => {
     const ws = { waiting_for: 'blocking_sensors', needed_battery: null, rooms: [], until: null };
