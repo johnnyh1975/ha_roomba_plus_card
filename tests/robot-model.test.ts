@@ -312,6 +312,27 @@ describe('readinessRole', () => {
     expect(x.startQueued).toBe(true);
     expect(x.maintenanceDue).toBe(true);
   });
+  it('map work after a mission (4.9.0b6): ready_for_mission off for the map or its last seconds', () => {
+    const rfm = (state: string, waiting_for: string | null) =>
+      r({ 'binary_sensor.roomba_ready_for_mission': st(state, { waiting_for }) }).mapWork;
+    expect(rfm('off', 'map')).toBe(true);
+    expect(rfm('off', 'settle')).toBe(true);
+    // Off for anything else is not the map: in a mission, off the dock,
+    // the robot's own not-ready reason (the header has words for that).
+    expect(rfm('off', 'mission')).toBe(false);
+    expect(rfm('off', 'dock')).toBe(false);
+    expect(rfm('off', 'robot')).toBe(false);
+    expect(rfm('on', null)).toBe(false);
+    expect(rfm('unavailable', null)).toBe(false);
+  });
+  it('map work before 4.9.0b6: map_saving, only where ready_for_mission is absent', () => {
+    expect(r({ 'binary_sensor.roomba_map_saving': st('on') }).mapWork).toBe(true);
+    expect(r({ 'binary_sensor.roomba_map_saving': st('off') }).mapWork).toBe(false);
+    expect(r({}).mapWork).toBe(false);
+    // With 4.9.0b6 its sensor decides: the save may be over, the load not.
+    expect(r({ 'binary_sensor.roomba_map_saving': st('on'), 'binary_sensor.roomba_ready_for_mission': st('on', { waiting_for: null }) }).mapWork).toBe(false);
+    expect(r({ 'binary_sensor.roomba_map_saving': st('off'), 'binary_sensor.roomba_ready_for_mission': st('off', { waiting_for: 'map' }) }).mapWork).toBe(true);
+  });
   it('another not-ready state is reported with its entity; ready and bin states are not', () => {
     expect(r({ 'sensor.roomba_readiness': st('lid_open') }).notReady).toEqual({ slug: 'lid_open', entityId: 'sensor.roomba_readiness' });
     for (const s of ['ready', 'none', 'bin_full', 'no_bin', 'unknown']) expect(r({ 'sensor.roomba_readiness': st(s) }).notReady).toBeNull();

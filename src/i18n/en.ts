@@ -34,6 +34,8 @@ export const en = {
   'header.binMissing': 'Bin missing — put it back',
   'header.startQueued': 'Start waiting for: {names}',
   'header.startQueuedNoNames': 'Start waiting — a blocking sensor is on',
+  'header.savingMap': 'Saving its map — ready in a moment',
+  'clean.mapWork': 'Still saving its map: a start now would not be carried out. Wait until the header says Docked.',
   'header.missionToday': '{ordinal} mission today',
   'header.remainingApprox': 'about {min} min left',
   'header.remainingUntil': 'about {min} min left · done around {time}',

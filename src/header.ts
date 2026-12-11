@@ -289,7 +289,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     // Where it happened — once (U7: up to 3.0.3 twice, as "Zone:" and 📍).
     const zone = st(hass, R.id('sensor', 'last_error_zone') ?? '');
     if (known(zone)) details.push(t(lang, 'header.errorWhere', { zone }));
-  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued)) {
+  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.mapWork)) {
     rank = 'blocked'; tone = 'warn';
     if (ready.startBlock) {
       sentence = ready.startBlock.reason ?? t(lang, 'header.startBlocked');
@@ -299,6 +299,11 @@ export function headerModel(props: HeaderProps): HeaderModel {
       sentence = t(lang, 'header.binMissing');
     } else if (ready.bin === 'full') {
       sentence = t(lang, 'header.binFull');
+    } else if (!ready.startQueued) {
+      // Map work after a mission: a start now would be dropped. Not a
+      // problem, it passes by itself in a minute or two.
+      tone = 'active';
+      sentence = t(lang, 'header.savingMap');
     } else {
       const ids = R.st('binary_sensor', 'start_blocked')?.attributes?.blocking_entities;
       const names = Array.isArray(ids)

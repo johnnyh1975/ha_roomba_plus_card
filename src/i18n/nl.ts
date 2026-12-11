@@ -29,6 +29,8 @@ export const nl: TranslationDict = {
   'header.binMissing': 'Stofbak ontbreekt — plaats hem terug',
   'header.startQueued': 'Start wacht op: {names}',
   'header.startQueuedNoNames': 'Start wacht — een blokkeersensor is actief',
+  'header.savingMap': 'Slaat zijn kaart op — zo klaar',
+  'clean.mapWork': 'Slaat zijn kaart nog op: een start nu wordt niet uitgevoerd. Wacht tot bovenaan „In het station” staat.',
   'header.missionToday': '{ordinal}e missie vandaag',
   'header.remainingApprox': 'nog ongeveer {min} min',
   'header.remainingUntil': 'nog ongeveer {min} min · klaar rond {time}',

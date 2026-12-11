@@ -30,6 +30,8 @@ export const it: TranslationDict = {
   'header.binMissing': 'Contenitore mancante: rimettilo al suo posto',
   'header.startQueued': 'Avvio in attesa di: {names}',
   'header.startQueuedNoNames': 'Avvio in attesa: un sensore di blocco è attivo',
+  'header.savingMap': 'Salva la mappa: pronto tra poco',
+  'clean.mapWork': 'Sta ancora salvando la mappa: un avvio ora non verrebbe eseguito. Attendi che in alto compaia «Sulla base».',
   'header.missionToday': '{ordinal}ª missione di oggi',
   'header.remainingApprox': 'circa {min} min rimanenti',
   'header.remainingUntil': 'circa {min} min rimanenti · fine verso le {time}',

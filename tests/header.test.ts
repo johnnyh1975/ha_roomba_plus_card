@@ -853,6 +853,18 @@ describe('header — v3.1 honest header', () => {
     expect(model({ 'vacuum.roomba': st('cleaning'), [`binary_sensor.${n}_bin_full`]: st('on') }).rank).toBe('active'));
   it('bin missing, from readiness when there is no bin sensor', () =>
     expect(model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_readiness`]: st('no_bin') }).sentence).toBe('Bin missing — put it back'));
+  it('map work after a mission: a passing state, not a problem', () => {
+    const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) });
+    expect(m.sentence).toBe('Saving its map — ready in a moment');
+    expect(m.tone).toBe('active');
+    // Done: Docked again.
+    expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('on', { waiting_for: null }) }).sentence).toBe('Docked');
+  });
+  it('a full bin and a blocking sensor say more than the map work', () => {
+    const map = { [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) };
+    expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_bin_full`]: st('on'), ...map }).sentence).toBe('Bin full — empty it before the next clean');
+    expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_start_blocked`]: st('on', { blocking_entities: [] }), ...map }).sentence).toBe('Start waiting — a blocking sensor is on');
+  });
   it('a Classic start waiting for blocking sensors names them', () => {
     const m = model({
       'vacuum.roomba': st('docked'),

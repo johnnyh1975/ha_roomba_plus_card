@@ -33,6 +33,8 @@ export const de: TranslationDict = {
   'header.binMissing': 'Behälter fehlt – wieder einsetzen',
   'header.startQueued': 'Start wartet auf: {names}',
   'header.startQueuedNoNames': 'Start wartet – ein Sperrsensor ist aktiv',
+  'header.savingMap': 'Speichert seine Karte – gleich bereit',
+  'clean.mapWork': 'Speichert noch seine Karte: Ein Start jetzt würde nicht ausgeführt. Warte, bis oben „In der Station“ steht.',
   'header.missionToday': '{ordinal}. Mission heute',
   'header.remainingApprox': 'noch etwa {min} Min.',
   'header.remainingUntil': 'noch etwa {min} Min. · fertig gegen {time}',

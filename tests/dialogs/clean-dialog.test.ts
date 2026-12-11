@@ -18,7 +18,7 @@ const zone = (name: string, parent: string | null = null): Segment =>
 const K = room('Kitchen', '1'), H = room('Hall', '2'), T = zone('Under table', 'Kitchen'), R = zone('Rug');
 const classic = { segments: [K, T, H, R], zonesWithRooms: true };
 
-const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, maintenanceDue: false, notReady: null };
+const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, mapWork: false, maintenanceDue: false, notReady: null };
 const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessLevels: 0, wetnessNow: null, suction: null, smartScrub: false };
 
 function props(over: Partial<CleanDialogProps> = {}): CleanDialogProps {
@@ -127,6 +127,13 @@ describe('clean dialog — before the start (R3)', () => {
   it('a full bin only warns; the start stays possible', () => {
     const p = props({ draft: draftOf(K), readiness: { ...ready, bin: 'full' } });
     expect(precheck(p)).toEqual({ block: null, warn: [expect.stringContaining('ull')] });
+    expect(html(p).match(/<button[^>]*data-clean-start[^>]*>/)?.[0]).not.toContain('disabled');
+  });
+
+  it('map work after a mission only warns: the start stays possible', () => {
+    const p = props({ draft: draftOf(K), readiness: { ...ready, mapWork: true } });
+    expect(precheck(p)).toEqual({ block: null, warn: [expect.stringContaining('saving its map')] });
+    expect(html(p)).toContain('Wait until the header says Docked');
     expect(html(p).match(/<button[^>]*data-clean-start[^>]*>/)?.[0]).not.toContain('disabled');
   });
 

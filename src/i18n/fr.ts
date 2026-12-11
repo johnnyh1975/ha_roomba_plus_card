@@ -33,6 +33,8 @@ export const fr: TranslationDict = {
   'header.binMissing': 'Bac absent — remettez-le en place',
   'header.startQueued': 'Démarrage en attente de : {names}',
   'header.startQueuedNoNames': 'Démarrage en attente — un capteur bloquant est actif',
+  'header.savingMap': 'Enregistre sa carte — prêt dans un instant',
+  'clean.mapWork': 'Enregistre encore sa carte : un démarrage maintenant ne serait pas exécuté. Attendez que l’en-tête affiche « À la base ».',
   'header.missionToday': '{ordinal}e mission aujourd\'hui',
   'header.remainingApprox': 'encore environ {min} min',
   'header.remainingUntil': 'encore environ {min} min · fini vers {time}',

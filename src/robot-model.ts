@@ -366,6 +366,12 @@ export interface ReadinessRole {
   /** Classic: a start waits for the user's blocking sensors
    *  (`start_blocked`, a window open …). */
   startQueued: boolean;
+  /** Classic Smart Map: after a mission the robot saves and loads its map
+   *  again, up to two minutes after it docked; a start sent then is
+   *  accepted and dropped. From Roomba+ 4.9.0b6 `ready_for_mission` off
+   *  for the map or its last seconds (`waiting_for` `map`/`settle`), on
+   *  older versions `map_saving` on (the save only). */
+  mapWork: boolean;
   /** `binary_sensor.*_maintenance_due`. */
   maintenanceDue: boolean;
   /** Readiness slug when the robot reports another not-ready state, with
@@ -387,11 +393,17 @@ export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities =
   const missing = present === 'off' || (present === 'absent' && readiness === READINESS.NO_BIN);
   const isFull = !missing && (full === 'on' || (full === 'absent' && readiness === READINESS.BIN_FULL));
   const start = startCheckRole(hass, n, r);
+  const readyFor = r.st('binary_sensor', 'ready_for_mission');
+  const waitingFor = readyFor?.attributes?.waiting_for;
+  const mapWork = readyFor
+    ? readyFor.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle')
+    : r.st('binary_sensor', 'map_saving')?.state === 'on';
   const ignorable = new Set<string>([READINESS.READY, READINESS.NONE, READINESS.BIN_FULL, READINESS.NO_BIN, 'unknown', 'unavailable', '']);
   return {
     bin: missing ? 'missing' : isFull ? 'full' : null,
     startBlock: start?.blocked ? start : null,
     startQueued: r.st('binary_sensor', 'start_blocked')?.state === 'on',
+    mapWork,
     maintenanceDue: r.st('binary_sensor', 'maintenance_due')?.state === 'on',
     notReady: readinessId && !ignorable.has(readiness) ? { slug: readiness, entityId: readinessId } : null,
   };

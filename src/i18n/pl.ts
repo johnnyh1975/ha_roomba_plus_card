@@ -33,6 +33,8 @@ export const pl: TranslationDict = {
   'header.binMissing': 'Brak pojemnika — włóż go z powrotem',
   'header.startQueued': 'Start czeka na: {names}',
   'header.startQueuedNoNames': 'Start czeka — aktywny jest czujnik blokujący',
+  'header.savingMap': 'Zapisuje mapę — zaraz gotowy',
+  'clean.mapWork': 'Nadal zapisuje mapę: start teraz nie zostałby wykonany. Poczekaj, aż u góry pojawi się „W stacji”.',
   'header.missionToday': '{ordinal}. misja dzisiaj',
   'header.remainingApprox': 'zostało ok. {min} min',
   'header.remainingUntil': 'zostało ok. {min} min · koniec ok. {time}',
