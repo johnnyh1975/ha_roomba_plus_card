@@ -5,7 +5,7 @@
  * focus, start) is in tests/roomba-plus-card.test.ts.
  */
 import { describe, it, expect } from 'vitest';
-import { renderCleanDialog, precheck, startLabel, tabOwnsOp, CleanDialogProps, CLEAN_RUN_OP } from '../../src/dialogs/clean-dialog';
+import { renderCleanDialog, precheck, startLabel, tabOwnsOp, CleanDialogProps, CLEAN_RUN_OP, waitOffered } from '../../src/dialogs/clean-dialog';
 import { emptyDraft, toggle, setTab, CleanDraft } from '../../src/clean-draft';
 import type { Segment, ReadinessRole } from '../../src/robot-model';
 import { toHtml, fakeOps } from '../lit-string';
@@ -18,7 +18,7 @@ const zone = (name: string, parent: string | null = null): Segment =>
 const K = room('Kitchen', '1'), H = room('Hall', '2'), T = zone('Under table', 'Kitchen'), R = zone('Rug');
 const classic = { segments: [K, T, H, R], zonesWithRooms: true };
 
-const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, handoff: null, maintenanceDue: false, notReady: null };
+const ready: ReadinessRole = { bin: null, startBlock: null, startQueued: false, handoff: null, waitingStart: null, canWait: false, startGaveUp: null, maintenanceDue: false, notReady: null };
 const noRun = { modes: [], currentMode: null, twoPass: false, twoPassNow: null, wetness: false, wetnessLevels: 0, wetnessNow: null, suction: null, smartScrub: false };
 
 function props(over: Partial<CleanDialogProps> = {}): CleanDialogProps {
@@ -101,12 +101,31 @@ describe('clean dialog — rooms tab', () => {
   });
 
   it('the plan line: duration and end; rooms without an estimate named', () => {
-    const plan = { loading: false, totalSec: 1500, end: '2026-12-05T10:30:00+00:00', withoutEstimate: ['Hall'] };
+    const plan = { loading: false, totalSec: 1500, end: '2026-12-05T10:30:00+00:00', withoutEstimate: ['Hall'], batteryNeeded: null };
     const h = html(props({ draft: draftOf(K, H), plan }));
     expect(h).toContain('about 25 min');
     expect(h).toContain('10:30');
     expect(h).toContain('No estimate yet for Hall.');
     expect(html(props({ draft: draftOf(K), plan: { ...plan, loading: true } }))).toContain('Estimating');
+  });
+
+  it('I34: "when the battery covers it" only where Roomba+ can wait, knows the need and the battery is below it', () => {
+    const plan = { loading: false, totalSec: 1500, end: null, withoutEstimate: [], batteryNeeded: 62 };
+    const canWait = { ...ready, canWait: true };
+    const offered = (over: Partial<CleanDialogProps>) => html(props({ draft: draftOf(K), plan, battery: 41, readiness: canWait, ...over }));
+    const h = offered({});
+    expect(h).toContain('Needs about 62 % battery, now 41 %');
+    expect(h).toContain('data-clean-opt="waitBattery"');
+    expect(waitOffered({ plan, battery: 41, readiness: canWait })).toBe(62);
+    // Enough battery: it would start at once.
+    expect(offered({ battery: 62 })).not.toContain('waitBattery');
+    // Roomba+ does not know what the rooms need (auto would be refused).
+    expect(offered({ plan: { ...plan, batteryNeeded: null } })).not.toContain('waitBattery');
+    // An older Roomba+: no waiting_start on the vacuum.
+    expect(offered({ readiness: ready })).not.toContain('waitBattery');
+    // No battery level, or the estimate still loading.
+    expect(offered({ battery: null })).not.toContain('waitBattery');
+    expect(offered({ plan: { ...plan, loading: true } })).not.toContain('waitBattery');
   });
 
   it('a refused start stays in the dialog with the reason', () => {

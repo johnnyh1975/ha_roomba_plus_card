@@ -860,6 +860,32 @@ describe('header — v3.1 honest header', () => {
     // Done: Docked again.
     expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('on', { waiting_for: null }) }).sentence).toBe('Docked');
   });
+  it('I34: a start waiting for the battery — what it waits for, until when, and Cancel first', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen', 'Hall'], until: '2026-12-11T14:30:00+00:00' };
+    const m = model({ 'vacuum.roomba': st('docked', { battery_level: 41, waiting_start: ws }) });
+    expect(m.sentence).toBe('Starts at 62 % battery — now 41 %');
+    expect(m.tone).toBe('active');
+    expect(m.details[0]).toBe('Kitchen, Hall');
+    expect(m.details[1]).toMatch(/^Waits until /);
+    expect(m.actions.map(a => a.action)).toEqual(['cancel-waiting', 'start']);
+    expect(m.actions.find(a => a.action === 'cancel-waiting')?.primary).toBe(true);
+    expect(m.actions.find(a => a.action === 'start')?.primary).toBe(false);
+    // Nothing waits: Docked, Start first.
+    const idle = model({ 'vacuum.roomba': st('docked', { battery_level: 41, waiting_start: null }) });
+    expect(idle.sentence).toBe('Docked');
+    expect(idle.actions[0].action).toBe('start');
+  });
+  it('I34: the sensors\' queue keeps its sentence and gets Cancel too', () => {
+    const ws = { waiting_for: 'blocking_sensors', needed_battery: null, rooms: [], until: null };
+    const m = model({ 'vacuum.roomba': st('docked', { waiting_start: ws }), [`binary_sensor.${n}_start_blocked`]: st('on', { blocking_entities: [] }) });
+    expect(m.sentence).toBe('Start waiting — a blocking sensor is on');
+    expect(m.actions[0].action).toBe('cancel-waiting');
+  });
+  it('I34: a waiting start Roomba+ gave up on is said under Docked', () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const m = model({ 'vacuum.roomba': st('docked'), [`event.${n}_command`]: st(at, { event_type: 'start_timeout', reason: 'max_wait' }) });
+    expect(m.details).toContain('The waiting start was given up: its time ran out');
+  });
   it('the last seconds of the hold: ready in a moment', () => {
     const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'settle' }) });
     expect(m.sentence).toBe('Ready in a moment');

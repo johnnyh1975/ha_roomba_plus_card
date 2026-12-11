@@ -56,7 +56,7 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -289,7 +289,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     // Where it happened — once (U7: up to 3.0.3 twice, as "Zone:" and 📍).
     const zone = st(hass, R.id('sensor', 'last_error_zone') ?? '');
     if (known(zone)) details.push(t(lang, 'header.errorWhere', { zone }));
-  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.handoff)) {
+  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.handoff || ready.waitingStart?.waitingFor === 'battery')) {
     rank = 'blocked'; tone = 'warn';
     if (ready.startBlock) {
       sentence = ready.startBlock.reason ?? t(lang, 'header.startBlocked');
@@ -299,6 +299,21 @@ export function headerModel(props: HeaderProps): HeaderModel {
       sentence = t(lang, 'header.binMissing');
     } else if (ready.bin === 'full') {
       sentence = t(lang, 'header.binFull');
+    } else if (ready.waitingStart?.waitingFor === 'battery') {
+      // I34: a start waits until the battery covers it. Nothing is wrong;
+      // it goes by itself, or the user cancels it.
+      const w = ready.waitingStart;
+      tone = 'active';
+      sentence = w.neededBattery !== null && battery
+        ? t(lang, 'header.startWaitsBattery', { needed: w.neededBattery, battery: battery.level })
+        : t(lang, 'header.startWaitsBatteryPlain');
+      if (w.rooms.length) details.push(w.rooms.join(', '));
+      const until = w.until ? new Date(w.until) : null;
+      if (until && !Number.isNaN(until.getTime())) {
+        let when: string;
+        try { when = whenText(until, locale, hass.config?.time_zone); } catch { when = until.toLocaleString(); }
+        details.push(t(lang, 'header.waitsUntil', { time: when }));
+      }
     } else if (!ready.startQueued && ready.handoff === 'robot') {
       // The robot's own reason, in the integration's words where the
       // readiness sensor has one.
@@ -419,6 +434,10 @@ export function headerModel(props: HeaderProps): HeaderModel {
     if (caps.hasDemandBlocked && R.st('binary_sensor', 'demand_clean_blocked')?.state === 'on') {
       details.push(t(lang, 'header.demandBlocked'));
     }
+    // I34: a waiting start Roomba+ gave up on, for ten minutes.
+    if (ready.startGaveUp && !ready.waitingStart) {
+      details.push(t(lang, ready.startGaveUp === 'max_wait' ? 'header.startGaveUpTime' : 'header.startGaveUpRobot'));
+    }
   }
 
   // ── firmware: 24 h after an update (v3.0.1, #32), quiet (U6) ──
@@ -461,7 +480,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     attention: props.attentionCount,
     firmware,
     cloudOffline: conn.state === 'cloud_offline',
-    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable }),
+    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable, waiting: !!ready.waitingStart }),
   };
 }
 
@@ -515,6 +534,8 @@ function supportsLocate(hass: HomeAssistant, entityId: string): boolean {
 function headerActions(a: {
   props: HeaderProps; lang: Lang; vacState: VacuumState; rank: Rank; recharging: boolean;
   isEmptyingBin: boolean; unavailable: boolean;
+  /** I34: a start waits — Cancel comes first. */
+  waiting?: boolean;
 }): HeaderAction[] {
   const { props, lang, vacState, rank } = a;
   const { hass, config, caps } = props;
@@ -543,7 +564,10 @@ function headerActions(a: {
   }
   if (vacState === 'returning' || rank === 'offline') return [];
   const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
-  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', true)];
+  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', !a.waiting)];
+  // I34: a waiting start is cancelled with Roomba+'s own action;
+  // vacuum.stop and return_to_base leave it waiting.
+  if (a.waiting) out.unshift(act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕', true));
   // v3.2 (E1): "Choose…" opens the clean dialog (rooms, favorites,
   // suggestions) — not in companion mode, where XVMC owns rooms.
   if (config.mode !== 'companion' && props.canChoose) {

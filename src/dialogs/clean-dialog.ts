@@ -28,6 +28,9 @@ export interface PlanView {
   totalSec: number | null;
   end: string | null;
   withoutEstimate: string[];
+  /** I34: the battery the selection needs by `min_battery: auto`'s rule;
+   *  null where Roomba+ does not know (or is older). */
+  batteryNeeded: number | null;
 }
 
 export interface CleanDialogProps {
@@ -47,11 +50,25 @@ export interface CleanDialogProps {
   /** The Care block of the integration exists (rooms overdue / dirty). */
   hasSuggestions: boolean;
   plan: PlanView | null;
+  /** Battery level now, for "start when the battery covers it". */
+  battery: number | null;
   ops: OpsView;
   confirmPending: string | null;
 }
 
 export const CLEAN_RUN_OP = 'clean-run';
+
+/**
+ * I34: whether the dialog offers "Start: when the battery covers it". Only
+ * where it changes something and Roomba+ can do it: it can wait and cancel
+ * (`waiting_start` on the vacuum), `plan_clean` knows what the rooms need,
+ * and the battery is below that. Where Roomba+ knows nothing, `min_battery:
+ * auto` would be refused; where the battery is enough, it starts at once.
+ */
+export function waitOffered(p: { plan: PlanView | null; battery: number | null; readiness: ReadinessRole }): number | null {
+  const need = p.plan && !p.plan.loading ? p.plan.batteryNeeded : null;
+  return p.readiness.canWait && need !== null && p.battery !== null && p.battery < need ? need : null;
+}
 
 const MODE_KEY: Record<CleaningMode, Parameters<typeof t>[1]> = {
   vacuum: 'clean.modeVacuum', mop: 'clean.modeMop',
@@ -262,6 +279,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
     <button class="rpc-clean-tab${draft.tab === id ? ' rpc-clean-tab--on' : ''}" data-clean-tab=${id}
       aria-pressed=${draft.tab === id ? 'true' : 'false'}>${t(lang, key)}</button>`;
   const plan = p.plan;
+  const waitNeed = req?.service === 'clean_room' ? waitOffered(p) : null;
   return html`
     <div class="rpc-clean-form">
       <div class="rpc-clean-head">
@@ -286,6 +304,11 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
               : formatDuration(plan.totalSec, lang)) : nothing}
             ${!plan.loading && plan.withoutEstimate.length ? html`<span class="rpc-clean-plan-note">${t(lang, 'clean.planWithout', { rooms: plan.withoutEstimate.join(', ') })}</span>` : nothing}
           </div>` : nothing}
+          ${waitNeed !== null ? html`
+            <div class="rpc-clean-plan-note">${t(lang, 'clean.batteryNeed', { needed: waitNeed, battery: p.battery ?? '' })}</div>
+            ${chips(t(lang, 'clean.startWhen'), 'rpc-clean-wait',
+              [{ v: null, text: t(lang, 'clean.startNow') }, { v: 'true' as const, text: t(lang, 'clean.startCharged') }],
+              draft.options.waitBattery ? 'true' : null, 'waitBattery')}` : nothing}
           ${err && err.key === CLEAN_RUN_OP ? html`<div class="rpc-send-error" role="alert">${err.message}</div>`
             : ops.slow(CLEAN_RUN_OP) ? html`<div class="rpc-send-waiting">${t(lang, 'card.stillWaiting')}</div>` : nothing}
           <div class="rpc-clean-actions">

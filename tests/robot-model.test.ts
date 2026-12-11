@@ -324,6 +324,34 @@ describe('readinessRole', () => {
     expect(rfm('on', null)).toBeNull();
     expect(rfm('unavailable', null)).toBeNull();
   });
+  it('I34: waiting_start on the vacuum — a waiting start, and whether Roomba+ can wait at all', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen'], since: '2026-12-11T12:30:00+00:00', until: '2026-12-11T14:30:00+00:00' };
+    const on = r({ 'vacuum.roomba': st('docked', { waiting_start: ws }) });
+    expect(on.waitingStart).toEqual({ waitingFor: 'battery', neededBattery: 62, rooms: ['Kitchen'], until: '2026-12-11T14:30:00+00:00' });
+    expect(on.canWait).toBe(true);
+    const none = r({ 'vacuum.roomba': st('docked', { waiting_start: null }) });
+    expect(none.waitingStart).toBeNull();
+    expect(none.canWait).toBe(true);
+    const old = r({});
+    expect(old.waitingStart).toBeNull();
+    expect(old.canWait).toBe(false);
+    // The sensors' queue: no battery.
+    expect(r({ 'vacuum.roomba': st('docked', { waiting_start: { ...ws, waiting_for: 'blocking_sensors', needed_battery: null } }) }).waitingStart?.neededBattery).toBeNull();
+  });
+  it('I34: a waiting start given up in the last ten minutes, not one somebody ended', () => {
+    const now = Date.parse('2026-12-11T15:00:00Z');
+    const ev = (reason: string, at: string) => readinessRole(makeHass({
+      'vacuum.roomba': st('docked'),
+      'event.roomba_command': st(at, { event_type: 'start_timeout', reason, needed_battery: 62, battery: 40 }),
+    }), n, undefined, now).startGaveUp;
+    expect(ev('max_wait', '2026-12-11T14:55:00Z')).toBe('max_wait');
+    expect(ev('start_failed', '2026-12-11T14:55:00Z')).toBe('start_failed');
+    expect(ev('cancelled', '2026-12-11T14:55:00Z')).toBeNull();
+    expect(ev('mission_started', '2026-12-11T14:55:00Z')).toBeNull();
+    expect(ev('max_wait', '2026-12-11T14:45:00Z')).toBeNull();
+    expect(readinessRole(makeHass({ 'vacuum.roomba': st('docked'),
+      'event.roomba_command': st('2026-12-11T14:55:00Z', { event_type: 'start_waiting' }) }), n, undefined, now).startGaveUp).toBeNull();
+  });
   it('before 4.9.0b6: map_saving, only where ready_for_mission is absent', () => {
     expect(r({ 'binary_sensor.roomba_map_saving': st('on') }).handoff).toBe('map');
     expect(r({ 'binary_sensor.roomba_map_saving': st('off') }).handoff).toBeNull();

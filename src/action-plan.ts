@@ -32,6 +32,9 @@ export const VACUUM_ACTION_MAP: Record<string, [domain: string, service: string]
   locate:      ['vacuum', 'locate'],
   stop:        ['vacuum', 'stop'],
   retry:       ['vacuum', 'start'],
+  // I34 (Roomba+ 4.9.0b7): drops a start that waits for the battery or
+  // the blocking sensors.
+  'cancel-waiting': ['roomba_plus', 'cancel_waiting_start'],
 };
 
 /** Classify an action string. Unknown actions → noop (matches original early return). */

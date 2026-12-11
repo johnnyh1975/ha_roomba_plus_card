@@ -80,6 +80,14 @@ describe('clean draft — request', () => {
     expect(request(d, [K, P], 'vacuum.max', false)!.data).not.toHaveProperty('suction_level');
   });
 
+  it('I34: min_battery auto only when picked and the caller says it is offered', () => {
+    const d = toggle(emptyDraft(), K.key, [K], true);
+    const w = setOption(d, 'waitBattery', true);
+    expect(request(w, [K], 'vacuum.j9', true, false, true)!.data).toMatchObject({ room_name: ['Kitchen'], min_battery: 'auto' });
+    expect(request(w, [K], 'vacuum.j9', true)!.data).not.toHaveProperty('min_battery');
+    expect(request(d, [K], 'vacuum.j9', true, false, true)!.data).not.toHaveProperty('min_battery');
+  });
+
   it('an empty draft sends nothing', () => {
     expect(request(emptyDraft(), segs, 'vacuum.j9', true)).toBeNull();
   });

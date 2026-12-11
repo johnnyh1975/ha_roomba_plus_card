@@ -59,6 +59,8 @@ DRAFT_RE = re.compile(r"service:\s*'(\w+)'\s*,\s*data:\s*\{([^}]*)\}")
 OPTS_RE = re.compile(r"\bopts\.(\w+)\s*=")
 RESET_RE = re.compile(r"resetService:\s*'(\w+)'|data-service=\"(\w+)\"")
 NAMED_SVC_RE = re.compile(r"'roomba_plus\.(\w+)'")
+# Header actions mapped to a Roomba+ action (action-plan.ts, I34).
+MAPPED_SVC_RE = re.compile(r"\[\s*'roomba_plus'\s*,\s*'(\w+)'\s*\]")
 # v3.4 b3: the schedule actions the Plan tab builds (schedules.ts scheduleCall).
 SCHEDULE_CALL_RE = re.compile(r"scheduleCall\(\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
 FIELD_RE = re.compile(r"(\w+)\s*:")
@@ -107,6 +109,8 @@ def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
             services.setdefault(a or b, set())
         # Action names shown to the user (maintenance links, ⚙ tab).
         for a in NAMED_SVC_RE.findall(text):
+            services.setdefault(a, set())
+        for a in MAPPED_SVC_RE.findall(text):
             services.setdefault(a, set())
     return keys, services
 

@@ -356,6 +356,19 @@ export function connectivityRole(hass: HomeAssistant, n: string, r: RobotEntitie
 
 // ── readiness (v3.1, B5) ──────────────────────────────────────────────────
 
+/** I34 (Roomba+ 4.9.0b7): a start that waits, from the vacuum's
+ *  `waiting_start`. */
+export interface WaitingStart {
+  /** `battery` (a start with `min_battery`) or `blocking_sensors`. */
+  waitingFor: string;
+  /** The battery it starts at; null while it waits for the sensors. */
+  neededBattery: number | null;
+  /** The rooms or zones as the robot names them; empty for the whole home. */
+  rooms: string[];
+  /** ISO time it waits until. */
+  until: string | null;
+}
+
 export interface ReadinessRole {
   /** Bin full or missing (v3.0.1, #33). From the bin binary sensors where
    *  they exist — they change only on a real bin event, while readiness
@@ -374,6 +387,18 @@ export interface ReadinessRole {
    *  `mission` and `dock` are not here: the header says those already.
    *  Before 4.9.0b6 only `map`, from `map_saving` (the save only). */
   handoff: 'map' | 'settle' | 'robot' | null;
+  /** I34: a start that waits for the battery or the blocking sensors;
+   *  null when none does. Roomba+ clears it after the start, when it gives
+   *  up, on cancel and on a restart. */
+  waitingStart: WaitingStart | null;
+  /** The vacuum carries `waiting_start` (null or set): Roomba+ can wait for
+   *  the battery (`min_battery`) and cancel a waiting start (I34). */
+  canWait: boolean;
+  /** The last waiting start was given up in the last 10 minutes, from the
+   *  Command event's `start_timeout`: `max_wait` (the time ran out) or
+   *  `start_failed` (the robot did not take it). Not for `cancelled` or
+   *  `mission_started`: somebody did that. */
+  startGaveUp: 'max_wait' | 'start_failed' | null;
   /** `binary_sensor.*_maintenance_due`. */
   maintenanceDue: boolean;
   /** Readiness slug when the robot reports another not-ready state, with
@@ -381,7 +406,7 @@ export interface ReadinessRole {
   notReady: { slug: string; entityId: string } | null;
 }
 
-export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ReadinessRole {
+export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n), now = Date.now()): ReadinessRole {
   const readinessId = r.id('sensor', 'readiness');
   const readiness = readinessId ? (hass.states[readinessId]?.state ?? '') : '';
   const binState = (s: HAState | undefined): 'on' | 'off' | 'unknown' | 'absent' => {
@@ -400,12 +425,31 @@ export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities =
   const handoff: ReadinessRole['handoff'] = readyFor
     ? (readyFor.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle' || waitingFor === 'robot') ? waitingFor : null)
     : (r.st('binary_sensor', 'map_saving')?.state === 'on' ? 'map' : null);
+  const vacAttrs = hass.states[r.vacuumId]?.attributes ?? {};
+  const ws = vacAttrs.waiting_start as Record<string, unknown> | null | undefined;
+  const waitingStart: WaitingStart | null = ws && typeof ws === 'object' && typeof ws.waiting_for === 'string'
+    ? {
+      waitingFor: ws.waiting_for,
+      neededBattery: typeof ws.needed_battery === 'number' ? ws.needed_battery : null,
+      rooms: Array.isArray(ws.rooms) ? ws.rooms.map(String) : [],
+      until: typeof ws.until === 'string' ? ws.until : null,
+    }
+    : null;
+  const cmd = r.st('event', 'command');
+  const gaveUpAt = cmd ? Date.parse(cmd.state) : NaN;
+  const reason = cmd?.attributes?.reason;
+  const startGaveUp = cmd?.attributes?.event_type === 'start_timeout' && (reason === 'max_wait' || reason === 'start_failed')
+    && !Number.isNaN(gaveUpAt) && now - gaveUpAt < 10 * 60_000 && now >= gaveUpAt - 60_000
+    ? reason : null;
   const ignorable = new Set<string>([READINESS.READY, READINESS.NONE, READINESS.BIN_FULL, READINESS.NO_BIN, 'unknown', 'unavailable', '']);
   return {
     bin: missing ? 'missing' : isFull ? 'full' : null,
     startBlock: start?.blocked ? start : null,
     startQueued: r.st('binary_sensor', 'start_blocked')?.state === 'on',
     handoff,
+    waitingStart,
+    canWait: Object.prototype.hasOwnProperty.call(vacAttrs, 'waiting_start'),
+    startGaveUp,
     maintenanceDue: r.st('binary_sensor', 'maintenance_due')?.state === 'on',
     notReady: readinessId && !ignorable.has(readiness) ? { slug: readiness, entityId: readinessId } : null,
   };

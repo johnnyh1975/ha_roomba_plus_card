@@ -41,8 +41,8 @@ import { t, resolveLang } from './i18n/index.js';
 import { planAction } from './action-plan.js';
 import { emptyDraft, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
   setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
-import { renderCleanDialog, CLEAN_RUN_OP, PlanView } from './dialogs/clean-dialog.js';
-import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, CleanOptionsRole } from './robot-model.js';
+import { renderCleanDialog, CLEAN_RUN_OP, PlanView, waitOffered } from './dialogs/clean-dialog.js';
+import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, batteryRole, CleanOptionsRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
 import { callServiceWithResponse } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
@@ -1273,7 +1273,7 @@ class RoombaPlusCard extends HTMLElement {
       case 'clean-opt': {
         const k = ds.cleanOpt as keyof RunOptions;
         const v = ds.cleanVal || null;
-        this.updateDraft(d => setOption(d, k, ((k === 'twoPass' || k === 'smartScrub') ? (v ? true : null) : v) as never));
+        this.updateDraft(d => setOption(d, k, ((k === 'twoPass' || k === 'smartScrub' || k === 'waitBattery') ? (v ? true : null) : v) as never));
         return;
       }
 
@@ -1676,6 +1676,7 @@ class RoombaPlusCard extends HTMLElement {
       overdue: this.overdueRooms(),
       hasSuggestions: caps.hasRoomsOverdue,
       plan: this.plan,
+      battery: batteryRole(this._hass, this.robotName, R)?.level ?? null,
       ops: this.ops,
       confirmPending: this.confirmPending,
     };
@@ -1695,10 +1696,10 @@ class RoombaPlusCard extends HTMLElement {
     const key = JSON.stringify(req.names);
     if (key === this.planKey && this.plan && !this.plan.loading) return;
     this.planKey = key;
-    this.plan = { loading: true, totalSec: null, end: null, withoutEstimate: [] };
+    this.plan = { loading: true, totalSec: null, end: null, withoutEstimate: [], batteryNeeded: null };
     this.planTimer = setTimeout(() => {
       this.planTimer = null;
-      callServiceWithResponse<{ total_sec?: number | null; end?: string | null; rooms_without_estimate?: string[] }>(
+      callServiceWithResponse<{ total_sec?: number | null; end?: string | null; rooms_without_estimate?: string[]; battery_needed?: number | null }>(
         this._hass, 'roomba_plus', 'plan_clean', { entity_id: this.activeRobot, room_name: req.names })
         .then(r => {
           if (this.planKey !== key) return;
@@ -1707,6 +1708,7 @@ class RoombaPlusCard extends HTMLElement {
             totalSec: typeof r?.total_sec === 'number' ? r.total_sec : null,
             end: typeof r?.end === 'string' ? r.end : null,
             withoutEstimate: Array.isArray(r?.rooms_without_estimate) ? r.rooms_without_estimate.map(String) : [],
+            batteryNeeded: typeof r?.battery_needed === 'number' ? r.battery_needed : null,
           };
           this.requestUpdate();
         })
@@ -1738,7 +1740,12 @@ class RoombaPlusCard extends HTMLElement {
     const draft = { ...this.draft, options: forRun(this.draft.options, run) };
     // I33: from Roomba+ 4.9.0b5 the suction goes with the start (see request).
     const withStart = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0;
-    const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart);
+    // I34: wait for the battery only where the dialog offers it now.
+    const waitFor = !!draft.options.waitBattery && waitOffered({
+      plan: this.plan, battery: batteryRole(this._hass, this.robotName)?.level ?? null,
+      readiness: readinessRole(this._hass, this.robotName),
+    }) !== null;
+    const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart, waitFor);
     if (!req) return;
     // v3.4 b4 (#67): otherwise the suction is a pick the next start carries.
     const suction = draft.options.suction && run.suction && !('suction_level' in req.data)
@@ -1753,11 +1760,15 @@ class RoombaPlusCard extends HTMLElement {
       return true;
     }, { describeError: e => describeServiceError(this._hass, e) });
     if (ok) {
-      this.runs.set(entity, {
-        entity, names: req.names, startedAt, seenActive: false,
-        reportedState: before?.state, reportedChangedAt: before?.last_changed,
-      });
-      this.advanceRuns();
+      // A start that waits for the battery is not a run yet: the header
+      // shows the wait (`waiting_start`) and the run when the robot goes.
+      if (!waitFor) {
+        this.runs.set(entity, {
+          entity, names: req.names, startedAt, seenActive: false,
+          reportedState: before?.state, reportedChangedAt: before?.last_changed,
+        });
+        this.advanceRuns();
+      }
       this.draft = draftClear(this.draft);
       this.closeDialog(false);
       this.requestUpdate();

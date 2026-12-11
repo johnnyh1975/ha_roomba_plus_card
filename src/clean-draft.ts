@@ -30,6 +30,10 @@ export interface RunOptions {
   /** v3.4 b4 (#67), Prime: a suction select option (`low` … `deep`) picked
    *  for this run; null: as picked or set. */
   suction: string | null;
+  /** I34 (Roomba+ 4.9.0b7): true — start once the battery covers the run
+   *  (`min_battery: auto`); null: now. Sent only where the dialog offers
+   *  it (`waitOffered`). */
+  waitBattery: true | null;
 }
 
 export interface CleanDraft {
@@ -43,7 +47,7 @@ export interface CleanDraft {
 }
 
 export const emptyDraft = (): CleanDraft => ({
-  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null, suction: null }, tab: 'rooms', pendingSwitch: null,
+  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null, suction: null, waitBattery: null }, tab: 'rooms', pendingSwitch: null,
 });
 
 const byKey = (segments: Segment[]) => new Map(segments.map(s => [s.key, s]));
@@ -142,7 +146,7 @@ export interface CleanRequest {
  * `clean_room`; Prime false: a zone run goes through `clean_zone`). Options
  * left on "as set" are not sent.
  */
-export function request(d: CleanDraft, segments: Segment[], entityId: string, zonesWithRooms: boolean, suctionWithStart = false): CleanRequest | null {
+export function request(d: CleanDraft, segments: Segment[], entityId: string, zonesWithRooms: boolean, suctionWithStart = false, waitForBattery = false): CleanRequest | null {
   const live = pickedList(d, segments).filter(p => p.segment);
   if (live.length === 0) return null;
   const names = live.map(p => p.segment!.name);
@@ -154,6 +158,9 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   // I33 (Roomba+ 4.9.0b5): the suction goes with the start. Roomba+ gives
   // it to each room that vacuums, none to one that only mops, as the app.
   if (suctionWithStart && d.options.suction) opts.suction_level = d.options.suction;
+  // I34: Roomba+ holds the start until the battery covers these rooms, by
+  // the same rule as plan_clean's battery_needed.
+  if (waitForBattery && d.options.waitBattery) opts.min_battery = 'auto';
   // Prime: zones go alone through clean_zone; Classic sends zones as rooms.
   const viaZone = !zonesWithRooms && live.every(p => p.segment!.kind === 'zone');
   return viaZone

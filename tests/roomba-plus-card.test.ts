@@ -653,6 +653,50 @@ describe('clean dialog in the card (v3.2)', () => {
     expect(q(el, '.rpc-clean-plan')?.textContent).toContain('25 min');
   });
 
+  it('I34: "when the battery covers it" sends min_battery auto and starts no run in the header', async () => {
+    vi.useFakeTimers();
+    const { hass, calls } = recording();
+    hass.services = { roomba_plus: { plan_clean: {} } };
+    hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes, battery_level: 41, waiting_start: null } };
+    const ws = vi.fn(async (msg: Record<string, unknown>) => msg.type === 'call_service'
+      ? { context: {}, response: { total_sec: 1500, end: null, rooms_without_estimate: [], battery_needed: 62 } }
+      : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg));
+    hass.callWS = ws as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q(el, '.rpc-clean-foot')?.textContent).toContain('Needs about 62 % battery, now 41 %');
+    q(el, '[data-clean-opt="waitBattery"][data-clean-val="true"]')!.click();
+    expect(el.draft.options.waitBattery).toBe(true);
+    q(el, '[data-clean-start]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(calls.find(c => c[1] === 'clean_room')?.[2]).toEqual(
+      { entity_id: 'vacuum.a', room_name: ['Kitchen'], ordered: true, min_battery: 'auto' });
+    expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(false);
+  });
+
+  it('I34: an older Roomba+ (no waiting_start) neither offers nor sends it', async () => {
+    vi.useFakeTimers();
+    const { hass, calls } = recording();
+    hass.services = { roomba_plus: { plan_clean: {} } };
+    hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes, battery_level: 41 } };
+    const ws = vi.fn(async (msg: Record<string, unknown>) => msg.type === 'call_service'
+      ? { context: {}, response: { total_sec: 1500, end: null, rooms_without_estimate: [], battery_needed: 62 } }
+      : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg));
+    hass.callWS = ws as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q(el, '[data-clean-opt="waitBattery"]')).toBeNull();
+    el.draft = { ...el.draft, options: { ...el.draft.options, waitBattery: true } };
+    q(el, '[data-clean-start]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(calls.find(c => c[1] === 'clean_room')?.[2]).not.toHaveProperty('min_battery');
+    expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(true);
+  });
+
   it('without plan_clean (integration < 4.6) nothing is asked and the start still works', async () => {
     const { hass } = recording();
     const ws = vi.fn(entryWS() as (m: Record<string, unknown>) => Promise<unknown>);

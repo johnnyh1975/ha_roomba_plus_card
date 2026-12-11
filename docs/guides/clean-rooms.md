@@ -53,6 +53,14 @@ At the bottom of the dialog:
 
 A refused start stays in the dialog with the integration's reason, in your language. A start that takes long (Prime goes through the cloud) says it is still waiting. On success the dialog closes.
 
+## Start when the battery covers it
+
+**Applies to:** rooms (and Classic zones), with Roomba+ 4.9.0b7 or later.
+
+Where the battery is below what the picked rooms need, the dialog says so — "Needs about 62 % battery, now 41 %" — and offers **Start: Now · When the battery covers it**. The need is the integration's: what each room took on its own in recent runs, with a margin. Where it does not know yet, or the battery is enough, the choice is not offered.
+
+With **When the battery covers it**, the robot stays on its dock and Roomba+ starts the run once the battery reaches that level, at the latest after two hours. The header says "Starts at 62 % battery — now 41 %", names the rooms and until when it waits, and **Cancel start** drops the waiting start. If Roomba+ gives it up — the robot did not take the start — the header says so for ten minutes. → [The header](../reference/header.md)
+
 ## Favorites
 
 **Applies to:** robots with favorites in the iRobot app (Classic: with the iRobot cloud).
@@ -76,4 +84,4 @@ Your favorites from the iRobot app, and **Repeat last** where the robot has it. 
 
 <img src="../images/header-cleaning.png" alt="Header while cleaning: Order ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; about 24 min left" width="420">
 
-The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)
+The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*; a start that waits for the battery shows the wait instead. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)
