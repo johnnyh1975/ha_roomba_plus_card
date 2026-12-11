@@ -14,7 +14,7 @@ Below the calendar: the streak, the completion rate and the robot's totals (`sho
 
 ## A day
 
-Tap a day for its missions: when, how long, the area, the rooms with how much of each was covered, the Wi-Fi signal along the way, and dirt detections (`show_dirt_events`). On a mission that did not end well:
+Tap a day for its missions: when, how long, the area, the rooms with how much of each was covered, the Wi-Fi signal along the way, and dirt detections (`show_dirt_events`). A mission the robot ended because its battery ran low says *ended on low battery* (Classic, with Roomba+ 4.9.0b5 or later). On a mission that did not end well:
 
 - **Why?** asks the integration for a plain explanation — an obstacle, excessive recharging, an unusually dirty area, incomplete coverage — judged against this robot's own history, with what to do.
 - **Route** replays the mission room by room with times.

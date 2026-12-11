@@ -216,6 +216,7 @@ export const en = {
   'history.noMissionsThisDay': 'No missions this day',
   'history.dirtEvents': { one: '{count} dirt event', other: '{count} dirt events' },
   'history.demandBadge': 'demand',
+  'history.endedLowBattery': 'ended on low battery',
   'history.wifiQualityLabel': 'Wi-Fi signal quality: {pct}% average during mission',
   'history.wifiAvg': '{pct}% avg',
   'history.wifiMinLabel': 'Wi-Fi signal: minimum {pct}% during mission',

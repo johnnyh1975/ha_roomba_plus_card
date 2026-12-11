@@ -215,6 +215,9 @@ export interface MissionRecord {
   initiator: string;            // 'schedule' | 'manual' | 'demand' | ...
   zones: string[];
   error_code: number | null;
+  /** Why the robot ended a mission before it was done, where it says so:
+   *  `low_battery` (Classic, Roomba+ 4.9.0b5). null or absent otherwise. */
+  ended_by?: string | null;
   recharges: number | null;     // cloud only — used for format=records capability detection
   evacuations: number | null;   // cloud only
   dirt_events: number | null;   // cloud only — replaces nScrubs

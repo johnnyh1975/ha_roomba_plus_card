@@ -205,6 +205,7 @@ export const nl: TranslationDict = {
   'history.noMissionsThisDay': 'Geen missies op deze dag',
   'history.dirtEvents': { one: '{count} vuilmelding', other: '{count} vuilmeldingen' },
   'history.demandBadge': 'behoefte',
+  'history.endedLowBattery': 'gestopt: accu bijna leeg',
   'history.wifiQualityLabel': 'Wifi-signaalkwaliteit: {pct}% gemiddeld tijdens missie',
   'history.wifiAvg': '{pct}% gem.',
   'history.wifiMinLabel': 'Wifi-signaal: minimaal {pct}% tijdens missie',

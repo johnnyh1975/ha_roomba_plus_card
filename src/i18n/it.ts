@@ -206,6 +206,7 @@ export const it: TranslationDict = {
   'history.noMissionsThisDay': 'Nessuna missione in questo giorno',
   'history.dirtEvents': { one: '{count} evento di sporco', other: '{count} eventi di sporco' },
   'history.demandBadge': 'richiesta',
+  'history.endedLowBattery': 'terminata per batteria scarica',
   'history.wifiQualityLabel': 'Qualità segnale Wi-Fi: {pct}% media durante la missione',
   'history.wifiAvg': '{pct}% media',
   'history.wifiMinLabel': 'Segnale Wi-Fi: minimo {pct}% durante la missione',
