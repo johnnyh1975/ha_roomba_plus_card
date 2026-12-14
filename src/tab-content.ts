@@ -138,7 +138,8 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
         armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, checkSnooze: ctx.care?.checkSnooze,
         pending: ctx.care?.pending ?? (() => false),
-        areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric) };
+        areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric),
+        hoursAsDays: config.care_time_unit === 'days' };
       return html`<div class="rpc-zone rpc-zone3 rpc-care">
         ${unsafeHTML(ctx.alertZoneHtml)}
         ${renderCareMissing(cp)}

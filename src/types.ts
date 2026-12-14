@@ -14,6 +14,9 @@ export interface CardConfig {
   show_settings?: boolean;
   history_days?: 7 | 14 | 28;
   area_unit?: 'auto' | 'sqft' | 'm2';
+  /** #70: parts counted in hours of use shown as hours (default) or as
+   *  days, from the robot's use per day. */
+  care_time_unit?: 'hours' | 'days';
   /** v3.3: whose look the card takes — `auto` goes by the theme (look.ts). */
   look?: 'auto' | 'ha' | 'bubble' | 'mushroom';
   presence_entities?: string[];

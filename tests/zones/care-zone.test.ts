@@ -47,6 +47,16 @@ describe('To do', () => {
 });
 
 describe('Parts and care tasks', () => {
+  it('#70: care_time_unit days shows parts in hours of use as days, the default as hours', () => {
+    const items = [parseItem(entry({ id: 'replace.filter', part: 'filter', used: 0.5, level: 'ok', unit: 'hours', remaining: 86, wear_rate: 2.3 }))!,
+      parseItem(entry({ id: 'replace.side_brush', part: 'side_brush', used: 0.1, level: 'ok', unit: 'hours', remaining: 150, wear_rate: null }))!];
+    const days = out(renderCareParts(props({ items, hoursAsDays: true })));
+    expect(days).toContain('37 days left');
+    expect(days).toContain('65 days left');
+    const hours = out(renderCareParts(props({ items })));
+    expect(hours).toContain('86 h left');
+    expect(hours).toContain('150 h left');
+  });
   it('every part, coloured by the integration\'s level — 48 % left at level ok is green (no own thresholds)', () => {
     const html = out(renderCareParts(props({ items: [parseItem(entry({ used: 0.52, level: 'ok' }))!] })));
     expect(html).toContain('48 %');

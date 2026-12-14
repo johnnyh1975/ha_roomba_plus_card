@@ -103,6 +103,14 @@ export function buildConfigFormSchema(lang = editorLang()): HAFormField[] {
           ] } },
         },
         {
+          // #70: parts counted in hours of use, as hours or as days.
+          name: 'care_time_unit',
+          label: L('care_time_unit'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 'hours', label: L('careHours') }, { value: 'days', label: L('careDays') },
+          ] } },
+        },
+        {
           // v3.3: Bubble Card's or Mushroom's look (look.ts).
           name: 'look',
           label: L('look'),

@@ -23,6 +23,7 @@ export const OPTIONS: Record<string, OptionInfo> = {
   entities: { default: '—', does: 'Several robots. The card gets a robot switcher and a **Household summary**. This list replaces `entity` — include the robot from `entity` in it.' },
   default_tab: { default: 'Map where the robot has a map, else History', does: 'The tab the card opens on. `none` starts folded: only the header and the tab bar.' },
   area_unit: { default: '`auto`', does: 'Unit for areas. `auto` follows the unit system of Home Assistant.' },
+  care_time_unit: { default: '`hours`', does: 'Parts counted in hours of use (filter, brushes on Classic) in the Care tab: as hours left, or as days left, worked out from how many hours the robot runs a day since the part was last replaced. A part replaced less than three days ago takes the average of the others; with no rate at all it stays in hours. → [Care](../guides/care.md)' },
   look: { default: '`auto`', does: 'Whose look the card takes: Home Assistant\'s own cards, Bubble Card\'s or Mushroom\'s. `auto` goes by the theme — one with Bubble Card variables gets Bubble, one with only Mushroom variables Mushroom, any other Home Assistant. → [Themes](../guides/dashboards.md#themes)' },
   history_days: { default: '`28`', does: 'How many days the History calendar shows.' },
   presence_entities: { default: '—', does: 'People shown, at home or away, at the end of the Plan tab.' },
