@@ -312,6 +312,63 @@ describe('readinessRole', () => {
     expect(x.startQueued).toBe(true);
     expect(x.maintenanceDue).toBe(true);
   });
+  it('why the robot will not take a mission yet (4.9.0b6): map, settle, robot', () => {
+    const rfm = (state: string, waiting_for: string | null) =>
+      r({ 'binary_sensor.roomba_ready_for_mission': st(state, { waiting_for }) }).handoff;
+    expect(rfm('off', 'map')).toBe('map');
+    expect(rfm('off', 'settle')).toBe('settle');
+    expect(rfm('off', 'robot')).toBe('robot');
+    // In a mission or off the dock the header says so already.
+    expect(rfm('off', 'mission')).toBeNull();
+    expect(rfm('off', 'dock')).toBeNull();
+    expect(rfm('on', null)).toBeNull();
+    expect(rfm('unavailable', null)).toBeNull();
+  });
+  it('I34: waiting_start on the vacuum — a waiting start, and whether Roomba+ can wait at all', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen'], since: '2026-12-11T12:30:00+00:00', until: '2026-12-11T14:30:00+00:00' };
+    const on = r({ 'vacuum.roomba': st('docked', { waiting_start: ws }) });
+    expect(on.waitingStart).toEqual({ waitingFor: 'battery', neededBattery: 62, rooms: ['Kitchen'], until: '2026-12-11T14:30:00+00:00' });
+    expect(on.canWait).toBe(true);
+    const none = r({ 'vacuum.roomba': st('docked', { waiting_start: null }) });
+    expect(none.waitingStart).toBeNull();
+    expect(none.canWait).toBe(true);
+    const old = r({});
+    expect(old.waitingStart).toBeNull();
+    expect(old.canWait).toBe(false);
+    // The sensors' queue: no battery.
+    expect(r({ 'vacuum.roomba': st('docked', { waiting_start: { ...ws, waiting_for: 'blocking_sensors', needed_battery: null } }) }).waitingStart?.neededBattery).toBeNull();
+  });
+  it('I34: a waiting start given up in the last ten minutes, not one somebody ended', () => {
+    const now = Date.parse('2026-12-11T15:00:00Z');
+    const ev = (reason: string, at: string) => readinessRole(makeHass({
+      'vacuum.roomba': st('docked'),
+      'event.roomba_command': st(at, { event_type: 'start_timeout', reason, needed_battery: 62, battery: 40 }),
+    }), n, undefined, now).startGaveUp;
+    expect(ev('max_wait', '2026-12-11T14:55:00Z')).toBe('max_wait');
+    expect(ev('start_failed', '2026-12-11T14:55:00Z')).toBe('start_failed');
+    expect(ev('cancelled', '2026-12-11T14:55:00Z')).toBeNull();
+    expect(ev('mission_started', '2026-12-11T14:55:00Z')).toBeNull();
+    expect(ev('max_wait', '2026-12-11T14:45:00Z')).toBeNull();
+    expect(readinessRole(makeHass({ 'vacuum.roomba': st('docked'),
+      'event.roomba_command': st('2026-12-11T14:55:00Z', { event_type: 'start_waiting' }) }), n, undefined, now).startGaveUp).toBeNull();
+  });
+  it('4.9.0b6 says robot while the map is saved or loaded: that is the map', () => {
+    const rfm = (readiness: string) => r({
+      'binary_sensor.roomba_ready_for_mission': st('off', { waiting_for: 'robot' }),
+      'sensor.roomba_readiness': st(readiness),
+    }).handoff;
+    expect(rfm('saving_map')).toBe('map');
+    expect(rfm('downloading_map')).toBe('map');
+    expect(rfm('lid_open')).toBe('robot');
+  });
+  it('before 4.9.0b6: map_saving, only where ready_for_mission is absent', () => {
+    expect(r({ 'binary_sensor.roomba_map_saving': st('on') }).handoff).toBe('map');
+    expect(r({ 'binary_sensor.roomba_map_saving': st('off') }).handoff).toBeNull();
+    expect(r({}).handoff).toBeNull();
+    // With 4.9.0b6 its sensor decides: the save may be over, the load not.
+    expect(r({ 'binary_sensor.roomba_map_saving': st('on'), 'binary_sensor.roomba_ready_for_mission': st('on', { waiting_for: null }) }).handoff).toBeNull();
+    expect(r({ 'binary_sensor.roomba_map_saving': st('off'), 'binary_sensor.roomba_ready_for_mission': st('off', { waiting_for: 'map' }) }).handoff).toBe('map');
+  });
   it('another not-ready state is reported with its entity; ready and bin states are not', () => {
     expect(r({ 'sensor.roomba_readiness': st('lid_open') }).notReady).toEqual({ slug: 'lid_open', entityId: 'sensor.roomba_readiness' });
     for (const s of ['ready', 'none', 'bin_full', 'no_bin', 'unknown']) expect(r({ 'sensor.roomba_readiness': st(s) }).notReady).toBeNull();
@@ -414,6 +471,46 @@ describe('cleanOptionsRole.run', () => {
     expect(o.run.twoPassNow).toBe(false);
     expect(o.run.wetness).toBe(false);          // clean_room's pad_wetness is Classic only
     expect(o.run.smartScrub).toBe(true);        // it mops
+  });
+
+  // v3.4 b4 (#67): suction and wetness for this run on Prime.
+  it('Prime suction: the select\'s own levels, offered with two or more; none, or one (Roomba+ 4.9.0b2 makes no select), is no choice', () => {
+    const run = (options: string[] | null, state = 'normal') => {
+      const hass = primeCombo(options ? [['select.combo_prime_suction_level', 'prime_suction_level', state, { options }]] : []);
+      return cleanOptionsRole(hass, 'combo').run.suction;
+    };
+    expect(run(['low', 'light', 'normal', 'deep'])).toEqual({ id: 'select.combo_prime_suction_level', options: ['low', 'light', 'normal', 'deep'], now: 'normal' });
+    expect(run(['light', 'normal', 'deep', 'bogus'], 'bogus')).toEqual({ id: 'select.combo_prime_suction_level', options: ['light', 'normal', 'deep'], now: null });
+    expect(run(['normal'])).toBeNull();
+    expect(run(null)).toBeNull();
+  });
+  it('Prime wetness (I32): from pad_wetness_levels — 2 or more, at most 3; 0, 1 or not reported is no choice', () => {
+    const run = (levels: unknown) => {
+      const hass = primeCombo([['select.combo_prime_pad_wetness', 'prime_pad_wetness', '2', { options: ['1', '2', '3'] }]]);
+      hass.states['vacuum.combo'] = { ...hass.states['vacuum.combo'], attributes: { ...hass.states['vacuum.combo'].attributes, pad_wetness_levels: levels } };
+      const r = cleanOptionsRole(hass, 'combo').run;
+      return [r.wetness, r.wetnessLevels, r.wetnessNow];
+    };
+    expect(run(3)).toEqual([true, 3, '2']);
+    expect(run(5)).toEqual([true, 3, '2']);
+    expect(run(2)).toEqual([true, 2, '2']);
+    expect(run(1)).toEqual([false, 0, null]);
+    expect(run(null)).toEqual([false, 0, null]);
+    expect(run(undefined)).toEqual([false, 0, null]);
+  });
+
+  it('I23: no smart scrub where the integration says the robot cannot (smart_scrub_supported false); null or missing keeps it', () => {
+    const rows = (): Parameters<typeof primeCombo>[0] => [
+      ['select.combo_prime_cleaning_mode', 'prime_cleaning_mode', 'vacuum_and_mop', { options: ['vacuum', 'mop', 'vacuum_and_mop'] }],
+    ];
+    const withAttr = (v: boolean | null) => {
+      const hass = primeCombo(rows());
+      hass.states['vacuum.combo'] = { ...hass.states['vacuum.combo'], attributes: { ...hass.states['vacuum.combo'].attributes, smart_scrub_supported: v } };
+      return cleanOptionsRole(hass, 'combo').run.smartScrub;
+    };
+    expect(withAttr(false)).toBe(false);
+    expect(withAttr(true)).toBe(true);
+    expect(withAttr(null)).toBe(true);
   });
 
   it('Classic vacuum: no modes; passes select → two passes; Classic combo: all four modes and wetness', () => {

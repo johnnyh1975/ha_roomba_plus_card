@@ -2,7 +2,7 @@
 
 # Look after the robot
 
-The **Care** tab shows what the robot needs from you, as the Roomba+ integration works it out: one entry for each part to replace and each care task, for Classic and Prime alike. The card has no rules of its own about when something is due. The **⚙** tab holds the robot's schedule and its standing settings.
+The **Care** tab shows what the robot needs from you, as the Roomba+ integration works it out: one entry for each part to replace and each care task, for Classic and Prime alike. The card has no rules of its own about when something is due. The **Plan** tab holds the robot's schedule, the **⚙** tab its standing settings.
 
 When something is to do, the header shows **⚠ 1** (or more) beside the battery, and the tab has a dot. Tap the chip to open Care at its **To do**.
 
@@ -24,7 +24,7 @@ A part counts as *soon* from 80 % of its life by default. You change that in the
 
 **Applies to:** all robots, with what each has.
 
-- **Parts** to replace: filter, brushes, bag, pad, Prime parts in their own unit, and the battery (it has no interval; **Replaced** records a new pack). The bag shows only with a Clean Base: when the Clean Base status reads *unknown*, the dock is a plain one and the card leaves the bag out. Each part has a bar with what is left, coloured by the integration's level: green fine, amber soon, orange due, red overdue. The level is also written next to the bar, so you don't need the colour to read it.
+- **Parts** to replace: filter, brushes, bag, pad, Prime parts in their own unit, and the battery (it has no interval; **Replaced** records a new pack). The bag shows only with a Clean Base: when the Clean Base status reads *unknown*, the dock is a plain one and the card leaves the bag out. Each part has a bar with what is left, coloured by the integration's level: green fine, amber soon, orange due, red overdue. The level is also written next to the bar, so you don't need the colour to read it. A part counted in hours of use says how many hours are left; with `care_time_unit: days` (Display › *Care: time left in*) it says how many days, worked out from how many hours the robot ran a day since the part was last replaced. A part replaced less than three days ago takes the average of the others, and with no rate at all it stays in hours.
 - **Care tasks** on a calendar: empty and tap out the filter, clean the brushes, wheels, cliff sensors and charging contacts, each with when it is due and when it was last done. They need *Cleaning reminders* in Roomba+ (*Configure → Maintenance → Settings*), which is off by default; until then Care says so under **Care tasks**.
 - Done something early? Each row has its own **Replaced** or **Cleaned**, with the same second tap.
 
@@ -77,8 +77,8 @@ Which rooms are cleaned less often than they usually are, by how much ("Bathroom
 
 **Applies to:** what your robot has.
 
-<img src="../images/settings.png" alt="The ⚙ tab: Schedule & presence with the next run; Settings with Edge clean On, Always finish Off, Carpet boost and Passes as menus; Card diagnostics" width="420">
+<img src="../images/settings.png" alt="The ⚙ tab: Settings with Edge clean On, Always finish Off, Carpet boost and Passes as menus; Card diagnostics" width="420">
 
-The **⚙** tab: the schedule (next run, presence of the people in `presence_entities`) and **Settings** — edge clean, always finish, gentle mode as switches, carpet boost and passes as menus (in your language). These are the robot's standing settings; the clean dialog's options apply to one run only. A refused change puts the menu back to the robot's value and says why.
+The **⚙** tab: **Settings** — edge clean, always finish, gentle mode as switches, carpet boost and passes as menus (in your language). These are the robot's standing settings; the clean dialog's options apply to one run only. The schedule is in the **Plan** tab. → [Plan cleanings](plans.md) A refused change puts the menu back to the robot's value and says why.
 
 At the bottom, **Card diagnostics** lists which entity the card uses for each part of the robot and how it found it. → [Troubleshooting](../TROUBLESHOOTING.md#card-diagnostics)

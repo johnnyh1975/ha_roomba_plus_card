@@ -100,12 +100,6 @@ export interface DemoOptions {
 }
 
 const iso = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString();
-/** Tomorrow at hh:mm UTC (09:30 in Home Assistant's Europe/Berlin in winter). */
-const tomorrowAt = (h: number, m: number) => {
-  const d = new Date(Date.now() + 86400e3);
-  d.setUTCHours(h, m, 0, 0);
-  return d.toISOString();
-};
 
 /** Maintenance entries (maintenance_model.py MaintenanceItem): the wheels due
  *  for cleaning, the filter soon, the rest fine, the battery without an
@@ -178,7 +172,12 @@ export function classicRows(o: DemoOptions = {}): Row[] {
       render_extent_mm: { x_min: COVERAGE.xMin, x_max: COVERAGE.xMax, y_max: COVERAGE.yMax, quarter_turns: 0, mirror_x: false },
       last_mission_end: iso(-3 * 3600e3),
     }],
-    ['sensor.downstairs_next_clean', 'next_clean', tomorrowAt(8, 30)],
+    ['sensor.downstairs_next_clean', 'next_clean', nextScheduled()],
+    // v3.4: the robot's own schedule — Mon, Wed, Fri 08:30 and Sat 10:00
+    // (`scheduleEvents`), with the pause off.
+    ['calendar.downstairs_schedule', 'schedule', 'off'],
+    ['switch.downstairs_schedule_hold', 'schedule_hold', 'off'],
+    ['binary_sensor.downstairs_schedule_hold_active', 'schedule_hold_active', 'off'],
     ['button.downstairs_repeat_mission', 'repeat_mission', 'unknown'],
     ['button.downstairs_locate', 'locate', 'unknown'],
     ...(cleaning ? [
@@ -228,12 +227,25 @@ export function classic900Rows(variant: Variant900): Row[] {
 
 export function primeRows(): Row[] {
   return [
-    ['vacuum.upstairs', null, 'docked', { friendly_name: 'Upstairs', supported_features: 16383, favorites: [{ id: '42', name: 'Weekly deep clean' }] }],
+    ['vacuum.upstairs', null, 'docked', { friendly_name: 'Upstairs', supported_features: 16383, favorites: [{ id: '42', name: 'Weekly deep clean' }], pad_wetness_levels: 3 }],
     ['sensor.upstairs_battery', null, '100', { device_class: 'battery', unit_of_measurement: '%' }],
     ['sensor.upstairs_prime_phase', 'phase', 'charging', {}],
     ['sensor.upstairs_prime_readiness', 'readiness', 'ready', { code: 0 }],
     ['binary_sensor.upstairs_prime_start_blocked', 'prime_start_blocked', 'off', {}],
     ['binary_sensor.upstairs_connected', 'connected', 'on'],
+    // v3.4: three plans — two on, one off — and quiet hours (Prime keeps
+    // each plan with its own switch).
+    ['calendar.upstairs_schedule', 'schedule', 'off'],
+    ['sensor.upstairs_next_clean', 'next_clean', primeScheduleEvents()[0]?.start.dateTime ?? 'unknown'],
+    ['switch.upstairs_schedule_01aaa', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Kitchen, Hallway Mon-Fri 09:00' }],
+    ['switch.upstairs_schedule_01bbb', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Living room, Bedroom Sat 10:00' }],
+    ['switch.upstairs_schedule_01ccc', 'prime_schedule', 'off', { friendly_name: 'Upstairs Schedule – Office Wed 14:00' }],
+    ['binary_sensor.upstairs_prime_quiet_hours', 'prime_quiet_hours', 'off', { windows: [{ start: '22:00:00', end: '07:00:00', enabled: true }] }],
+    // v3.4 b4: one map, so every room is on a plan's floor; the room list a plan picks from.
+    ['select.upstairs_prime_map', 'prime_map', 'follow_robot', { options: ['follow_robot', 'Home'] }],
+    ['select.upstairs_prime_zone_select', 'prime_zone_select', 'Kitchen', {
+      options: ['Bedroom', 'Hallway', 'Kitchen', 'Living room', 'Office'],
+      segment_type: { Bedroom: 'room', Hallway: 'room', Kitchen: 'room', 'Living room': 'room', Office: 'room' } }],
   ];
 }
 
@@ -258,3 +270,79 @@ export const HAZARDS = [{
   gx: null, gy: null, x_mm: HOTSPOT_MM[0], y_mm: HOTSPOT_MM[1], space: 'pose', stuck_count: 4, room_name: 'Kitchen',
   bearing_deg: 30, distance_mm: 2100, source: 'stuck_events', last_seen: new Date(Date.now() - 2 * 86400e3).toISOString(),
 }];
+
+/** v3.4: the schedule calendar's events over the coming week, as Home
+ *  Assistant's `/api/calendars/<id>` answers (Classic: one per weekday) —
+ *  Mon, Wed, Fri 08:30 and Sat 10:00 in Home Assistant's Europe/Berlin
+ *  (07:30 and 09:00 UTC in winter). */
+export function scheduleEvents(now = new Date()): { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] {
+  const plan: [number, string, number, number][] = [[1, 'mon', 7, 30], [3, 'wed', 7, 30], [5, 'fri', 7, 30], [6, 'sat', 9, 0]];
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  const out: { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(start.getTime() + i * 86_400_000);
+    for (const [wd, uid, h, m] of plan) {
+      if (day.getUTCDay() !== wd) continue;
+      const s = new Date(day); s.setUTCHours(h, m, 0, 0);
+      out.push({ uid, start: { dateTime: s.toISOString() }, end: { dateTime: new Date(s.getTime() + 3600e3).toISOString() }, summary: 'Cleaning' });
+    }
+  }
+  return out;
+}
+
+/** The next run of that schedule (what `next_clean` reports). */
+const nextScheduled = () => scheduleEvents().map(e => e.start.dateTime).find(t => new Date(t).getTime() > Date.now())
+  ?? scheduleEvents(new Date(Date.now() + 7 * 86_400_000))[0].start.dateTime;
+
+/** v3.4: the Prime robot's plans as its calendar answers — 01AAA Mon–Fri
+ *  09:00, 01BBB Sat 10:00 (Europe/Berlin); 01CCC is off and has none. */
+export function primeScheduleEvents(now = new Date()): { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] {
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  const out: { uid: string; start: { dateTime: string }; end: { dateTime: string }; summary: string }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(start.getTime() + i * 86_400_000);
+    const wd = day.getUTCDay();
+    const at = (uid: string, h: number) => { const s = new Date(day); s.setUTCHours(h, 0, 0, 0);
+      if (s.getTime() > now.getTime()) out.push({ uid, start: { dateTime: s.toISOString() }, end: { dateTime: new Date(s.getTime() + 3600e3).toISOString() }, summary: 'Cleaning' }); };
+    if (wd >= 1 && wd <= 5) at('01AAA', 8);
+    if (wd === 6) at('01BBB', 9);
+  }
+  return out;
+}
+
+
+/** v3.4 b3: the same Classic schedule as Roomba+ 4.9 sends it (`/schedules`,
+ *  900 series: one entry a weekday, the id is the day). */
+export function legacySchedules(): unknown {
+  const day = (id: string, time: string) => ({ id, enabled: true, name: null, days: [id], time, frequency: 'weekly',
+    rooms: [], mode: null, pad_wetness: null, switch: null, next_run: null });
+  return {
+    format: 'classic_legacy', can_create: true, cannot_create_reason: null,
+    limits: { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: false },
+    hold: { on: false, source: null, entity_id: 'switch.downstairs_schedule_hold' },
+    quiet_hours: [],
+    schedules: [day('mon', '08:30'), day('wed', '08:30'), day('fri', '08:30'), day('sat', '10:00')],
+  };
+}
+
+/** v3.4 b3: the Prime robot's plans as Roomba+ 4.9 sends them, its own. */
+export function primeSchedules(): unknown {
+  const room = (id: string, name: string) => ({ id: `map1/${id}`, name, kind: 'room' });
+  const plan = (id: string, days: string[], time: string, enabled: boolean, rooms: unknown[]) => ({
+    id, enabled, name: id === '01AAA' ? 'Weekday mornings' : null, days, time, frequency: 'weekly', rooms,
+    mode: id === '01AAA' ? 'vacuum_and_mop' : 'vacuum', pad_wetness: id === '01AAA' ? 2 : null,
+    switch: `switch.upstairs_schedule_${id.toLowerCase()}`, next_run: null, robot: 'own', robot_entity: null });
+  return {
+    format: 'prime', can_create: true, cannot_create_reason: null,
+    limits: { one_per_day: false, rooms: true, frequency: ['weekly', 'bi_weekly', 'monthly', 'once'], name: true, pad_wetness: true, enabled: true },
+    hold: { on: false, source: null, entity_id: null },
+    quiet_hours: [{ start: '22:00', end: '07:00', enabled: true, frequency: 'daily', schedule_id: null }],
+    schedules: [
+      plan('01AAA', ['mon', 'tue', 'wed', 'thu', 'fri'], '09:00', true, [room('1', 'Kitchen'), room('2', 'Hallway')]),
+      plan('01BBB', ['sat'], '10:00', true, [room('3', 'Living room'), room('4', 'Bedroom')]),
+      plan('01CCC', ['wed'], '14:00', false, [room('5', 'Office')]),
+    ],
+  };
+}

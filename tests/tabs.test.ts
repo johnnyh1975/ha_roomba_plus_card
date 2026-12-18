@@ -6,6 +6,20 @@ const renderTabBar = (...a: Parameters<typeof renderTabBarTemplate>) => toHtml(r
 import { makeHass, defaultCaps, baseConfig, st } from './helpers';
 
 describe('availableTabs()', () => {
+  // Review P4: a configured tab the robot does not have falls back.
+  it('default_tab this robot has not falls back to the usual tab', () => {
+    expect(defaultTab({ ...baseConfig, default_tab: 'plan' }, defaultCaps, ['history', 'health', 'settings'])).toBe('history');
+    expect(defaultTab({ ...baseConfig, default_tab: 'plan' }, defaultCaps, ['history', 'health', 'plan', 'settings'])).toBe('plan');
+    expect(defaultTab({ ...baseConfig, default_tab: 'plan' }, defaultCaps)).toBe('plan');
+  });
+  // v3.4 (Z1): the Plan tab, between Care and ⚙, where the robot has a schedule.
+  it('offers the Plan tab before ⚙ when the robot has a schedule, unless show_schedule is off', () => {
+    expect(availableTabs(baseConfig, defaultCaps, 'en', true).map(t => t.id)).toEqual(['history', 'health', 'plan', 'settings']);
+    expect(availableTabs(baseConfig, defaultCaps, 'en', false).map(t => t.id)).not.toContain('plan');
+    expect(availableTabs({ ...baseConfig, show_schedule: false }, defaultCaps, 'en', true).map(t => t.id)).not.toContain('plan');
+    expect(availableTabs(baseConfig, defaultCaps, 'de', true).find(t => t.id === 'plan')?.label).toBe('Plan');
+  });
+
   it('includes Map tab for standalone robot with hasCoverageImage', () => {
     const tabs = availableTabs(baseConfig, { ...defaultCaps, hasCoverageImage: true });
     expect(tabs.map(t => t.id)).toContain('map');

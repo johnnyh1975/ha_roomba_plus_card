@@ -356,6 +356,19 @@ export function connectivityRole(hass: HomeAssistant, n: string, r: RobotEntitie
 
 // ── readiness (v3.1, B5) ──────────────────────────────────────────────────
 
+/** I34 (Roomba+ 4.9.0b7): a start that waits, from the vacuum's
+ *  `waiting_start`. */
+export interface WaitingStart {
+  /** `battery` (a start with `min_battery`) or `blocking_sensors`. */
+  waitingFor: string;
+  /** The battery it starts at; null while it waits for the sensors. */
+  neededBattery: number | null;
+  /** The rooms or zones as the robot names them; empty for the whole home. */
+  rooms: string[];
+  /** ISO time it waits until. */
+  until: string | null;
+}
+
 export interface ReadinessRole {
   /** Bin full or missing (v3.0.1, #33). From the bin binary sensors where
    *  they exist — they change only on a real bin event, while readiness
@@ -366,6 +379,26 @@ export interface ReadinessRole {
   /** Classic: a start waits for the user's blocking sensors
    *  (`start_blocked`, a window open …). */
   startQueued: boolean;
+  /** Classic: why the robot will not take a new mission yet, where a start
+   *  sent now is accepted and dropped (Roomba+ 4.9.0b6, `ready_for_mission`
+   *  off, its `waiting_for`): `map` — after a mission it saves and loads
+   *  its map again, up to two minutes after it docked; `settle` — the last
+   *  seconds of its hold; `robot` — the robot reports it is not ready.
+   *  `mission` and `dock` are not here: the header says those already.
+   *  Before 4.9.0b6 only `map`, from `map_saving` (the save only). */
+  handoff: 'map' | 'settle' | 'robot' | null;
+  /** I34: a start that waits for the battery or the blocking sensors;
+   *  null when none does. Roomba+ clears it after the start, when it gives
+   *  up, on cancel and on a restart. */
+  waitingStart: WaitingStart | null;
+  /** The vacuum carries `waiting_start` (null or set): Roomba+ can wait for
+   *  the battery (`min_battery`) and cancel a waiting start (I34). */
+  canWait: boolean;
+  /** The last waiting start was given up in the last 10 minutes, from the
+   *  Command event's `start_timeout`: `max_wait` (the time ran out) or
+   *  `start_failed` (the robot did not take it). Not for `cancelled` or
+   *  `mission_started`: somebody did that. */
+  startGaveUp: 'max_wait' | 'start_failed' | null;
   /** `binary_sensor.*_maintenance_due`. */
   maintenanceDue: boolean;
   /** Readiness slug when the robot reports another not-ready state, with
@@ -373,7 +406,7 @@ export interface ReadinessRole {
   notReady: { slug: string; entityId: string } | null;
 }
 
-export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ReadinessRole {
+export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n), now = Date.now()): ReadinessRole {
   const readinessId = r.id('sensor', 'readiness');
   const readiness = readinessId ? (hass.states[readinessId]?.state ?? '') : '';
   const binState = (s: HAState | undefined): 'on' | 'off' | 'unknown' | 'absent' => {
@@ -387,11 +420,41 @@ export function readinessRole(hass: HomeAssistant, n: string, r: RobotEntities =
   const missing = present === 'off' || (present === 'absent' && readiness === READINESS.NO_BIN);
   const isFull = !missing && (full === 'on' || (full === 'absent' && readiness === READINESS.BIN_FULL));
   const start = startCheckRole(hass, n, r);
+  const readyFor = r.st('binary_sensor', 'ready_for_mission');
+  const waitingFor = readyFor?.attributes?.waiting_for;
+  // 4.9.0b6 says `robot` whenever notReady ≠ 0, also while the robot saves
+  // (39) or loads (68) its map; that is the map work, not a problem.
+  const mapNotReady = readiness === READINESS.SAVING_MAP || readiness === READINESS.DOWNLOADING_MAP
+    || r.st('binary_sensor', 'map_saving')?.state === 'on';
+  const fromSensor = readyFor?.state === 'off' && (waitingFor === 'map' || waitingFor === 'settle' || waitingFor === 'robot') ? waitingFor : null;
+  const handoff: ReadinessRole['handoff'] = readyFor
+    ? (fromSensor === 'robot' && mapNotReady ? 'map' : fromSensor)
+    : (r.st('binary_sensor', 'map_saving')?.state === 'on' ? 'map' : null);
+  const vacAttrs = hass.states[r.vacuumId]?.attributes ?? {};
+  const ws = vacAttrs.waiting_start as Record<string, unknown> | null | undefined;
+  const waitingStart: WaitingStart | null = ws && typeof ws === 'object' && typeof ws.waiting_for === 'string'
+    ? {
+      waitingFor: ws.waiting_for,
+      neededBattery: typeof ws.needed_battery === 'number' ? ws.needed_battery : null,
+      rooms: Array.isArray(ws.rooms) ? ws.rooms.map(String) : [],
+      until: typeof ws.until === 'string' ? ws.until : null,
+    }
+    : null;
+  const cmd = r.st('event', 'command');
+  const gaveUpAt = cmd ? Date.parse(cmd.state) : NaN;
+  const reason = cmd?.attributes?.reason;
+  const startGaveUp = cmd?.attributes?.event_type === 'start_timeout' && (reason === 'max_wait' || reason === 'start_failed')
+    && !Number.isNaN(gaveUpAt) && now - gaveUpAt < 10 * 60_000 && now >= gaveUpAt - 60_000
+    ? reason : null;
   const ignorable = new Set<string>([READINESS.READY, READINESS.NONE, READINESS.BIN_FULL, READINESS.NO_BIN, 'unknown', 'unavailable', '']);
   return {
     bin: missing ? 'missing' : isFull ? 'full' : null,
     startBlock: start?.blocked ? start : null,
     startQueued: r.st('binary_sensor', 'start_blocked')?.state === 'on',
+    handoff,
+    waitingStart,
+    canWait: Object.prototype.hasOwnProperty.call(vacAttrs, 'waiting_start'),
+    startGaveUp,
     maintenanceDue: r.st('binary_sensor', 'maintenance_due')?.state === 'on',
     notReady: readinessId && !ignorable.has(readiness) ? { slug: readiness, entityId: readinessId } : null,
   };
@@ -444,12 +507,21 @@ export interface CleanOptionsRole {
     twoPass: boolean;
     /** The robot's own two-pass setting, for "as set". */
     twoPassNow: boolean | null;
-    /** Pad wetness 1–3 (`clean_room`: Classic mopping robots). */
+    /** Pad wetness for this run (`pad_wetness` of `clean_room`): Classic
+     *  mopping robots, 1–3; Prime from Roomba+ 4.9.0b2 (I32), 1 up to the
+     *  levels the robot reports (`pad_wetness_levels`, at most 3). */
     wetness: boolean;
+    wetnessLevels: number;
     wetnessNow: string | null;
-    /** Smart scrub (`smart_scrub`): offered where the robot mops. The
-     *  integration has no standing setting for it — "as set" leaves the
-     *  robot's own per-room choice. */
+    /** v3.4 b4 (#67): Prime suction for this run. Since Roomba+ 4.8 the
+     *  suction select is a pick the next start carries and ends; the card
+     *  picks it just before the start. Only the robot's own levels (4.9.0b2:
+     *  none at all — no select — where it has one). */
+    suction: { id: string; options: string[]; now: string | null } | null;
+    /** Smart scrub (`smart_scrub`): offered where the robot mops and the
+     *  integration does not say it cannot (Roomba+ 4.9, I23: the vacuum's
+     *  `smart_scrub_supported` is false). The integration has no standing
+     *  setting for it — "as set" leaves the robot's own per-room choice. */
     smartScrub: boolean;
   };
 }
@@ -465,6 +537,8 @@ export function passesValue(option: string): 'auto' | 'one_pass' | 'two_passes' 
 }
 
 const MODES: CleaningMode[] = ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop'];
+/** The suction select's options, lowest first (`low` from Roomba+ 4.9.0b2). */
+export const SUCTION = ['low', 'light', 'normal', 'deep'];
 const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
 export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {
@@ -491,7 +565,16 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const twoPassNow = live(primeTwoPass) ? primeTwoPass.state === 'on'
     : passesNow === 'two_passes' ? true : passesNow === 'one_pass' ? false : null;
   const wet = r.st('select', 'reusable_pad_wetness') ?? r.st('select', 'disposable_pad_wetness');
-  const wetness = !isPrime && live(wet);
+  // Prime (I32): the levels the robot reports; 0 or 1 = no choice, null =
+  // not reported yet (a run with a wetness would be refused).
+  const primeLevels = Number(hass.states[r.vacuumId]?.attributes?.pad_wetness_levels);
+  const primeWet = isPrime && Number.isFinite(primeLevels) && primeLevels >= 2;
+  const wetness = (!isPrime && live(wet)) || primeWet;
+  const primeWetSel = r.st('select', 'prime_pad_wetness');
+  const suctionSel = r.st('select', 'prime_suction_level');
+  const suctionId = r.id('select', 'prime_suction_level');
+  const suctionOpts = live(suctionSel) && Array.isArray(suctionSel.attributes?.options)
+    ? (suctionSel.attributes.options as unknown[]).filter((o): o is string => SUCTION.includes(o as string)) : [];
   return {
     passes: passes && passesId ? { id: passesId, state: passes.state } : null,
     switches: [
@@ -508,8 +591,13 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
       twoPass: live(passes) || live(primeTwoPass),
       twoPassNow,
       wetness,
-      wetnessNow: wetness ? wet!.state : null,
-      smartScrub: modes.some(m => m !== 'vacuum') || wetness,
+      wetnessLevels: primeWet ? Math.min(3, primeLevels) : wetness ? 3 : 0,
+      wetnessNow: primeWet ? (live(primeWetSel) && /^[1-9]$/.test(primeWetSel.state) ? primeWetSel.state : null)
+        : wetness ? wet!.state : null,
+      suction: isPrime && suctionId && suctionOpts.length > 1
+        ? { id: suctionId, options: suctionOpts, now: suctionOpts.includes(suctionSel!.state) ? suctionSel!.state : null }
+        : null,
+      smartScrub: (modes.some(m => m !== 'vacuum') || wetness) && hass.states[r.vacuumId]?.attributes?.smart_scrub_supported !== false,
     },
   };
 }

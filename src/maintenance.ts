@@ -207,15 +207,34 @@ export function doneAction(item: MaintItem): 'replace' | 'clean' | null {
   return item.action === 'replace' ? 'replace' : 'clean';
 }
 
+/** #70: the hours of use a robot runs per day, for a part whose own rate is
+ *  not known yet (Roomba+ needs three days after a reset): the average of
+ *  the other parts counted in hours. All of them count the same robot's
+ *  hours, only since a different reset. null when none has one. */
+export function fallbackWearRate(items: MaintItem[] | null): number | null {
+  const rates = (items ?? []).filter(i => i.unit === 'hours' && i.wear_rate !== null && i.wear_rate > 0).map(i => i.wear_rate!);
+  return rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
+}
+
 /** What is left, in its unit: "29 h left", "3 days left", "12 missions left",
  *  "8 emptyings left" (a Prime bag), "120 m² left". Every unit the
  *  integration counts in (maintenance_model.py `_COUNT_UNITS`); an area in
- *  m² or ft² by `areaMetric`. */
-export function remainingText(item: MaintItem, lang: string, areaMetric = true): string | null {
+ *  m² or ft² by `areaMetric`. With `hoursAsDays` (#70, `care_time_unit:
+ *  days`), hours of use become days by the part's wear rate (hours of use
+ *  per day since it was last replaced), else `fallbackRate`; with neither
+ *  it stays in hours. */
+export function remainingText(item: MaintItem, lang: string, areaMetric = true,
+  hoursAsDays = false, fallbackRate: number | null = null): string | null {
   if (item.remaining === null) return null;
   const count = Math.max(0, Math.round(item.remaining));
   switch (item.unit) {
-    case 'hours': return t(lang, 'care.leftHours', { count });
+    case 'hours': {
+      const rate = item.wear_rate !== null && item.wear_rate > 0 ? item.wear_rate : fallbackRate;
+      if (hoursAsDays && rate !== null && rate > 0) {
+        return t(lang, 'care.leftDays', { count: Math.max(0, Math.round(item.remaining / rate)) });
+      }
+      return t(lang, 'care.leftHours', { count });
+    }
     case 'days': return t(lang, 'care.leftDays', { count });
     case 'missions': return t(lang, 'care.leftMissions', { count });
     case 'evacuations': return t(lang, 'care.leftEvacuations', { count });

@@ -83,6 +83,7 @@ export function buildConfigFormSchema(lang = editorLang()): HAFormField[] {
             { value: 'map',      label: t(lang, 'tabs.map') },
             { value: 'history',  label: t(lang, 'tabs.history') },
             { value: 'health',   label: t(lang, 'tabs.health') },
+            { value: 'plan',     label: t(lang, 'tabs.plan') },
             { value: 'settings', label: t(lang, 'tabs.settings') },
             { value: 'none',     label: L('tabNone') },
           ],
@@ -99,6 +100,14 @@ export function buildConfigFormSchema(lang = editorLang()): HAFormField[] {
           label: L('area_unit'),
           selector: { select: { mode: 'dropdown', options: [
             { value: 'auto', label: L('areaAuto') }, { value: 'm2', label: 'm²' }, { value: 'sqft', label: 'ft²' },
+          ] } },
+        },
+        {
+          // #70: parts counted in hours of use, as hours or as days.
+          name: 'care_time_unit',
+          label: L('care_time_unit'),
+          selector: { select: { mode: 'dropdown', options: [
+            { value: 'hours', label: L('careHours') }, { value: 'days', label: L('careDays') },
           ] } },
         },
         {

@@ -19,7 +19,10 @@ import { renderHistoryZone } from './zones/history-zone.js';
 import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones/health-zone.js';
 import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
 import type { MaintItem } from './maintenance.js';
-import { renderScheduleZone } from './zones/schedule-zone.js';
+import { renderPlanZone } from './zones/plan-zone.js';
+import type { PlanSet, PlanDraft } from './schedules.js';
+import type { PlanNote, PlanRoomOption } from './zones/plan-zone.js';
+import { firstWeekdayIndex } from './heatmap.js';
 import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
 
@@ -67,9 +70,17 @@ export interface TabContentContext {
    *  entry armed for its second tap, and whether an operation waits. */
   care?: { items: MaintItem[] | null; armed: string | null; laterOpen?: string | null; checkSnooze?: boolean; pending: (key: string) => boolean };
 
+  /** v3.4: the Plan tab — the robot's plans (null: not loaded), whether a
+   *  load runs or failed, and whether an operation waits. */
+  plan?: {
+    set: PlanSet | null; loading: boolean; error: boolean; robotLabel: string; pending: (key: string) => boolean;
+    /** v3.4 b3: the editor. */
+    slow?: (key: string) => boolean; draft?: PlanDraft | null; deleteArmed?: boolean; note?: PlanNote | null; writeError?: string | null;
+    severalPrime?: boolean;
+    planRooms?: PlanRoomOption[]; mapCount?: number | null; wetnessLevels?: number;
+  };
+
   // settings state
-  holdTooltipVisible: boolean;
-  holdToggling: boolean;
   settingsPanelOpen: boolean;
 
   // injected pre-rendered strings (depend on class internals)
@@ -127,7 +138,8 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
         armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, checkSnooze: ctx.care?.checkSnooze,
         pending: ctx.care?.pending ?? (() => false),
-        areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric) };
+        areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric),
+        hoursAsDays: config.care_time_unit === 'days' };
       return html`<div class="rpc-zone rpc-zone3 rpc-care">
         ${unsafeHTML(ctx.alertZoneHtml)}
         ${renderCareMissing(cp)}
@@ -142,11 +154,20 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       </div>`;
     }
 
+    case 'plan': {
+      // v3.4 (Z1, Z8): when next and the schedule switch, the plans, quiet
+      // hours, then the good times to clean (the 3.3 section, from ⚙).
+      return renderPlanZone({ hass, config, caps, n: robotName, lang: resolveLang(hass.language),
+        set: ctx.plan?.set ?? null, loading: ctx.plan?.loading ?? false,
+        error: ctx.plan?.error ?? false, firstWeekday: firstWeekdayIndex(hass),
+        robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
+        slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
+        note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false,
+        planRooms: ctx.plan?.planRooms ?? [], mapCount: ctx.plan?.mapCount ?? null, wetnessLevels: ctx.plan?.wetnessLevels ?? 0 });
+    }
+
     case 'settings':
       return `
-          ${renderScheduleZone(hass, config, caps, robotName,
-            { holdTooltipVisible: ctx.holdTooltipVisible, holdToggling: ctx.holdToggling })}
-          <div class="rpc-settings-divider"></div>
           ${renderSettingsPanel(hass, config, robotName, ctx.settingsPanelOpen)}
           ${ctx.diagnosticsHtml ?? ''}
         `;

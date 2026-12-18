@@ -35,9 +35,10 @@ import { html, nothing, TemplateResult } from 'lit-html';
 import { robot } from './registry.js';
 import { statusRole, errorRole, readinessRole, connectivityRole, batteryRole } from './robot-model.js';
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './types.js';
-import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, weekdayTime } from './utils.js';
+import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, whenText } from './utils.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
 import { trackerId } from './entity-ids.js';
+import { schedulePause } from './schedules.js';
 import { t, resolveLang } from './i18n/index.js';
 
 type Lang = string;
@@ -55,7 +56,7 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -179,8 +180,15 @@ export function ordinal(n: number, lang = 'en'): string {
 /** The next scheduled run: Classic `next_clean` (timestamp), else the
  *  schedule calendar's next event (both generations). */
 export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Date.now()): string | null {
+  // v3.4 (review P2): a paused schedule has no next run — `next_clean`
+  // does not know the pause, the Plan tab says "Paused".
+  if (schedulePause(hass, n).held) return null;
   const R = robot(hass, n);
-  const next = R.st('sensor', 'next_clean')?.state;
+  const nextSensor = R.st('sensor', 'next_clean');
+  // Roomba+ 4.9.0b2: `next_clean` is `unknown` while the schedule is held,
+  // with `held: true` — then the calendar's next event is no run either.
+  if (nextSensor?.attributes?.held === true) return null;
+  const next = nextSensor?.state;
   let when: Date | null = known(next) ? new Date(next) : null;
   // The sensor is an instant: shown in HA's time zone. The calendar's
   // `start_time` is HA's local wall time without offset ("YYYY-MM-DD
@@ -193,8 +201,9 @@ export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Da
     timeZone = undefined;
   }
   if (!when || Number.isNaN(when.getTime()) || when.getTime() < now) return null;
+  // v3.4: "Tomorrow, 08:30" — the same words as the Plan tab.
   try {
-    return weekdayTime(when, locale, timeZone);
+    return whenText(when, locale, timeZone, now);
   } catch {
     return when.toLocaleString();
   }
@@ -253,6 +262,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
   let rank: Rank;
   let tone: Tone;
   let sentence = '';
+  let waitShown = false;
   const details: string[] = [];
 
   if (unavailable) {
@@ -280,7 +290,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     // Where it happened — once (U7: up to 3.0.3 twice, as "Zone:" and 📍).
     const zone = st(hass, R.id('sensor', 'last_error_zone') ?? '');
     if (known(zone)) details.push(t(lang, 'header.errorWhere', { zone }));
-  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued)) {
+  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.handoff || ready.waitingStart?.waitingFor === 'battery')) {
     rank = 'blocked'; tone = 'warn';
     if (ready.startBlock) {
       sentence = ready.startBlock.reason ?? t(lang, 'header.startBlocked');
@@ -290,6 +300,36 @@ export function headerModel(props: HeaderProps): HeaderModel {
       sentence = t(lang, 'header.binMissing');
     } else if (ready.bin === 'full') {
       sentence = t(lang, 'header.binFull');
+    } else if (ready.waitingStart?.waitingFor === 'battery') {
+      // I34: a start waits until the battery covers it. Nothing is wrong;
+      // it goes by itself, or the user cancels it.
+      const w = ready.waitingStart;
+      tone = 'active';
+      waitShown = true;
+      // Roomba+ also waits for the robot (map work, not ready) and for a
+      // mission to end; with the battery already enough, that is what it
+      // waits for.
+      sentence = w.neededBattery !== null && battery && battery.level >= w.neededBattery
+        ? t(lang, 'header.startWaitsReady')
+        : w.neededBattery !== null && battery
+          ? t(lang, 'header.startWaitsBattery', { needed: w.neededBattery, battery: battery.level })
+          : t(lang, 'header.startWaitsBatteryPlain');
+      if (w.rooms.length) details.push(w.rooms.join(', '));
+      const until = w.until ? new Date(w.until) : null;
+      if (until && !Number.isNaN(until.getTime())) {
+        let when: string;
+        try { when = whenText(until, locale, hass.config?.time_zone); } catch { when = until.toLocaleString(); }
+        details.push(t(lang, 'header.waitsUntil', { time: when }));
+      }
+    } else if (!ready.startQueued && ready.handoff === 'robot') {
+      // The robot's own reason, in the integration's words where the
+      // readiness sensor has one.
+      sentence = ready.notReady ? formatState(hass, ready.notReady.entityId, ready.notReady.slug) : t(lang, 'header.robotNotReady');
+    } else if (!ready.startQueued) {
+      // The map after a mission, or the last seconds of the hold: a start
+      // now would be dropped. Not a problem, it passes by itself.
+      tone = 'active';
+      sentence = t(lang, ready.handoff === 'map' ? 'header.savingMap' : 'header.readySoon');
     } else {
       const ids = R.st('binary_sensor', 'start_blocked')?.attributes?.blocking_entities;
       const names = Array.isArray(ids)
@@ -401,6 +441,17 @@ export function headerModel(props: HeaderProps): HeaderModel {
     if (caps.hasDemandBlocked && R.st('binary_sensor', 'demand_clean_blocked')?.state === 'on') {
       details.push(t(lang, 'header.demandBlocked'));
     }
+    // I34: a waiting start Roomba+ gave up on, for ten minutes.
+    if (ready.startGaveUp && !ready.waitingStart) {
+      details.push(t(lang, ready.startGaveUp === 'max_wait' ? 'header.startGaveUpTime' : 'header.startGaveUpRobot'));
+    }
+  }
+
+  // I34: a start waiting for the battery while the header says something
+  // else (a mission, the bin): one line, so it is not forgotten.
+  if (!waitShown && ready.waitingStart?.waitingFor === 'battery') {
+    const need = ready.waitingStart.neededBattery;
+    details.push(need !== null ? t(lang, 'header.startAlsoWaits', { needed: need }) : t(lang, 'header.startWaitsBatteryPlain'));
   }
 
   // ── firmware: 24 h after an update (v3.0.1, #32), quiet (U6) ──
@@ -443,7 +494,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     attention: props.attentionCount,
     firmware,
     cloudOffline: conn.state === 'cloud_offline',
-    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable }),
+    actions: headerActions({ props, lang, vacState, rank, recharging, isEmptyingBin, unavailable, waiting: !!ready.waitingStart }),
   };
 }
 
@@ -497,6 +548,8 @@ function supportsLocate(hass: HomeAssistant, entityId: string): boolean {
 function headerActions(a: {
   props: HeaderProps; lang: Lang; vacState: VacuumState; rank: Rank; recharging: boolean;
   isEmptyingBin: boolean; unavailable: boolean;
+  /** I34: a start waits — Cancel comes first. */
+  waiting?: boolean;
 }): HeaderAction[] {
   const { props, lang, vacState, rank } = a;
   const { hass, config, caps } = props;
@@ -514,18 +567,25 @@ function headerActions(a: {
     out.push(act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'));
     return out;
   }
+  // I34: a waiting start can be cancelled in any state that has room for a
+  // button (a start queued during a mission waits for its end).
+  const cancelWait = a.waiting ? [act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕')] : [];
   if (vacState === 'cleaning') {
-    return [act('pause', 'header.pause', 'mdi:pause', '⏸', true), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠')];
+    return [act('pause', 'header.pause', 'mdi:pause', '⏸', true), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'), ...cancelWait];
   }
-  if (a.recharging) return [act('return_home', 'header.cancelMission', 'mdi:close', '✕')];
+  if (a.recharging) return [act('return_home', 'header.cancelMission', 'mdi:close', '✕'), ...cancelWait];
   if (vacState === 'paused') {
     return [act('resume', 'header.resume', 'mdi:play', '▶', true),
       act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'),
       act('stop', 'header.stop', 'mdi:stop', '⏹')];
   }
-  if (vacState === 'returning' || rank === 'offline') return [];
+  if (rank === 'offline') return [];
+  if (vacState === 'returning') return cancelWait;
   const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
-  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', true)];
+  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', !a.waiting)];
+  // I34: a waiting start is cancelled with Roomba+'s own action;
+  // vacuum.stop and return_to_base leave it waiting.
+  if (a.waiting) out.unshift(act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕', true));
   // v3.2 (E1): "Choose…" opens the clean dialog (rooms, favorites,
   // suggestions) — not in companion mode, where XVMC owns rooms.
   if (config.mode !== 'companion' && props.canChoose) {
@@ -549,7 +609,9 @@ export function renderHeader(props: HeaderProps): TemplateResult {
   const { ops } = props;
   const anyPending = ops.anyPending(HEADER_OPS);
   const waiting = HEADER_OPS.some(k => ops.slow(k));
-  const err = ops.error();
+  // v3.4 b3: a refused plan change shows in the plan editor, where it was tapped.
+  const err0 = ops.error();
+  const err = err0 && !err0.key.startsWith('plan:') ? err0 : null;
   const [toneMdi, toneEmoji] = TONE_MDI[m.tone];
   return html`
     <div class="rpc-header rpc-tone-${m.tone}">

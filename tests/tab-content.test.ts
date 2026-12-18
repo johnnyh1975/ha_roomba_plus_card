@@ -28,7 +28,7 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
     mapOrder: new Map<string, number>(), hiddenMapLayers: new Set(),
     openPopover: null, resetting: null, resetError: null,
     legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
-    holdTooltipVisible: false, holdToggling: false, settingsPanelOpen: false,
+    settingsPanelOpen: false,
     alertZoneHtml: '<!--ALERT-ZONE-->',
     ...overrides,
   };
@@ -71,14 +71,25 @@ describe('renderTabContent — dispatch', () => {
     expect(out).not.toContain('rpc-care-missing');
   });
 
+  it('#70: care_time_unit: days reaches the Care tab', () => {
+    const filter = { id: 'replace.filter', action: 'replace' as const, part: 'filter', level: 'ok' as const, used: 0.5, remaining: 86, unit: 'hours',
+      due: null, interval: 172, interval_unit: 'hours', last_done: null, wear_rate: 2.3, part_id: null,
+      guide_url: null, help_url: null, done: 'local', snoozed_until: null, error: null, reason: null };
+    const care = { armed: null, pending: () => false, items: [filter] };
+    expect(toHtml(renderTabContent('health', ctx({ care, config: { ...baseConfig, care_time_unit: 'days' } })) as never)).toContain('37 days left');
+    expect(toHtml(renderTabContent('health', ctx({ care })) as never)).toContain('86 h left');
+  });
+
   it('v3.3: the ⚙ tab has no Developer Tools maintenance rows any more', () => {
     const html = renderTabContent('settings', ctx()) as string;
     expect(html).not.toContain('roomba_plus.reset_');
   });
 
-  it('settings tab includes the settings divider', () => {
-    const html = renderTabContent('settings', ctx());
-    expect(html).toContain('rpc-settings-divider');
+  // v3.4 (Z8): the schedule moved to the Plan tab; ⚙ keeps the settings.
+  it('settings tab no longer carries the schedule', () => {
+    const html = String(renderTabContent('settings', ctx()));
+    expect(html).not.toContain('rpc-zone4');
+    expect(html).not.toContain('rpc-settings-divider');
   });
 
   it('map and history tabs do not leak the alert zone', () => {

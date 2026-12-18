@@ -28,6 +28,9 @@ export interface PlanView {
   totalSec: number | null;
   end: string | null;
   withoutEstimate: string[];
+  /** I34: the battery the selection needs by `min_battery: auto`'s rule;
+   *  null where Roomba+ does not know (or is older). */
+  batteryNeeded: number | null;
 }
 
 export interface CleanDialogProps {
@@ -47,11 +50,31 @@ export interface CleanDialogProps {
   /** The Care block of the integration exists (rooms overdue / dirty). */
   hasSuggestions: boolean;
   plan: PlanView | null;
+  /** Battery level now, for "start when the battery covers it". */
+  battery: number | null;
+  /** The vacuum is on its dock (`docked`): only there does it charge. */
+  docked: boolean;
+  /** The readiness sensor's reason in the integration's words, for a
+   *  robot that reports it is not ready. */
+  notReadyText?: string | null;
   ops: OpsView;
   confirmPending: string | null;
 }
 
 export const CLEAN_RUN_OP = 'clean-run';
+
+/**
+ * I34: whether the dialog offers "Start: when the battery covers it". Only
+ * where it changes something and Roomba+ can do it: it can wait and cancel
+ * (`waiting_start` on the vacuum), `plan_clean` knows what the rooms need,
+ * and the battery is below that. Where Roomba+ knows nothing, `min_battery:
+ * auto` would be refused; where the battery is enough, it starts at once.
+ * Only on the dock: a robot idle in a room or in a mission does not charge.
+ */
+export function waitOffered(p: { plan: PlanView | null; battery: number | null; readiness: ReadinessRole; docked: boolean }): number | null {
+  const need = p.plan && !p.plan.loading ? p.plan.batteryNeeded : null;
+  return p.docked && p.readiness.canWait && need !== null && p.battery !== null && p.battery < need ? need : null;
+}
 
 const MODE_KEY: Record<CleaningMode, Parameters<typeof t>[1]> = {
   vacuum: 'clean.modeVacuum', mop: 'clean.modeMop',
@@ -59,7 +82,7 @@ const MODE_KEY: Record<CleaningMode, Parameters<typeof t>[1]> = {
 };
 
 /** What stops a start, and what only warns. */
-export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'connectivity' | 'draft' | 'run'>): { block: string | null; warn: string[] } {
+export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'connectivity' | 'draft' | 'run'> & { notReadyText?: string | null }): { block: string | null; warn: string[] } {
   const { lang, readiness, connectivity, draft } = p;
   if (connectivity.state === 'no_contact' || connectivity.state === 'robot_offline') {
     return { block: t(lang, 'header.stateNoContact'), warn: [] };
@@ -71,6 +94,11 @@ export function precheck(p: Pick<CleanDialogProps, 'lang' | 'readiness' | 'conne
   if (readiness.bin === 'full') warn.push(t(lang, 'header.binFull'));
   if (readiness.bin === 'missing') warn.push(t(lang, 'header.binMissing'));
   if (readiness.startQueued) warn.push(t(lang, 'header.startQueuedNoNames'));
+  if (readiness.handoff === 'map') warn.push(t(lang, 'clean.mapWork'));
+  if (readiness.handoff === 'settle') warn.push(t(lang, 'clean.readySoon'));
+  if (readiness.handoff === 'robot') warn.push(p.notReadyText || t(lang, 'header.robotNotReady'));
+  // I34: a new start replaces a waiting one (or ends it by starting).
+  if (readiness.waitingStart) warn.push(t(lang, 'clean.replacesWaiting'));
   const modes = readiness.startBlock?.availableModes ?? [];
   if (readiness.startBlock && modes.length > 0) {
     const wantsMop = draft.options.mode === 'mop' || draft.options.mode === 'vacuum_and_mop' || draft.options.mode === 'vacuum_then_mop';
@@ -159,6 +187,11 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
     ${optionsBlock(p)}`;
 }
 
+const SUCTION_KEY: Record<string, Parameters<typeof t>[1]> = {
+  low: 'clean.suctionLow', light: 'clean.suctionLight', normal: 'clean.suctionNormal', deep: 'clean.suctionDeep',
+};
+const suctionText = (lang: string, o: string) => SUCTION_KEY[o] ? t(lang, SUCTION_KEY[o]) : o;
+
 function chips<T extends string>(label: string, id: string, values: { v: T | null; text: string }[], current: T | null, attr: string): TemplateResult {
   return html`
     <div class="rpc-clean-option" role="group" aria-labelledby=${id}>
@@ -172,6 +205,9 @@ function optionsBlock(p: CleanDialogProps): TemplateResult {
   const { lang, run, draft } = p;
   const asSet = (now: string | null) => now ? t(lang, 'clean.asSetNamed', { value: now }) : t(lang, 'clean.asSet');
   const modeNow = run.currentMode ? t(lang, MODE_KEY[run.currentMode]) : null;
+  // v3.4 b4: the mode this run cleans in decides what else fits — no
+  // wetness when it only vacuums, no suction when it only mops.
+  const mode = draft.options.mode ?? run.currentMode;
   return html`
     ${run.modes.length ? chips(t(lang, 'clean.mode'), 'rpc-clean-mode',
       [{ v: null, text: asSet(modeNow) }, ...run.modes.map(m => ({ v: m, text: t(lang, MODE_KEY[m]) }))],
@@ -179,8 +215,13 @@ function optionsBlock(p: CleanDialogProps): TemplateResult {
     ${run.twoPass ? chips(t(lang, 'clean.passes'), 'rpc-clean-passes',
       [{ v: null, text: asSet(run.twoPassNow === null ? null : run.twoPassNow ? '2×' : '1×') }, { v: 'true' as const, text: '2×' }],
       draft.options.twoPass ? 'true' : null, 'twoPass') : nothing}
-    ${run.wetness ? chips(t(lang, 'clean.wetness'), 'rpc-clean-wetness',
-      [{ v: null, text: asSet(run.wetnessNow) }, { v: '1' as const, text: '1' }, { v: '2' as const, text: '2' }, { v: '3' as const, text: '3' }],
+    ${run.suction && mode !== 'mop' ? chips(t(lang, 'clean.suction'), 'rpc-clean-suction',
+      [{ v: null, text: asSet(run.suction.now ? suctionText(lang, run.suction.now) : null) },
+        ...run.suction.options.map(o => ({ v: o, text: suctionText(lang, o) }))],
+      draft.options.suction, 'suction') : nothing}
+    ${run.wetness && mode !== 'vacuum' ? chips(t(lang, 'clean.wetness'), 'rpc-clean-wetness',
+      [{ v: null, text: asSet(run.wetnessNow) },
+        ...(['1', '2', '3'] as const).slice(0, run.wetnessLevels).map(v => ({ v, text: v }))],
       draft.options.wetness, 'wetness') : nothing}
     ${run.smartScrub ? chips(t(lang, 'clean.smartScrub'), 'rpc-clean-scrub',
       [{ v: null, text: t(lang, 'clean.asSet') }, { v: 'true' as const, text: t(lang, 'settings.on') }],
@@ -246,6 +287,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
     <button class="rpc-clean-tab${draft.tab === id ? ' rpc-clean-tab--on' : ''}" data-clean-tab=${id}
       aria-pressed=${draft.tab === id ? 'true' : 'false'}>${t(lang, key)}</button>`;
   const plan = p.plan;
+  const waitNeed = req?.service === 'clean_room' ? waitOffered(p) : null;
   return html`
     <div class="rpc-clean-form">
       <div class="rpc-clean-head">
@@ -270,6 +312,11 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
               : formatDuration(plan.totalSec, lang)) : nothing}
             ${!plan.loading && plan.withoutEstimate.length ? html`<span class="rpc-clean-plan-note">${t(lang, 'clean.planWithout', { rooms: plan.withoutEstimate.join(', ') })}</span>` : nothing}
           </div>` : nothing}
+          ${waitNeed !== null ? html`
+            <div class="rpc-clean-plan-note">${t(lang, 'clean.batteryNeed', { needed: waitNeed, battery: p.battery ?? '' })}</div>
+            ${chips(t(lang, 'clean.startWhen'), 'rpc-clean-wait',
+              [{ v: null, text: t(lang, 'clean.startNow') }, { v: 'true' as const, text: t(lang, 'clean.startCharged') }],
+              draft.options.waitBattery ? 'true' : null, 'waitBattery')}` : nothing}
           ${err && err.key === CLEAN_RUN_OP ? html`<div class="rpc-send-error" role="alert">${err.message}</div>`
             : ops.slow(CLEAN_RUN_OP) ? html`<div class="rpc-send-waiting">${t(lang, 'card.stillWaiting')}</div>` : nothing}
           <div class="rpc-clean-actions">

@@ -173,3 +173,43 @@ export function weekdayTime(when: Date, locale: string, timeZone?: string, appro
     return fmt(undefined);   // unknown zone name or locale
   }
 }
+
+// v3.4: one way to say when a run is — the header's next run and the Plan tab.
+
+/** `HH:MM` on the user's clock: "08:30" on a 24-hour clock, "8:30 AM" on a
+ *  12-hour one (no leading zero there). */
+export function clock(time: string, locale: string): string {
+  const [h, m] = time.split(':').map(Number);
+  const at = new Date(Date.UTC(2024, 0, 1, h, m));
+  try {
+    const h24 = new Intl.DateTimeFormat(locale, { hour: 'numeric', timeZone: 'UTC' }).resolvedOptions().hour12 === false;
+    return new Intl.DateTimeFormat(locale, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(at);
+  } catch { return time; }
+}
+
+/** The calendar day of an instant in a time zone, as a day number. */
+function dayNumber(when: Date, timeZone?: string): number {
+  const fmt = (tz?: string) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: tz }).format(when);
+  let s: string;
+  try { s = fmt(timeZone || undefined); } catch { s = fmt(undefined); }
+  return Math.round(Date.parse(`${s}T00:00:00Z`) / 86_400_000);
+}
+
+/** "Today, 08:30", "Tomorrow, 08:30", "Wednesday, 08:30", else the
+ *  header's "Mon 08:30" — in Home Assistant's time zone. */
+export function whenText(when: Date, locale: string, timeZone?: string, now = Date.now()): string {
+  const days = dayNumber(when, timeZone) - dayNumber(new Date(now), timeZone);
+  const parts = (tz?: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).format(when);
+  let hhmm: string;
+  try { hhmm = parts(timeZone || undefined); } catch { hhmm = parts(undefined); }
+  const time = clock(hhmm, locale);
+  let day: string | null = null;
+  try {
+    if (days === 0 || days === 1) day = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
+    else if (days > 1 && days < 7) day = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: timeZone || undefined }).format(when);
+  } catch { day = null; }
+  if (!day) return weekdayTime(when, locale, timeZone);
+  return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}, ${time}`;
+}
+
+

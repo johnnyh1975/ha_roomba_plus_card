@@ -592,6 +592,13 @@ export function renderHistoryZone(
         const demandBadge = m.initiator === 'demand'
           ? `<span class="rpc-initiator-badge">${t(lang, 'history.demandBadge')}</span>`
           : '';
+        // Roomba+ 4.9.0b5: a Classic robot that drove home on a low battery
+        // and closed the mission there is `cancelled` with `ended_by:
+        // low_battery`. Said on the row, so it does not read as a stop
+        // somebody made.
+        const endedBadge = m.ended_by === 'low_battery'
+          ? `<span class="rpc-initiator-badge">${t(lang, 'history.endedLowBattery')}</span>`
+          : '';
 
         // F6b — WiFi signal display (v2.1+ cloud records with wifi_signal array).
         //
@@ -771,6 +778,7 @@ export function renderHistoryZone(
             <span class="rpc-day-dur">${typeof m.duration_min === 'number' && Number.isFinite(m.duration_min) ? `${m.duration_min} min` : '—'}</span>
             <span class="rpc-day-area">${area}</span>
             ${demandBadge}
+            ${endedBadge}
             ${meta ? `<div class="rpc-day-zones">${meta}</div>` : ''}
             ${wifiHtml}
             ${sequenceHtml}

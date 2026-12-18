@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   emptyDraft, toggle, confirmSwitch, cancelSwitch, move, setFocus, clear, setOption, fromNames,
-  pickedList, numberOf, request, dropStale,
+  pickedList, numberOf, request, dropStale, forRun,
 } from '../src/clean-draft';
 import type { Segment } from '../src/robot-model';
 
@@ -72,6 +72,29 @@ describe('clean draft — request', () => {
     });
   });
 
+  it('I33: the suction with the start (Roomba+ 4.9.0b5) where the caller says so, with clean_zone too', () => {
+    const P = zone('Carpet');
+    const d = setOption(toggle(emptyDraft(), P.key, [K, P], false), 'suction', 'deep');
+    expect(request(d, [K, P], 'vacuum.max', false, true)!.data).toMatchObject({ zone_name: ['Carpet'], suction_level: 'deep' });
+    // Older Roomba+ refuses the field.
+    expect(request(d, [K, P], 'vacuum.max', false)!.data).not.toHaveProperty('suction_level');
+  });
+
+  it('I34: clearing after a start drops the wait for the battery, keeps the other options', () => {
+    const d = setOption(setOption(toggle(emptyDraft(), K.key, [K], true), 'waitBattery', true), 'twoPass', true);
+    const c = clear(d);
+    expect(c.options.waitBattery).toBeNull();
+    expect(c.options.twoPass).toBe(true);
+  });
+
+  it('I34: min_battery auto only when picked and the caller says it is offered', () => {
+    const d = toggle(emptyDraft(), K.key, [K], true);
+    const w = setOption(d, 'waitBattery', true);
+    expect(request(w, [K], 'vacuum.j9', true, false, true)!.data).toMatchObject({ room_name: ['Kitchen'], min_battery: 'auto' });
+    expect(request(w, [K], 'vacuum.j9', true)!.data).not.toHaveProperty('min_battery');
+    expect(request(d, [K], 'vacuum.j9', true, false, true)!.data).not.toHaveProperty('min_battery');
+  });
+
   it('an empty draft sends nothing', () => {
     expect(request(emptyDraft(), segs, 'vacuum.j9', true)).toBeNull();
   });
@@ -122,4 +145,29 @@ describe('clean draft — suggestions taken over', () => {
     expect(d.picked).toEqual([L.key, K.key]);
     expect(d.tab).toBe('rooms');
   });
+});
+
+// v3.4 b4 (#67): only what the robot is offered and the mode fits is sent.
+describe('clean draft — options for this run', () => {
+  const run = (over: Record<string, unknown> = {}) => ({
+    modes: ['vacuum', 'mop', 'vacuum_and_mop'], currentMode: 'vacuum_and_mop', twoPass: false, twoPassNow: null,
+    wetness: true, wetnessLevels: 2, wetnessNow: null, smartScrub: true,
+    suction: { id: 'select.r_prime_suction_level', options: ['light', 'normal', 'deep'], now: null }, ...over,
+  }) as Parameters<typeof forRun>[1];
+  const o = (over: Record<string, unknown>) => ({ mode: null, twoPass: null, wetness: null, smartScrub: null, suction: null, ...over }) as Parameters<typeof forRun>[0];
+
+  it('a suction and a wetness the robot has go with a run that vacuums and mops', () =>
+    expect(forRun(o({ suction: 'deep', wetness: '2' }), run())).toMatchObject({ suction: 'deep', wetness: '2' }));
+  it('no wetness when the run only vacuums; no suction when it only mops — picked or the robot\'s own mode', () => {
+    expect(forRun(o({ mode: 'vacuum', suction: 'deep', wetness: '2' }), run())).toMatchObject({ suction: 'deep', wetness: null });
+    expect(forRun(o({ mode: 'mop', suction: 'deep', wetness: '2' }), run())).toMatchObject({ suction: null, wetness: '2' });
+    expect(forRun(o({ suction: 'deep', wetness: '2' }), run({ currentMode: 'mop' }))).toMatchObject({ suction: null, wetness: '2' });
+  });
+  it('a level the robot does not have, or an option gone since, is not sent', () => {
+    expect(forRun(o({ wetness: '3', suction: 'low' }), run())).toMatchObject({ wetness: null, suction: null });
+    expect(forRun(o({ wetness: '1', suction: 'deep', smartScrub: true }), run({ wetness: false, suction: null, smartScrub: false })))
+      .toMatchObject({ wetness: null, suction: null, smartScrub: null });
+  });
+  it('mode not picked and not known: both go — the robot may do either', () =>
+    expect(forRun(o({ suction: 'deep', wetness: '2' }), run({ currentMode: null }))).toMatchObject({ suction: 'deep', wetness: '2' }));
 });

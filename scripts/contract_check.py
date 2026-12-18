@@ -59,6 +59,10 @@ DRAFT_RE = re.compile(r"service:\s*'(\w+)'\s*,\s*data:\s*\{([^}]*)\}")
 OPTS_RE = re.compile(r"\bopts\.(\w+)\s*=")
 RESET_RE = re.compile(r"resetService:\s*'(\w+)'|data-service=\"(\w+)\"")
 NAMED_SVC_RE = re.compile(r"'roomba_plus\.(\w+)'")
+# Header actions mapped to a Roomba+ action (action-plan.ts, I34).
+MAPPED_SVC_RE = re.compile(r"\[\s*'roomba_plus'\s*,\s*'(\w+)'\s*\]")
+# v3.4 b3: the schedule actions the Plan tab builds (schedules.ts scheduleCall).
+SCHEDULE_CALL_RE = re.compile(r"scheduleCall\(\s*'(\w+)'\s*,\s*\{([^}]*)\}", re.S)
 FIELD_RE = re.compile(r"(\w+)\s*:")
 # v3.0.3 (F10): a local helper that looks a key up with a fixed domain,
 # e.g. `const e = (key: string) => !!R.st('sensor', key)` or
@@ -91,6 +95,9 @@ def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
             sblock = sblock[:sblock.find("];") + 2]
             for k, d in SUFFIX_KEY_RE.findall(sblock):
                 keys.add((d or "*", k))
+        for action, body in SCHEDULE_CALL_RE.findall(text):
+            fields = {f for f in FIELD_RE.findall(body) if f != "entity_id"}
+            services.setdefault(action, set()).update(fields)
         for action, body in SERVICE_RE.findall(text):
             fields = {f for f in FIELD_RE.findall(body) if f != "entity_id"}
             services.setdefault(action, set()).update(fields)
@@ -102,6 +109,8 @@ def card_side() -> tuple[set[tuple[str, str]], dict[str, set[str]]]:
             services.setdefault(a or b, set())
         # Action names shown to the user (maintenance links, ⚙ tab).
         for a in NAMED_SVC_RE.findall(text):
+            services.setdefault(a, set())
+        for a in MAPPED_SVC_RE.findall(text):
             services.setdefault(a, set())
     return keys, services
 
@@ -151,6 +160,25 @@ def integration_side(checkout: Path) -> tuple[dict[str, set[str]], set[str], dic
     return by_domain, in_code, services, version
 
 
+#: v3.4 b3: the keys the card reads from GET /schedules (schedules.ts
+#: parseSchedules), checked against the integration's schedules.py, where
+#: the answer is built. A checkout without that file (before 4.9) is skipped.
+SCHEDULES_KEYS = (
+    "format", "can_create", "cannot_create_reason", "limits", "one_per_day", "rooms", "frequency", "name",
+    "pad_wetness", "enabled", "hold", "on", "source", "quiet_hours", "start", "end", "schedules", "id",
+    "days", "time", "mode", "switch", "next_run", "kind", "robot", "robot_entity",
+)
+
+
+def schedules_gaps(checkouts: list[Path], allowed: set[str]) -> list[str]:
+    files = [c / "custom_components" / "roomba_plus" / "schedules.py" for c in checkouts]
+    texts = [f.read_text("utf-8") for f in files if f.exists()]
+    if not texts:
+        return []
+    return [f"GET /schedules key `{k}` — not in schedules.py" for k in SCHEDULES_KEYS
+            if k not in allowed and not any(f'"{k}"' in t for t in texts)]
+
+
 def main(argv: list[str]) -> int:
     strict = "--strict" in argv
     checkouts = [Path(a) for a in argv[1:] if not a.startswith("--")]
@@ -188,6 +216,8 @@ def main(argv: list[str]) -> int:
         for f in sorted(fields):
             if not any(h is not None and f in h for h in have):
                 problems.append(f"action roomba_plus.{action}: field `{f}` — missing")
+
+    problems += schedules_gaps(checkouts, set(allow.get("schedules", {})))
 
     versions = ", ".join(s[4] for s in sides)
     print(f"card uses {len(keys)} entity keys and {len(services)} actions; integration {versions}")

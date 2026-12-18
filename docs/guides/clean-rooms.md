@@ -33,10 +33,13 @@ The same choice is on the map: tap the rooms there and the bar below the map lis
 |---|---|---|
 | Cleaning mode | As set · Vacuum · Mop · Vacuum and mop · Vacuum, then mop | Robots that vacuum and mop (Combo); the modes your robot reports |
 | Passes | As set · 2× | Robots with a passes setting or a two-pass switch |
-| Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots |
-| Smart scrub | As set · On | Robots that mop. Not yet confirmed on a Prime robot by the integration |
+| Suction | As set · Low · Medium · High · Maximum — the levels your robot has | Prime robots with more than one suction level, with Roomba+ 4.8 or later. Not with a run that only mops |
+| Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots; Prime robots with Roomba+ 4.9 or later, up to the levels the robot reports. Not with a run that only vacuums |
+| Smart scrub | As set · On | Robots that mop, unless Roomba+ (4.9 or later) says the robot cannot. Not yet confirmed on a Prime robot by the integration |
 
-**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). **Nothing here changes a setting** — the choice is for this run only. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
+**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). The choice is for this run. On Prime, with Roomba+ 4.9.0b5 or later, the suction goes with the start, and a room set to only mop gets none; a refused start leaves nothing behind. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
+
+With Roomba+ 4.8 up to 4.9.0b4 the card picks the suction on Roomba+'s *Suction level* select just before the start. The start takes it, and the next start forgets it. If that start is refused, the pick stays on the select and goes with the next start, unless it is changed there first. Before Roomba+ 4.8 the select is the robot's stored setting, so the card offers no suction for a run.
 
 ## Before the start
 
@@ -45,10 +48,18 @@ The same choice is on the map: tap the rooms there and the bar below the map lis
 At the bottom of the dialog:
 
 - **What stops the start** — no contact with the robot, a Prime fault that leaves no mode to clean with. The start button stays off and says why.
-- **What only warns** — the bin is full or missing, a Classic start waits for one of your blocking sensors ("Start waiting for: Kitchen window"), mopping is picked but only vacuuming is possible right now. You can start anyway.
+- **What only warns** — the bin is full or missing, a Classic start waits for one of your blocking sensors ("Start waiting for: Kitchen window"), a Classic robot that will not take a new mission yet — still saving its map after a mission, in its last seconds before it is ready, or not ready by its own report (a start sent then may not be carried out; wait for *Docked*), mopping is picked but only vacuuming is possible right now. You can start anyway.
 - **How long it takes** — "about 28 min · done around 08:45", from the integration's own plan for exactly these rooms. Rooms it has no estimate for yet are named. It is asked again a moment after each change.
 
 A refused start stays in the dialog with the integration's reason, in your language. A start that takes long (Prime goes through the cloud) says it is still waiting. On success the dialog closes.
+
+## Start when the battery covers it
+
+**Applies to:** rooms, on a robot on its dock, with Roomba+ 4.9.0b7 or later.
+
+Where the battery is below what the picked rooms need, the dialog says so — "Needs about 62 % battery, now 41 %" — and offers **Start: Now · When the battery covers it**. The need is the integration's: what each room took on its own in recent runs, with a margin. Where it does not know yet, or the battery is enough, the choice is not offered.
+
+With **When the battery covers it**, the robot stays on its dock and Roomba+ starts the run once the battery reaches that level and the robot is ready, at the latest after two hours — then whatever the battery. The header says "Starts at 62 % battery — now 41 %", names the rooms and when it starts at the latest, and **Cancel start** drops the waiting start; while the robot is busy with something else, a line under it says a start is waiting. A new start from the dialog replaces a waiting one; the dialog says so. If Roomba+ gives it up — the robot did not take the start — the header says so for ten minutes. → [The header](../reference/header.md)
 
 ## Favorites
 
@@ -73,4 +84,4 @@ Your favorites from the iRobot app, and **Repeat last** where the robot has it. 
 
 <img src="../images/header-cleaning.png" alt="Header while cleaning: Order ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; about 24 min left" width="420">
 
-The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)
+The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*; a start that waits for the battery shows the wait instead. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)

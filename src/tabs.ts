@@ -17,8 +17,9 @@ import { html, TemplateResult } from 'lit-html';
 import { t } from './i18n/index.js';
 import { icon } from './icons.js';
 import { roomsOverdueId } from './entity-ids.js';
+import { hasSchedule } from './schedules.js';
 
-export type TabId = 'map' | 'history' | 'health' | 'settings';
+export type TabId = 'map' | 'history' | 'health' | 'plan' | 'settings';
 
 export interface TabDef {
   id: TabId;
@@ -33,7 +34,7 @@ export interface TabDef {
 }
 
 /** Resolved list of tabs for the current config + capability tier. */
-export function availableTabs(config: CardConfig, caps: RobotCapabilities, lang = 'en'): TabDef[] {
+export function availableTabs(config: CardConfig, caps: RobotCapabilities, lang = 'en', plan = false): TabDef[] {
   const tabs: TabDef[] = [];
   const showMap = config.mode !== 'companion' && (caps.hasRoomsMap || caps.hasCoverageImage);
   const tab = (id: TabId, emoji: string, mdi: string, label: string, name = label): TabDef => ({ id, icon: emoji, mdi, label, name });
@@ -42,15 +43,25 @@ export function availableTabs(config: CardConfig, caps: RobotCapabilities, lang 
   // v3.0 E6: "Care" (Pflege) — parts, station, robot health; id stays 'health'
   // so existing `default_tab: health` configs keep working.
   tabs.push(tab('health', '🧰', 'mdi:toolbox-outline', t(lang, 'tabs.health')));
+  // v3.4 (Z1): the robot's plans, where it has a schedule to show;
+  // `show_schedule: false` hides the tab.
+  if (plan && config.show_schedule !== false) tabs.push(tab('plan', '🗓', 'mdi:calendar-clock', t(lang, 'tabs.plan')));
   tabs.push(tab('settings', '⚙', 'mdi:cog-outline', '', t(lang, 'tabs.settings')));
   return tabs;
+}
+
+/** Whether the Plan tab is offered for this robot (v3.4). */
+export function planTabFor(hass: HomeAssistant | undefined, robotName: string): boolean {
+  return !!hass && hasSchedule(hass, robotName);
 }
 
 /** Default active tab for first render, honouring config.default_tab override.
  *  `default_tab: none` (v3.0.1 #31) still yields the tab a tap on the bar
  *  would expand to first; startsCollapsed() says the panel starts closed. */
-export function defaultTab(config: CardConfig, caps: RobotCapabilities): TabId {
-  if (config.default_tab && config.default_tab !== 'none') return config.default_tab;
+export function defaultTab(config: CardConfig, caps: RobotCapabilities, available?: TabId[]): TabId {
+  // Review P4: a configured tab this robot does not have (`plan` with
+  // `show_schedule: false`, a second robot) falls back to the usual one.
+  if (config.default_tab && config.default_tab !== 'none' && (!available || available.includes(config.default_tab))) return config.default_tab;
   const showMap = config.mode !== 'companion' && (caps.hasRoomsMap || caps.hasCoverageImage);
   return showMap ? 'map' : 'history';
 }
@@ -134,7 +145,7 @@ export function renderTabBar(tabs: TabDef[], active: TabId | null, badges: Parti
       ${tabs.map(tb => {
         const name = badges[tb.id] ? `${tb.name} — ${t(lang, 'tabs.hasNotes')}` : tb.name;
         return html`
-        <button class="rpc-tab-btn${tb.id === active ? ' rpc-tab-btn--active' : ''}"
+        <button class="rpc-tab-btn${tb.id === active ? ' rpc-tab-btn--active' : ''}${tb.label ? '' : ' rpc-tab-btn--icon'}"
                 id=${tabButtonId(tb.id)}
                 role="tab" aria-selected=${tb.id === active ? 'true' : 'false'}
                 aria-controls=${TAB_PANEL_ID}

@@ -501,26 +501,7 @@ export const STYLES = `
   }
 
   /* ─── Zone 4 — Schedule ─── */
-  .rpc-schedule-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-  .rpc-next-clean { display: flex; flex-direction: column; gap: 2px; }
   .rpc-schedule-label { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
-  .rpc-schedule-time  { font-size: var(--rpc-fs-m); font-weight: 600; }
-  .rpc-hold-badge {
-    padding: 4px 10px; border-radius: var(--rpc-chip-radius); font-size: var(--rpc-fs-m); font-weight: 500;
-    border: none; cursor: pointer; font-family: inherit;
-    display: inline-flex; align-items: center; gap: 4px;
-    transition: opacity 0.15s; white-space: nowrap;
-  }
-  .rpc-hold-badge:hover { opacity: 0.8; }
-  .rpc-badge-green { background: rgba(45,156,79,.15);  color: var(--rpc-green-text); }
-  .rpc-badge-amber { background: rgba(217,119,6,.15);  color: var(--rpc-amber-text); }
-  .rpc-badge-blue  { background: rgba(37,99,235,.15);  color: var(--rpc-blue); }
-  .rpc-hold-tooltip {
-    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
-    background: var(--secondary-background-color, #f3f4f6);
-    border-radius: 6px; padding: 6px 10px; margin-top: 4px;
-    animation: rpc-expand 0.15s ease-out;
-  }
   .rpc-presence-row { display: flex; gap: 16px; flex-wrap: wrap; }
   .rpc-presence-dot { display: flex; align-items: center; gap: 5px; font-size: var(--rpc-fs-m); }
   .rpc-dot { display: inline-block; width: var(--rpc-dot-size); height: var(--rpc-dot-size); border-radius: 50%; flex-shrink: 0; }
@@ -545,8 +526,69 @@ export const STYLES = `
   /* ─── Wave B/C additions ─── */
 
   /* B1 — Presence analytics */
-  .rpc-schedule-times { display: flex; flex-direction: column; gap: 4px; }
-  .rpc-next-clean--likely .rpc-schedule-time { color: var(--secondary-text-color); }
+  /* v3.4: Plan tab — like a phone's alarm list */
+  .rpc-plan-summary { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 4px 0 10px;
+    border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
+  .rpc-plan-next-when { font-size: var(--rpc-fs-l); font-weight: 600; }
+  .rpc-plan-next-when.rpc-plan-held { font-weight: 400; color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
+  .rpc-plan-master { display: flex; align-items: center; gap: 6px; }
+  .rpc-plan-why { grid-column: 1 / -1; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-plan .rpc-zone-header { margin-top: 12px; }
+  .rpc-plan-list { display: flex; flex-direction: column; }
+  .rpc-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0;
+    border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
+  .rpc-plan-row:last-child { border-bottom: none; }
+  .rpc-plan-what { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .rpc-plan-time { font-size: calc(var(--rpc-fs-l) * 1.4); font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .rpc-plan-days { display: flex; gap: 4px; }
+  .rpc-plan-dot { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-plan-dot--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); font-weight: 600; }
+  .rpc-plan-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); overflow-wrap: anywhere; }
+  .rpc-plan-row.rpc-plan-off .rpc-plan-what { opacity: 0.5; }
+  /* v3.4 b3 — a row opens its editor; the editor under it. */
+  button.rpc-plan-open { background: none; border: none; padding: 4px; margin: -4px; text-align: start; font: inherit;
+    color: inherit; cursor: pointer; flex: 1 1 auto; border-radius: 8px; }
+  button.rpc-plan-open:hover:not(:disabled) { background: var(--rpc-ctl-bg); }
+  button.rpc-plan-open:disabled { cursor: default; }
+  .rpc-plan-result:focus { outline: none; }
+  .rpc-plan-row--open { border-bottom: none; }
+  .rpc-plan-editor { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; margin-bottom: 8px;
+    border: 1px solid var(--rpc-ctl-border); border-radius: var(--rpc-btn-radius); background: var(--rpc-ctl-bg); }
+  .rpc-plan-field { display: flex; flex-direction: column; gap: 4px; }
+  .rpc-plan-field--row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .rpc-plan-time-input { font: inherit; font-size: var(--rpc-fs-l); font-variant-numeric: tabular-nums; padding: 6px 8px; min-height: 40px;
+    border-radius: 8px; border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff);
+    color: var(--primary-text-color); align-self: flex-start; }
+  .rpc-plan-day-picks { display: flex; gap: 4px; }
+  .rpc-plan-day { flex: 1 1 0; min-width: 0; aspect-ratio: 1; max-width: 44px; border-radius: 50%; font: inherit; font-size: var(--rpc-fs-m);
+    border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff); color: var(--primary-text-color); cursor: pointer; padding: 0; }
+  .rpc-plan-day--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff));
+    border-color: transparent; font-weight: 600; }
+  .rpc-plan-day:disabled { opacity: 0.45; cursor: default; }
+  .rpc-plan-hint { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  /* v3.4 b4 (Z5) — a Prime plan's rooms, how often, name. */
+  .rpc-plan-room-picks, .rpc-plan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rpc-plan-room { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border-radius: 18px;
+    font: inherit; font-size: var(--rpc-fs-m); border: 1px solid var(--rpc-ctl-border); background: var(--card-background-color, #fff);
+    color: var(--primary-text-color); cursor: pointer; }
+  .rpc-plan-room--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); border-color: transparent; }
+  .rpc-plan-room:disabled { opacity: 0.45; cursor: default; }
+  .rpc-plan-room-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; font-size: var(--rpc-fs-s);
+    font-weight: 600; background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+  .rpc-plan-name-input { font: inherit; padding: 6px 8px; min-height: 40px; border-radius: 8px; border: 1px solid var(--rpc-ctl-border);
+    background: var(--card-background-color, #fff); color: var(--primary-text-color); max-width: 100%; box-sizing: border-box; }
+  .rpc-plan-warn { font-size: var(--rpc-fs-m); color: var(--rpc-orange-text); }
+  .rpc-plan-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .rpc-plan-editor-actions .rpc-plan-delete { margin-inline-start: auto; }
+  .rpc-plan-add { margin-top: 8px; align-self: flex-start; }
+  .rpc-plan-result { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 4px; }
+  .rpc-plan-result--warn { color: var(--rpc-orange-text); }
+  .rpc-plan-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; font-size: var(--rpc-fs-m); }
+  .rpc-plan-quiet-window.rpc-plan-off { text-decoration: line-through; color: var(--secondary-text-color); }
+  .rpc-plan-note { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rpc-plan-good { margin-top: 4px; font-size: var(--rpc-fs-m); }
+  .rpc-plan-good-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
   .rpc-schedule-time--approx { font-style: italic; }
   .rpc-presence-analytics {
     font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
@@ -555,6 +597,8 @@ export const STYLES = `
 
   /* B3 — Settings panel */
   .rpc-settings-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 10px 0 0; }
+  /* v3.4: the schedule moved to the Plan tab; at the top of ⚙ the tab bar's line is enough. */
+  .rpc-tab-panel > .rpc-settings-divider:first-child { display: none; }
   .rpc-settings-row {
     display: flex; align-items: center; gap: 6px; width: 100%;
     background: none; border: none; cursor: pointer; font-family: inherit;
@@ -914,7 +958,18 @@ export const STYLES = `
     font-weight: 600;
   }
   .rpc-tab-icon  { font-size: var(--rpc-fs-l); }
-  .rpc-tab-label { white-space: nowrap; }
+  .rpc-tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rpc-tab-btn { min-width: 0; }
+  /* ⚙ has no word: it takes its icon's width, the tabs with words the rest. */
+  .rpc-tab-btn--icon { flex: 0 0 48px; }
+  /* v3.4: five tabs. Above 360 px a word too long is cut with "…"; below,
+     only the open tab keeps its word and the others show their icon and keep their name for screen readers
+     (aria-label). Long words ("Historique", "Entretien") would overflow. */
+  @container rpc (max-width: 360px) {
+    .rpc-tab-btn:not(.rpc-tab-btn--active) .rpc-tab-label { display: none; }
+    /* Icons take their own width; the open tab keeps its whole word. */
+    .rpc-tab-btn:not(.rpc-tab-btn--active) { flex: 0 0 44px; }
+  }
   .rpc-tab-badge {
     position: absolute; top: 4px; right: 18%;
     width: 7px; height: 7px; border-radius: 50%; background: var(--rpc-amber);
@@ -931,7 +986,6 @@ export const STYLES = `
   .rpc-energy-val     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-left: auto; }
 
   /* ── v1.6 — Schedule zone: optimal window ───────────────────────────────── */
-  .rpc-next-clean--optimal .rpc-schedule-time { color: var(--primary-text-color); }
   .rpc-optimal-star   { font-size: var(--rpc-fs-s); color: var(--rpc-blue); margin-left: 4px; vertical-align: super; }
 
   /* ── v1.6 — Household zone ──────────────────────────────────────────────── */
@@ -1030,7 +1084,7 @@ export const STYLES = `
   .rpc-household-back { display: inline-flex; align-items: center; gap: 4px; }
 
   /* U30: a visible focus ring everywhere */
-  button:focus-visible, select:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible {
+  button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible {
     outline: 2px solid var(--primary-color, #2563eb); outline-offset: 2px;
   }
   g[tabindex]:focus-visible { outline: none; }

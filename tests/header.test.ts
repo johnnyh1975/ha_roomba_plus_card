@@ -853,6 +853,76 @@ describe('header — v3.1 honest header', () => {
     expect(model({ 'vacuum.roomba': st('cleaning'), [`binary_sensor.${n}_bin_full`]: st('on') }).rank).toBe('active'));
   it('bin missing, from readiness when there is no bin sensor', () =>
     expect(model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_readiness`]: st('no_bin') }).sentence).toBe('Bin missing — put it back'));
+  it('map work after a mission: a passing state, not a problem', () => {
+    const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) });
+    expect(m.sentence).toBe('Saving its map — ready in a moment');
+    expect(m.tone).toBe('active');
+    // Done: Docked again.
+    expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('on', { waiting_for: null }) }).sentence).toBe('Docked');
+  });
+  it('I34: a start waiting for the battery — what it waits for, until when, and Cancel first', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen', 'Hall'], until: '2026-12-11T14:30:00+00:00' };
+    const m = model({ 'vacuum.roomba': st('docked', { battery_level: 41, waiting_start: ws }) });
+    expect(m.sentence).toBe('Starts at 62 % battery — now 41 %');
+    expect(m.tone).toBe('active');
+    expect(m.details[0]).toBe('Kitchen, Hall');
+    expect(m.details[1]).toMatch(/^Starts by .* at the latest$/);
+    expect(m.actions.map(a => a.action)).toEqual(['cancel-waiting', 'start']);
+    expect(m.actions.find(a => a.action === 'cancel-waiting')?.primary).toBe(true);
+    expect(m.actions.find(a => a.action === 'start')?.primary).toBe(false);
+    // Nothing waits: Docked, Start first.
+    const idle = model({ 'vacuum.roomba': st('docked', { battery_level: 41, waiting_start: null }) });
+    expect(idle.sentence).toBe('Docked');
+    expect(idle.actions[0].action).toBe('start');
+  });
+  it('I34: battery already enough — it waits for the robot, and says so', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 40, rooms: [], until: null };
+    const m = model({ 'vacuum.roomba': st('docked', { battery_level: 85, waiting_start: ws }), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) });
+    expect(m.sentence).toBe('Starts as soon as the robot is ready');
+  });
+  it('I34: a start waiting during a mission or behind a full bin is a line, with Cancel where there is room', () => {
+    const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen'], until: null };
+    const cleaning = model({ 'vacuum.roomba': st('cleaning', { waiting_start: ws }) });
+    expect(cleaning.details).toContain('A start waits for 62 % battery');
+    expect(cleaning.actions.map(a => a.action)).toEqual(['pause', 'return_home', 'cancel-waiting']);
+    const returning = model({ 'vacuum.roomba': st('returning', { waiting_start: ws }) });
+    expect(returning.actions.map(a => a.action)).toEqual(['cancel-waiting']);
+    const binFull = model({ 'vacuum.roomba': st('docked', { waiting_start: ws }), [`binary_sensor.${n}_bin_full`]: st('on') });
+    expect(binFull.sentence).toBe('Bin full — empty it before the next clean');
+    expect(binFull.details).toContain('A start waits for 62 % battery');
+    // Nothing waits: no line, no Cancel.
+    expect(model({ 'vacuum.roomba': st('returning', { waiting_start: null }) }).actions).toEqual([]);
+  });
+  it('I34: the sensors\' queue keeps its sentence and gets Cancel too', () => {
+    const ws = { waiting_for: 'blocking_sensors', needed_battery: null, rooms: [], until: null };
+    const m = model({ 'vacuum.roomba': st('docked', { waiting_start: ws }), [`binary_sensor.${n}_start_blocked`]: st('on', { blocking_entities: [] }) });
+    expect(m.sentence).toBe('Start waiting — a blocking sensor is on');
+    expect(m.actions[0].action).toBe('cancel-waiting');
+  });
+  it('I34: a waiting start Roomba+ gave up on is said under Docked', () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const m = model({ 'vacuum.roomba': st('docked'), [`event.${n}_command`]: st(at, { event_type: 'start_timeout', reason: 'max_wait' }) });
+    expect(m.details).toContain('The waiting start was given up: its time ran out');
+  });
+  it('the last seconds of the hold: ready in a moment', () => {
+    const m = model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'settle' }) });
+    expect(m.sentence).toBe('Ready in a moment');
+    expect(m.tone).toBe('active');
+  });
+  it('the robot reports it is not ready: its reason, in a warning colour', () => {
+    const rfm = { [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'robot' }) };
+    const plain = model({ 'vacuum.roomba': st('docked'), ...rfm });
+    expect(plain.sentence).toBe('Robot not ready');
+    expect(plain.tone).toBe('warn');
+    const reason = model({ 'vacuum.roomba': st('docked'), ...rfm, [`sensor.${n}_readiness`]: st('lid_open') });
+    expect(reason.sentence).not.toBe('Robot not ready');
+    expect(reason.sentence).not.toBe('Docked');
+  });
+  it('a full bin and a blocking sensor say more than the map work', () => {
+    const map = { [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) };
+    expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_bin_full`]: st('on'), ...map }).sentence).toBe('Bin full — empty it before the next clean');
+    expect(model({ 'vacuum.roomba': st('docked'), [`binary_sensor.${n}_start_blocked`]: st('on', { blocking_entities: [] }), ...map }).sentence).toBe('Start waiting — a blocking sensor is on');
+  });
   it('a Classic start waiting for blocking sensors names them', () => {
     const m = model({
       'vacuum.roomba': st('docked'),
@@ -917,6 +987,35 @@ describe('header — v3.1 honest header', () => {
     const m = model({ 'vacuum.roomba': st('docked'), [`sensor.${n}_next_clean`]: st(when) });
     expect(m.context.some(c => c.startsWith('Next run: '))).toBe(true);
   });
+  // v3.4: the same words as the Plan tab — today / tomorrow / weekday.
+  it('the next run reads as in the Plan tab: "Tomorrow, 08:30" in Home Assistant\'s time zone', () => {
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    const hass = makeHass({ [`sensor.${n}_next_clean`]: st('2026-12-07T07:30:00Z') });
+    hass.config = { ...(hass.config ?? {}), time_zone: 'Europe/Berlin' } as typeof hass.config;
+    expect(nextRun(hass, n, 'en-GB', now)).toBe('Tomorrow, 08:30');
+    expect(nextRun(hass, n, 'de', now)).toBe('Morgen, 08:30');
+  });
+  // Review P2: next_clean does not know the pause; neither line names a run.
+  it('a paused schedule names no next run', () => {
+    const when = new Date(Date.now() + 26 * 3600e3).toISOString();
+    for (const paused of <Record<string, ReturnType<typeof st>>[]>[
+      { [`switch.${n}_schedule_hold`]: st('on') },
+      { [`binary_sensor.${n}_schedule_hold_active`]: st('on', { source: 'presence_manager' }) },
+    ]) {
+      const hass = makeHass({ [`sensor.${n}_next_clean`]: st(when), ...paused });
+      expect(nextRun(hass, n, 'en')).toBeNull();
+    }
+    expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st(when), [`switch.${n}_schedule_hold`]: st('off') }), n, 'en')).not.toBeNull();
+  });
+  // Roomba+ 4.9.0b2: next_clean is unknown while held, with `held: true`;
+  // the schedule calendar still lists its next event then.
+  it('next_clean held (4.9.0b2): no run from the calendar either', () => {
+    const start = new Date(Date.now() + 48 * 3600e3);
+    const wall = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')} 09:00:00`;
+    const cal = { [`calendar.${n}_schedule`]: st('off', { start_time: wall }) };
+    expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st('unknown', { held: true }), ...cal }), n, 'en')).toBeNull();
+    expect(nextRun(makeHass({ [`sensor.${n}_next_clean`]: st('unknown', { held: false }), ...cal }), n, 'en')).not.toBeNull();
+  });
   it('U23: a past or missing next clean gives no line', () => {
     const hass = makeHass({ [`sensor.${n}_next_clean`]: st(new Date(Date.now() - 3600e3).toISOString()) });
     expect(nextRun(hass, n, 'en')).toBeNull();
@@ -926,7 +1025,7 @@ describe('header — v3.1 honest header', () => {
     const d = new Date(Date.now() + 48 * 3600e3);
     const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 06:00:00`;
     const hass = makeHass({ [`calendar.${n}_schedule`]: st('off', { start_time: local }) });
-    expect(nextRun(hass, n, 'en')).toMatch(/06:00/);
+    expect(nextRun(hass, n, 'en')).toMatch(/\b6:00/);
   });
   it('U21/U1: the attention chip counts and names what Care has to say', () => {
     const html = render({ 'vacuum.roomba': st('docked') }, { attentionCount: 2 });

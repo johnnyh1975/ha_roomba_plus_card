@@ -215,3 +215,58 @@ test('Esc closes the clean dialog without reaching the page (a Bubble pop-up sta
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => (window as any).__esc)).toBe(1);
 });
+
+// v3.4: five tabs fit a phone in any of the eight languages; the tabs
+// without a word still have their name for a screen reader.
+for (const [lang, width] of [['fr', 320], ['de', 320], ['pl', 320], ['fr', 380], ['pl', 380]] as const) {
+  test(`five tabs fit a ${width} px card in ${lang}`, async ({ page }) => {
+    await openCard(page, { lang, width });
+    const bar = page.locator('roomba-plus-card .rpc-tab-bar');
+    await bar.waitFor();
+    const { scroll, client, names } = await bar.evaluate((el: HTMLElement) => ({
+      scroll: el.scrollWidth, client: el.clientWidth,
+      names: [...el.querySelectorAll('[role=tab]')].map(b => b.getAttribute('aria-label')),
+    }));
+    expect(names).toHaveLength(5);
+    expect(names.every(n => !!n)).toBe(true);
+    expect(scroll).toBeLessThanOrEqual(client);
+    // The open tab's word is whole, not cut to "Ca…".
+    const label = page.locator('roomba-plus-card .rpc-tab-btn--active .rpc-tab-label');
+    expect(await label.evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}
+
+
+// v3.4 b3: the plan editor fits a phone: no sideways scroll, seven day
+// toggles a finger can hit, the buttons wrap instead of overflowing.
+const LEGACY = {
+  format: 'classic_legacy', can_create: true, cannot_create_reason: null,
+  limits: { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: false },
+  hold: { on: false, source: null, entity_id: null }, quiet_hours: [],
+  schedules: [
+    { id: 'mon', enabled: true, days: ['mon'], time: '08:30', rooms: [] },
+    { id: 'sat', enabled: true, days: ['sat'], time: '10:00', rooms: [] },
+  ],
+};
+for (const lang of ['de', 'pl', 'fr'] as const) {
+  test(`the plan editor fits a 320 px card in ${lang}`, async ({ page }) => {
+    await openCard(page, { lang, width: 320, schedules: LEGACY });
+    await page.locator('roomba-plus-card [role=tab][data-tab="plan"]').click();
+    await page.locator('roomba-plus-card [data-plan-edit="mon"]').click();
+    await page.locator('roomba-plus-card [data-plan-day="sat"]').click();
+    const editor = page.locator('roomba-plus-card .rpc-plan-editor');
+    await editor.locator('.rpc-plan-warn').waitFor();
+    const m = await editor.evaluate((el: HTMLElement) => ({
+      overflow: el.scrollWidth - el.clientWidth,
+      card: (el.closest('ha-card') as HTMLElement).scrollWidth - (el.closest('ha-card') as HTMLElement).clientWidth,
+      days: [...el.querySelectorAll('[data-plan-day]')].map(b => b.getBoundingClientRect().width),
+      right: Math.max(...[...el.querySelectorAll('button, input')].map(b => b.getBoundingClientRect().right)),
+      edge: el.getBoundingClientRect().right,
+    }));
+    expect(m.overflow).toBeLessThanOrEqual(0);
+    expect(m.card).toBeLessThanOrEqual(0);
+    expect(m.days).toHaveLength(7);
+    expect(Math.min(...m.days)).toBeGreaterThanOrEqual(24);
+    expect(m.right).toBeLessThanOrEqual(m.edge);
+  });
+}

@@ -517,6 +517,35 @@ describe('renderHistoryZone() — demand initiator badge (E1)', () => {
   });
 });
 
+// ── Roomba+ 4.9.0b5: a mission the robot ended on a low battery ─────────────
+describe('renderHistoryZone() — ended on low battery', () => {
+  const record: MissionRecord = {
+    id: 'm1', started_at: '2025-05-14T07:14:00Z', ended_at: '2025-05-14T07:51:00Z',
+    duration_min: 37, run_min: null, area_sqft: 412,
+    result: 'cancelled', initiator: 'schedule', zones: ['Kitchen'],
+    error_code: null, recharges: null, evacuations: null,
+    dirt_events: null, wifi_signal: null, source: 'local',
+  };
+  const day: DaySummary = {
+    date: '2025-05-14', total: 1, completed: 0, stuck: 0,
+    area_sqft: 412, result: 'cancelled', missions: [record],
+  };
+  const open = (r: MissionRecord) => render({},
+    { data: [day], openDay: '2025-05-14', dayMissions: [r], openDaySummary: day });
+
+  it('says so on the row', () => {
+    const html = open({ ...record, ended_by: 'low_battery' });
+    expect(html).toContain('ended on low battery');
+    expect(html).toContain('rpc-day-caution');
+  });
+
+  it('a cancelled mission without it, or with another reason, gets no such line', () => {
+    expect(open(record)).not.toContain('ended on low battery');
+    expect(open({ ...record, ended_by: null })).not.toContain('ended on low battery');
+    expect(open({ ...record, ended_by: 'something_new' })).not.toContain('ended on low battery');
+  });
+});
+
 // ── H3: null-guard for room_coverage and alignment_confidence (v2.2+ fields) ──
 describe('renderHistoryZone() — H3 room_coverage null-guard', () => {
   const baseRecord: MissionRecord = {

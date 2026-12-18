@@ -14,6 +14,9 @@ export interface CardConfig {
   show_settings?: boolean;
   history_days?: 7 | 14 | 28;
   area_unit?: 'auto' | 'sqft' | 'm2';
+  /** #70: parts counted in hours of use shown as hours (default) or as
+   *  days, from the robot's use per day. */
+  care_time_unit?: 'hours' | 'days';
   /** v3.3: whose look the card takes — `auto` goes by the theme (look.ts). */
   look?: 'auto' | 'ha' | 'bubble' | 'mushroom';
   presence_entities?: string[];
@@ -35,7 +38,7 @@ export interface CardConfig {
    *  Default: 'map' for standalone SMART/EPHEMERAL, 'history' otherwise.
    *  v3.0.1 (#31): 'none' starts with the tab panel collapsed — only the
    *  header and the tab bar; tapping a tab opens it. */
-  default_tab?: 'map' | 'history' | 'health' | 'settings' | 'none';
+  default_tab?: 'map' | 'history' | 'health' | 'plan' | 'settings' | 'none';
 
   // ── v2.4.0 ──────────────────────────────────────────────────────────────
   /** v2.4.0 MISSION-MAP-ROTATE-PARITY: clockwise rotation (degrees) applied
@@ -215,6 +218,9 @@ export interface MissionRecord {
   initiator: string;            // 'schedule' | 'manual' | 'demand' | ...
   zones: string[];
   error_code: number | null;
+  /** Why the robot ended a mission before it was done, where it says so:
+   *  `low_battery` (Classic, Roomba+ 4.9.0b5). null or absent otherwise. */
+  ended_by?: string | null;
   recharges: number | null;     // cloud only — used for format=records capability detection
   evacuations: number | null;   // cloud only
   dirt_events: number | null;   // cloud only — replaces nScrubs

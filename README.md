@@ -1,7 +1,7 @@
 # Roomba+ Card
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/version-3.3-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
+[![Version](https://img.shields.io/badge/version-3.4-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johnnyh1975&repository=ha_roomba_plus_card&category=plugin)
 
 A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus). It says in one sentence how the robot is, cleans the rooms you tap in the order you tap them, and keeps the map, the history and the robot's care one tap away.
@@ -18,6 +18,7 @@ A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ inte
 - **Shows the home** — the integration's room map with coverage, stuck spots, doors and the robot, on your theme's colours, with labels that fit. → [The map](docs/guides/map.md)
 - **Keeps track** — four weeks of missions in a calendar, each day with its runs, routes and coverage. → [History](docs/guides/history.md)
 - **Keeps the robot in shape** — what is due, from the integration's maintenance model, marked done with two taps; parts, care tasks, the station. → [Care](docs/guides/care.md)
+- **Plans cleanings** — when the robot cleans by itself, like a phone's alarm list; with Roomba+ 4.9 plans change here — time and days, and on Prime rooms, how often, wetness and name — and new plans are made here. → [Plan cleanings](docs/guides/plans.md)
 - **Several robots** — one card with a robot switcher and a household summary. → [Several robots](docs/guides/several-robots.md)
 
 Every iRobot robot the integration supports: Classic robots (600, 900, i, s, j series, Braava jet m6) and Prime robots (Combo 205/405/505, Max 705 and others). The card finds out what your robot can do; there is nothing to set per model. It speaks the language of your Home Assistant profile (eight languages).
@@ -25,7 +26,7 @@ Every iRobot robot the integration supports: Classic robots (600, 900, i, s, j s
 ## Requirements
 
 - Home Assistant **2025.5** or later
-- [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) **4.5** or later (its maintenance model feeds the Care tab) — **4.6** for the time estimate and the room order while cleaning, **4.7** for maps that take your theme's background
+- [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) **4.5** or later (its maintenance model feeds the Care tab) — **4.6** for the time estimate and the room order while cleaning, **4.7** for maps that take your theme's background, **4.9** to change plans in the Plan tab
 
 The card checks both when it loads and says so at the top if one is older.
 

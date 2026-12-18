@@ -8,6 +8,12 @@ What you need to know, or do, when you update the card. Everything that changed 
 
 Update the card through HACS, then reload the browser (on a phone: close and reopen the app). A card that still looks old is cached; a second reload fixes it.
 
+## To 3.4
+
+**Nothing to configure.** The schedule, the pause and presence moved from the ⚙ tab to the new **Plan** tab; `show_schedule: false` now hides that tab. `default_tab: plan` opens it first.
+
+**To change plans in the card, update Roomba+ to 4.9 or later.** With an older Roomba+ the Plan tab shows the plans; you change them in the iRobot app as before. With several Prime robots in Home Assistant, plans open from Roomba+ 4.9.0b2 on, except one Roomba+ shows as another robot's; with 4.9.0b1 they are only shown. → [Plan cleanings](guides/plans.md#change-a-plan)
+
 ## To 3.3
 
 **Update the integration to Roomba+ 4.5 or later first.** The Care tab now shows the integration's maintenance model, and older versions don't have it. The card says so at the top if it finds an older one.

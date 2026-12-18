@@ -25,7 +25,7 @@ import { primeDockRole, statusRole } from '../robot-model.js';
 import { icon } from '../icons.js';
 import {
   MaintItem, MaintLevel, todoItems, partItems, taskItems, itemTitle, partName,
-  doneAction, remainingText, dueText, levelWord, isSnoozed, careRemindersOn,
+  doneAction, remainingText, fallbackWearRate, dueText, levelWord, isSnoozed, careRemindersOn,
 } from '../maintenance.js';
 
 export interface CareProps {
@@ -40,6 +40,8 @@ export interface CareProps {
   laterOpen?: string | null;
   /** Areas in m² (else ft²); default: Home Assistant's unit system. */
   areaMetric?: boolean;
+  /** #70 (`care_time_unit: days`): hours of use shown as days. */
+  hoursAsDays?: boolean;
   /** The integration can put off a check the robot asked for (4.8.0b2). */
   checkSnooze?: boolean;
   /** An operation for `key` is waiting for its answer. */
@@ -141,7 +143,8 @@ function itemRow(p: CareProps, item: MaintItem, now: number): TemplateResult {
   const snoozed = isSnoozed(item, now);
   const toDo = item.level === 'due' || item.level === 'overdue';
   // A due entry says since when (its buttons are in To do); others what is left.
-  const left = toDo ? dueText(item, lang, now) : remainingText(item, lang, p.areaMetric ?? isMetricSystem(hass));
+  const left = toDo ? dueText(item, lang, now)
+    : remainingText(item, lang, p.areaMetric ?? isMetricSystem(hass), !!p.hoursAsDays, p.hoursAsDays ? fallbackWearRate(p.items) : null);
   const last = item.last_done
     ? t(lang, item.action === 'replace' ? 'care.lastReplaced' : 'care.lastCleaned', { ago: timeSince(item.last_done, hass.language) })
     : null;

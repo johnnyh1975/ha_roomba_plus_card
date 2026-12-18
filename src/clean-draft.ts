@@ -16,7 +16,7 @@
  *
  * No DOM, no `hass`: tested on its own (tests/clean-draft.test.ts).
  */
-import type { Segment, CleaningMode } from './robot-model.js';
+import type { Segment, CleaningMode, CleanOptionsRole } from './robot-model.js';
 
 export type DialogTab = 'rooms' | 'favorites' | 'suggestions';
 
@@ -27,6 +27,13 @@ export interface RunOptions {
   wetness: '1' | '2' | '3' | null;
   /** true: smart scrub; null: as the robot does it. */
   smartScrub: true | null;
+  /** v3.4 b4 (#67), Prime: a suction select option (`low` … `deep`) picked
+   *  for this run; null: as picked or set. */
+  suction: string | null;
+  /** I34 (Roomba+ 4.9.0b7): true — start once the battery covers the run
+   *  (`min_battery: auto`); null: now. Sent only where the dialog offers
+   *  it (`waitOffered`). */
+  waitBattery: true | null;
 }
 
 export interface CleanDraft {
@@ -40,7 +47,7 @@ export interface CleanDraft {
 }
 
 export const emptyDraft = (): CleanDraft => ({
-  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null }, tab: 'rooms', pendingSwitch: null,
+  picked: [], focus: null, options: { mode: null, twoPass: null, wetness: null, smartScrub: null, suction: null, waitBattery: null }, tab: 'rooms', pendingSwitch: null,
 });
 
 const byKey = (segments: Segment[]) => new Map(segments.map(s => [s.key, s]));
@@ -85,7 +92,8 @@ export function setFocus(d: CleanDraft, key: string): CleanDraft {
 }
 
 export function clear(d: CleanDraft): CleanDraft {
-  return { ...d, picked: [], focus: null, pendingSwitch: null };
+  // A wait for the battery is for that one start, not the next one.
+  return { ...d, picked: [], focus: null, pendingSwitch: null, options: { ...d.options, waitBattery: null } };
 }
 
 export function setOption<K extends keyof RunOptions>(d: CleanDraft, k: K, v: RunOptions[K]): CleanDraft {
@@ -139,7 +147,7 @@ export interface CleanRequest {
  * `clean_room`; Prime false: a zone run goes through `clean_zone`). Options
  * left on "as set" are not sent.
  */
-export function request(d: CleanDraft, segments: Segment[], entityId: string, zonesWithRooms: boolean): CleanRequest | null {
+export function request(d: CleanDraft, segments: Segment[], entityId: string, zonesWithRooms: boolean, suctionWithStart = false, waitForBattery = false): CleanRequest | null {
   const live = pickedList(d, segments).filter(p => p.segment);
   if (live.length === 0) return null;
   const names = live.map(p => p.segment!.name);
@@ -148,11 +156,32 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   if (d.options.twoPass) opts.two_pass = true;
   if (d.options.wetness) opts.pad_wetness = d.options.wetness;
   if (d.options.smartScrub) opts.smart_scrub = true;
+  // I33 (Roomba+ 4.9.0b5): the suction goes with the start. Roomba+ gives
+  // it to each room that vacuums, none to one that only mops, as the app.
+  if (suctionWithStart && d.options.suction) opts.suction_level = d.options.suction;
+  // I34: Roomba+ holds the start until the battery covers these rooms, by
+  // the same rule as plan_clean's battery_needed.
+  if (waitForBattery && d.options.waitBattery) opts.min_battery = 'auto';
   // Prime: zones go alone through clean_zone; Classic sends zones as rooms.
   const viaZone = !zonesWithRooms && live.every(p => p.segment!.kind === 'zone');
   return viaZone
     ? { service: 'clean_zone', data: { entity_id: entityId, zone_name: names, ...opts }, names }
     : { service: 'clean_room', data: { entity_id: entityId, room_name: names, ordered: true, ...opts }, names };
+}
+
+/**
+ * The options that go with this run: each one the robot is offered now
+ * and that fits the mode the run cleans in. A choice made while it was
+ * offered and gone since (Roomba+ says the robot cannot scrub, review b3
+ * #11), a wetness for a run that only vacuums, a suction for one that
+ * only mops (the iRobot app sends none there), a level the robot does not
+ * have — all left out, never sent.
+ */
+export function forRun(o: RunOptions, run: CleanOptionsRole['run']): RunOptions {
+  const mode = o.mode ?? run.currentMode;
+  const wetness = o.wetness && run.wetness && mode !== 'vacuum' && Number(o.wetness) <= run.wetnessLevels ? o.wetness : null;
+  const suction = o.suction && run.suction && mode !== 'mop' && run.suction.options.includes(o.suction) ? o.suction : null;
+  return { ...o, wetness, suction, smartScrub: o.smartScrub && run.smartScrub ? true : null };
 }
 
 /** Drop stale keys (after a start, or when the user asks). */

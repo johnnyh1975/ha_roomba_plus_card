@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
 import {
-  maintenanceItems, todoItems, partItems, taskItems, itemTitle, partName, doneAction, remainingText, dueText, levelWord, isSnoozed, parseItem,
+  maintenanceItems, todoItems, partItems, taskItems, itemTitle, partName, doneAction, remainingText, fallbackWearRate, dueText, levelWord, isSnoozed, parseItem,
 } from '../src/maintenance';
 import { ITEMS, NOW, entry } from './fixtures/maintenance';
 
@@ -148,6 +148,23 @@ describe('review b1', () => {
     expect(remainingText(item({ unit: 'charge_cycles', remaining: 300 }), 'de')).toBe('noch 300 Ladezyklen');
     expect(remainingText(item({ unit: 'sqft', remaining: 1076 }), 'en', true)).toBe('100 m² left');
     expect(remainingText(item({ unit: 'sqft', remaining: 1076 }), 'en', false)).toBe('1,076 ft² left');
+  });
+  it('#70: hours of use as days by the part\'s wear rate, else the others\' average, else hours', () => {
+    const filter = item({ unit: 'hours', remaining: 86, wear_rate: 2.3 });
+    expect(remainingText(filter, 'en')).toBe('86 h left');
+    expect(remainingText(filter, 'fr', true, true)).toBe('reste 37 jours');
+    // Just replaced: no rate yet (Roomba+ waits three days) — the others'.
+    const fresh = item({ unit: 'hours', remaining: 150, wear_rate: null });
+    expect(remainingText(fresh, 'en', true, true, 2.5)).toBe('60 days left');
+    expect(remainingText(fresh, 'en', true, true, null)).toBe('150 h left');
+    // Other units stay as they are.
+    expect(remainingText(item({ unit: 'missions', remaining: 3, wear_rate: 1 }), 'en', true, true)).toBe('3 missions left');
+  });
+  it('#70: the fallback rate is the average of the parts counted in hours that have one', () => {
+    expect(fallbackWearRate([item({ unit: 'hours', wear_rate: 2 }), item({ unit: 'hours', wear_rate: 3 }),
+      item({ unit: 'hours', wear_rate: null }), item({ unit: 'missions', wear_rate: 9 }), item({ unit: 'hours', wear_rate: 0 })])).toBe(2.5);
+    expect(fallbackWearRate([item({ unit: 'hours', wear_rate: null })])).toBeNull();
+    expect(fallbackWearRate(null)).toBeNull();
   });
   it('F13: a status sensor that is unknown counts as no status (Care explains instead of staying empty)', () => {
     const hass = makeHass({ 'vacuum.r': st('docked'), 'sensor.r_maintenance_status': st('unknown', { items: [] }) });

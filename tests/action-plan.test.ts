@@ -40,7 +40,11 @@ describe('planAction — vacuum actions', () => {
 
   it('VACUUM_ACTION_MAP has exactly the expected keys', () => {
     expect(Object.keys(VACUUM_ACTION_MAP).sort()).toEqual(
-      ['locate', 'pause', 'resume', 'retry', 'return_home', 'start', 'stop'].sort(),
+      ['cancel-waiting', 'locate', 'pause', 'resume', 'retry', 'return_home', 'start', 'stop'].sort(),
     );
+  });
+
+  it('cancel-waiting is Roomba+ cancel_waiting_start (I34), not vacuum.stop', () => {
+    expect(planAction('cancel-waiting')).toEqual({ kind: 'vacuum', domain: 'roomba_plus', service: 'cancel_waiting_start', action: 'cancel-waiting', pulse: false });
   });
 });
