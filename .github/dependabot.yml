@@ -53,3 +53,11 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    # init and analyze of github/codeql-action must run the same version: the
+    # analysis stops at "Loaded a configuration file for version …, but running
+    # version …". Two PRs, one per step, each failed CodeQL (Dec 2026, #72,
+    # #73). One PR for all its steps.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
