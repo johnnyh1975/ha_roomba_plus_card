@@ -24,7 +24,7 @@
   "devDependencies": {
     "@mdi/js": "^7.4.47",
     "@playwright/test": "1.63.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
