@@ -1,0 +1,46 @@
+# What the Roomba+ Card connects to and handles.
+# Format: Barkley's disclosure.yaml, version 1 (https://ha-barkley.github.io/disclosure/).
+# Fields starting with x- are not part of version 1; Barkley ignores them.
+version: 1
+
+# The card talks only to the Home Assistant it runs in: its websocket
+# (states, actions, `manifest/get`) and Roomba+'s own endpoints under
+# /api/roomba_plus/, all behind the user's login. Nothing outside it.
+connections: []
+
+links:
+  - host: help.irobot.com
+    purpose: >-
+      iRobot help articles for an error or a part, where Roomba+ gives one;
+      opened only when the user taps the link.
+  - url: https://github.com/johnnyh1975/ha_roomba_plus_card
+    purpose: Documentation link in Home Assistant's card picker.
+
+pages: []
+
+credentials: []
+
+login_tokens:
+  - kind: dashboard_session
+    given_to: []
+    purpose: >-
+      The card uses the dashboard's own connection to Home Assistant
+      (websocket and fetchWithAuth for /api/roomba_plus/); it does not read
+      or keep the token itself.
+
+# Actions only on Roomba+'s own entities and its roomba_plus.* actions
+# (vacuum, select, button); none on other apps' entities, none that change
+# Home Assistant itself.
+home_assistant_access: []
+
+embedded_keys: []
+telemetry: []
+encoded_content: []
+compiled_code: []
+runtime_downloads: []
+generated_files: []
+
+x-browser_storage:
+  - what: Which map layers are switched on, per card
+    stored_in: localStorage
+    note: Nothing else is kept in the browser.
