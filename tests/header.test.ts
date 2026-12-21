@@ -880,6 +880,25 @@ describe('header — v3.1 honest header', () => {
     const m = model({ 'vacuum.roomba': st('docked', { battery_level: 85, waiting_start: ws }), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) });
     expect(m.sentence).toBe('Starts as soon as the robot is ready');
   });
+  it('4.9.0rc4: `waiting_for: ready` — between rooms the header says the next start, its rooms and its deadline', () => {
+    const ws = { waiting_for: 'ready', needed_battery: 32, rooms: ['Bath'], until: '2026-12-21T14:30:00+00:00' };
+    const m = model({ 'vacuum.roomba': st('docked', { battery_level: 61, waiting_start: ws }), [`binary_sensor.${n}_ready_for_mission`]: st('off', { waiting_for: 'map' }) });
+    expect(m.sentence).toBe('Starts as soon as the robot is ready');
+    expect(m.tone).toBe('active');
+    expect(m.details[0]).toBe('Bath');
+    expect(m.details[1]).toMatch(/^Starts by .* at the latest$/);
+    expect(m.actions[0].action).toBe('cancel-waiting');
+    // Roomba+ decides the battery is enough; the card does not count again
+    // (its battery may be another reading, or none).
+    const noLevel = model({ 'vacuum.roomba': st('docked', { waiting_start: ws }) });
+    expect(noLevel.sentence).toBe('Starts as soon as the robot is ready');
+  });
+  it('4.9.0rc4: `waiting_for: ready` during a mission is a line under it', () => {
+    const ws = { waiting_for: 'ready', needed_battery: 32, rooms: ['Bath'], until: null };
+    const cleaning = model({ 'vacuum.roomba': st('cleaning', { battery_level: 61, waiting_start: ws }) });
+    expect(cleaning.details).toContain('Starts as soon as the robot is ready');
+    expect(cleaning.details).not.toContain('A start waits for 32 % battery');
+  });
   it('I34: a start waiting during a mission or behind a full bin is a line, with Cancel where there is room', () => {
     const ws = { waiting_for: 'battery', needed_battery: 62, rooms: ['Kitchen'], until: null };
     const cleaning = model({ 'vacuum.roomba': st('cleaning', { waiting_start: ws }) });

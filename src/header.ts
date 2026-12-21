@@ -263,6 +263,9 @@ export function headerModel(props: HeaderProps): HeaderModel {
   let tone: Tone;
   let sentence = '';
   let waitShown = false;
+  // I34: a start with `min_battery` waits for the battery (`battery`) or,
+  // once the battery covers it, for the robot (`ready`, Roomba+ 4.9.0rc4).
+  const waitsWithBattery = ready.waitingStart?.waitingFor === 'battery' || ready.waitingStart?.waitingFor === 'ready';
   const details: string[] = [];
 
   if (unavailable) {
@@ -290,7 +293,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     // Where it happened — once (U7: up to 3.0.3 twice, as "Zone:" and 📍).
     const zone = st(hass, R.id('sensor', 'last_error_zone') ?? '');
     if (known(zone)) details.push(t(lang, 'header.errorWhere', { zone }));
-  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.handoff || ready.waitingStart?.waitingFor === 'battery')) {
+  } else if (resting && (ready.bin || ready.startBlock || ready.startQueued || ready.handoff || waitsWithBattery)) {
     rank = 'blocked'; tone = 'warn';
     if (ready.startBlock) {
       sentence = ready.startBlock.reason ?? t(lang, 'header.startBlocked');
@@ -300,7 +303,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
       sentence = t(lang, 'header.binMissing');
     } else if (ready.bin === 'full') {
       sentence = t(lang, 'header.binFull');
-    } else if (ready.waitingStart?.waitingFor === 'battery') {
+    } else if (waitsWithBattery && ready.waitingStart) {
       // I34: a start waits until the battery covers it. Nothing is wrong;
       // it goes by itself, or the user cancels it.
       const w = ready.waitingStart;
@@ -309,7 +312,9 @@ export function headerModel(props: HeaderProps): HeaderModel {
       // Roomba+ also waits for the robot (map work, not ready) and for a
       // mission to end; with the battery already enough, that is what it
       // waits for.
-      sentence = w.neededBattery !== null && battery && battery.level >= w.neededBattery
+      // Since 4.9.0rc4 Roomba+ says `ready` for that itself; before, it said
+      // `battery` there too.
+      sentence = w.waitingFor === 'ready' || (w.neededBattery !== null && battery && battery.level >= w.neededBattery)
         ? t(lang, 'header.startWaitsReady')
         : w.neededBattery !== null && battery
           ? t(lang, 'header.startWaitsBattery', { needed: w.neededBattery, battery: battery.level })
@@ -449,7 +454,9 @@ export function headerModel(props: HeaderProps): HeaderModel {
 
   // I34: a start waiting for the battery while the header says something
   // else (a mission, the bin): one line, so it is not forgotten.
-  if (!waitShown && ready.waitingStart?.waitingFor === 'battery') {
+  if (!waitShown && ready.waitingStart?.waitingFor === 'ready') {
+    details.push(t(lang, 'header.startWaitsReady'));
+  } else if (!waitShown && ready.waitingStart?.waitingFor === 'battery') {
     const need = ready.waitingStart.neededBattery;
     details.push(need !== null ? t(lang, 'header.startAlsoWaits', { needed: need }) : t(lang, 'header.startWaitsBatteryPlain'));
   }
