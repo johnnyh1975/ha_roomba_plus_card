@@ -68,6 +68,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every branch, for the check that a stable release comes from main.
+          fetch-depth: 0
 
       # The tag reaches the script through env, never spliced into it, and
       # must look like a version (hardening, 5.12.): v3.3.0, v3.3.0-b2.
@@ -87,9 +89,26 @@ jobs:
             exit 1
           fi
           VERSION="${TAG#v}"
+          # Every suffix the check above allows (-a, -b, -rc) is a pre-release.
+          case "$TAG" in
+            *-*) PRERELEASE=true ;;
+            *) PRERELEASE=false ;;
+          esac
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Tag: ${TAG} -> Version: ${VERSION}"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Tag: ${TAG} -> Version: ${VERSION}, pre-release: ${PRERELEASE}"
+
+      # A stable release is built from a commit on main, so its tag points at
+      # code people can find there (Barkley's level 3: releases people can
+      # check). Betas keep coming from their branches.
+      - name: Refuse a stable tag that isn't on main
+        if: steps.version.outputs.prerelease == 'false'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$TAG is not on main"; exit 1; }
 
       - name: Validate package.json version matches tag
         env:
@@ -155,6 +174,5 @@ jobs:
           name: ${{ steps.version.outputs.tag }}
           body_path: ${{ steps.notes.outputs.found == 'true' && steps.notes.outputs.path || '' }}
           draft: false
-          # Every suffix the tag check allows (-a, -b, -rc) is a pre-release.
-          prerelease: ${{ contains(steps.version.outputs.tag, '-') }}
+          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           files: dist/roomba-plus-card.js
