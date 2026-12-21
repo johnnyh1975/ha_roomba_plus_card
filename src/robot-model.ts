@@ -359,7 +359,8 @@ export function connectivityRole(hass: HomeAssistant, n: string, r: RobotEntitie
 /** I34 (Roomba+ 4.9.0b7): a start that waits, from the vacuum's
  *  `waiting_start`. */
 export interface WaitingStart {
-  /** `battery` (a start with `min_battery`) or `blocking_sensors`. */
+  /** `battery` (a start with `min_battery`), `ready` (its battery is enough,
+   *  the robot is not ready yet; Roomba+ 4.9.0rc4) or `blocking_sensors`. */
   waitingFor: string;
   /** The battery it starts at; null while it waits for the sensors. */
   neededBattery: number | null;
