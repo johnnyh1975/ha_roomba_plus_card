@@ -341,6 +341,52 @@ describe('robustness (B7)', () => {
   });
 });
 
+describe('a late report from iRobot reloads the history (3.4.1)', () => {
+  const setup = async (first?: Record<string, unknown>) => {
+    const count = { summaries: 0 };
+    const hass = twoRobots({
+      fetchWithAuth: (async (url: string) => {
+        if (url.includes('format=summary')) count.summaries++;
+        return jsonResponse([]);
+      }) as HomeAssistant['fetchWithAuth'],
+    });
+    const at = (attributes: Record<string, unknown>) => ({
+      ...hass, states: { ...hass.states, 'vacuum.a': { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes, ...attributes } } },
+    }) as HomeAssistant;
+    const kitchen = { last_cleaned_rooms: ['Kitchen'], room_coverage: { Kitchen: 0.91 } };
+    const el = await mountCard({ entity: 'vacuum.a' }, at(first ?? kitchen));
+    await flush(30);
+    expect(count.summaries).toBe(1);
+    const send = async (attributes: Record<string, unknown>) => { el.hass = at(attributes); await flush(30); return count.summaries; };
+    return { send, kitchen };
+  };
+
+  it('other rooms, or another coverage of the same ones, load it once more', async () => {
+    const { send, kitchen } = await setup();
+    expect(await send({ ...kitchen, battery_level: 80 })).toBe(1);
+    expect(await send({ last_cleaned_rooms: ['Bath'], room_coverage: null })).toBe(2);
+    expect(await send({ last_cleaned_rooms: ['Bath'], room_coverage: { Bath: 0.88 } })).toBe(3);
+  });
+
+  it('missing attributes (a mission runs, Home Assistant starts) say nothing', async () => {
+    const { send, kitchen } = await setup();
+    expect(await send({})).toBe(1);
+    expect(await send(kitchen)).toBe(1);
+  });
+
+  it('the first value the card sees is not a change', async () => {
+    const { send, kitchen } = await setup({});
+    expect(await send(kitchen)).toBe(1);
+    expect(await send({ last_cleaned_rooms: ['Bath'], room_coverage: null })).toBe(2);
+  });
+
+  it('a mission without rooms yet loads nothing; the same rooms again after it do', async () => {
+    const { send, kitchen } = await setup();
+    expect(await send({ last_cleaned_rooms: null, room_coverage: null })).toBe(1);
+    expect(await send(kitchen)).toBe(2);
+  });
+});
+
 describe('mission end reloads the history for every user (B3)', () => {
   const withEvent = (state: string) => ({ ...st(state), entity_id: 'event.a_mission_completed' });
 
