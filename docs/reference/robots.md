@@ -39,7 +39,7 @@ The integration talks to iRobot robots in two ways, and the docs use its names f
 ³ On a map the integration has matched to the robot's position. → [How the map is drawn](../explanations/map.md)
 ⁴ Parts always; care tasks on a calendar with *Cleaning reminders* on in Roomba+ (off by default). → [Look after the robot](../guides/care.md#parts-and-care-tasks)
 ⁵ With Roomba+ 4.9, where the robot keeps a schedule. One run a weekday; the whole schedule switches off with **Schedule**, a single plan where the robot keeps on and off per plan. → [Plan cleanings](../guides/plans.md#change-a-plan)
-⁶ With Roomba+ 4.9. Each plan has its own switch; rooms of the plan's floor (4.9.0b5; before, only on a robot with one map), how often, pad wetness and name change here too. → [Plan cleanings](../guides/plans.md#change-a-plan)
+⁶ With Roomba+ 4.9. Each plan has its own switch; rooms of the plan's floor, how often, pad wetness and name change here too. → [Plan cleanings](../guides/plans.md#change-a-plan)
 
 Which options a run offers — mode, two passes, suction (Prime, Roomba+ 4.8 or later), pad wetness, smart scrub — also comes from the robot. → [Clean rooms](../guides/clean-rooms.md#options-for-this-run)
 
@@ -65,6 +65,6 @@ The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — 
 | 4.6 | How long a run will take, before the start; the room order while the robot cleans |
 | 4.7 | The room map lies on your theme's card colour |
 | 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms; **Later** for a check the robot asked for, and Care knows whether cleaning reminders are on; **As set** 1× or 2× in the clean dialog; on Prime a suction for a run, picked on Roomba+'s select; the robot's error with its name in your language and, on Prime, what to do |
-| 4.9 | The plans as data — what each cleans and how often — and changing them in the Plan tab; from 4.9.0b2 whose robot a plan is and the Prime pad wetness for a run; from 4.9.0b5 plan rooms by id on every floor, the suction with the start, and a Classic mission marked when the robot ended it on a low battery; from 4.9.0b6 when a Classic robot takes a new mission again; from 4.9.0b7 a start that waits for the battery, with Cancel; smart scrub only where the robot can |
+| 4.9 | The plans as data — what each cleans and how often — and changing them in the Plan tab; whose robot a plan is; plan rooms by id on every floor; the suction and the Prime pad wetness with the start; a Classic mission marked when the robot ended it on a low battery; when a Classic robot takes a new mission again; a start that waits for the battery, with Cancel; smart scrub only where the robot can |
 
 Home Assistant **2025.5** or later.

@@ -207,6 +207,8 @@ class RoombaPlusCard extends HTMLElement {
   private prevMissionActive = '';   // tracks binary_sensor.*_mission_active across updates
   /** v3.1 (B3): last state of `event.*_mission_completed`. */
   private prevMissionCompleted: string | null = null;
+  /** v3.4.1: the last mission's rooms and coverage on the vacuum. */
+  private prevCleanedRooms: string | null = null;
   /** v3.1 (B7): a configuration the card cannot show — said in the card,
    *  not thrown (HA would replace the whole card with a red box). */
   private configError: string | null = null;
@@ -385,6 +387,7 @@ class RoombaPlusCard extends HTMLElement {
     this._hass = hass;
 
     this.detectMissionEnd(hass);
+    this.detectLateReport(hass);
     if (this.runs.size) this.advanceRuns();
 
     // Initial history load
@@ -434,6 +437,28 @@ class RoombaPlusCard extends HTMLElement {
       if (this.prevVacuumState === 'cleaning' && vacState === 'docked') this.loadHistory();
       this.prevVacuumState = vacState;
     }
+  }
+
+  /**
+   * v3.4.1: iRobot's cloud files which rooms a mission cleaned, and how much
+   * of each, minutes after its end — after the reload above. The vacuum's
+   * attributes change when Roomba+ has it, so the history loads again then.
+   * Not `roomba_plus_mission_reported` (Roomba+ 4.9): a bus event reaches
+   * admins only.
+   *
+   * During a mission and while Home Assistant starts the attributes are
+   * missing: that says nothing, so the last value stays. An empty report is
+   * remembered but loads nothing, so the same rooms again after it count as
+   * new.
+   */
+  private detectLateReport(hass: HomeAssistant): void {
+    const attrs = hass.states[this.activeRobot]?.attributes;
+    if (!attrs || !('last_cleaned_rooms' in attrs)) return;
+    const rooms = attrs.last_cleaned_rooms;
+    const now = JSON.stringify([rooms ?? null, attrs.room_coverage ?? null]);
+    const changed = this.prevCleanedRooms !== null && now !== this.prevCleanedRooms;
+    this.prevCleanedRooms = now;
+    if (changed && Array.isArray(rooms) && rooms.length > 0) this.loadHistory();
   }
 
   /** v3.1 (B1): render once in the next microtask, however many state
@@ -486,6 +511,7 @@ class RoombaPlusCard extends HTMLElement {
     this.prevVacuumState   = '';
     this.prevMissionActive = '';
     this.prevMissionCompleted = null;
+    this.prevCleanedRooms = null;
     this.alertsVisible     = false;
     this.lastAlertHtml     = '';
     // v3.0.3 (C5) / v3.1: errors and running calls belong to the robot they

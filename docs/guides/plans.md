@@ -57,8 +57,6 @@ A Prime plan opened shows more:
 
 A **new** Prime plan is made by Roomba+ from one of your plans and runs as often as **How often** says (weekly unless you pick otherwise). Pick its rooms in the editor: those of a floor one of your plans has rooms on, and once one is picked, those of its floor. Each room cleans as it does in another of your plans, where there is one. Without rooms picked, it cleans what that plan cleans, with that plan's settings — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
 
-With Roomba+ 4.9.0b4 or earlier, Roomba+ does not give the card the rooms' ids, and finds a room sent by name on the plan's floor by its number — with several maps that could be a different room. The card then adds rooms only on a robot with one map, zones only those a plan already has, and with several Prime robots only to this robot's own plans; an added room takes its settings from another of your plans with that room, and the card sends the plan's wetness again so it gets that too.
-
 ## Quiet hours
 
 **Applies to:** Prime.
@@ -79,8 +77,6 @@ The card reads the plans from the robot's schedule calendar — their days and t
 
 ## Several Prime robots
 
-**Applies to:** Prime robots in one iRobot home; the fallback below, any two Prime robots in Home Assistant with Roomba+ 4.9.0b1.
+**Applies to:** Prime robots in one iRobot home, with Roomba+ 4.9 or later.
 
-The iRobot cloud keeps the plans per home, and the Plan tab of each robot shows the plans of the whole home. Where Roomba+ can prove that a plan is another robot's (4.9.0b2 or later), the plan says so — *Belongs to Upstairs*, where that robot is in Roomba+ too — and is changed and switched only on that robot's card; Roomba+ refuses the change from another, and no longer gives this robot a switch for it. Every other plan — this robot's, the home's, or one Roomba+ cannot place — opens as usual, as Roomba+ allows; a plan on another robot's map is offered no rooms to add (with 4.9.0b4 or earlier, rooms are added only to this robot's own plans). **New plan** shows once one plan is surely this robot's: Roomba+ makes a new plan from one of the robot's own plans where it can, never from another robot's.
-
-With Roomba+ 4.9.0b1 the card cannot tell whose a plan is. With more than one Prime robot in Home Assistant it then only shows the plans and says so: change them in the iRobot app, where each plan has its robot. The card cannot see which iRobot home a robot is in, so this also holds for two Prime robots in different homes.
+The iRobot cloud keeps the plans per home, and the Plan tab of each robot shows the plans of the whole home. Where Roomba+ can prove that a plan is another robot's, the plan says so — *Belongs to Upstairs*, where that robot is in Roomba+ too — and is changed and switched only on that robot's card; Roomba+ refuses the change from another, and no longer gives this robot a switch for it. Every other plan — this robot's, the home's, or one Roomba+ cannot place — opens as usual, as Roomba+ allows; a plan on another robot's map is offered no rooms to add. **New plan** shows once one plan is surely this robot's: Roomba+ makes a new plan from one of the robot's own plans where it can, never from another robot's.
