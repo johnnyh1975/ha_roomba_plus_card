@@ -14,7 +14,7 @@ entity: vacuum.downstairs
 | Option | In the editor | Values | Default | What it does |
 |---|---|---|---|---|
 | `entity` | Robot | `vacuum.*` | — | The robot (a `vacuum.*` entity of the Roomba+ integration). Required, unless `entities` is given. |
-| `entities` | Several robots | list of `vacuum.*` | — | Several robots. The card gets a robot switcher and a **Household summary**. This list replaces `entity` — include the robot from `entity` in it. |
+| `entities` | Several robots | list of `vacuum.*` | — | Several robots. The card gets a robot switcher and a view of **All robots**. This list replaces `entity` — include the robot from `entity` in it. |
 | `default_tab` | Tab shown first | `map`, `history`, `health`, `plan`, `settings`, `none` | Map where the robot has a map, else History | The tab the card opens on. `none` starts folded: only the header and the tab bar. |
 | `area_unit` | Display › Area unit | `auto`, `m2`, `sqft` | `auto` | Unit for areas. `auto` follows the unit system of Home Assistant. |
 | `care_time_unit` | Display › Care: time left in | `hours`, `days` | `hours` | Parts counted in hours of use (filter, brushes on Classic) in the Care tab: as hours left, or as days left, worked out from how many hours the robot runs a day since the part was last replaced. A part replaced less than three days ago takes the average of the others; with no rate at all it stays in hours. → [Care](../guides/care.md) |

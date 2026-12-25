@@ -202,3 +202,14 @@ describe('v2.2.0 F4 — openReplay lifecycle', () => {
     expect(patch.openReplay).toBeNull();
   });
 });
+
+describe('panels of the last run (3.5)', () => {
+  it('a day opening or closing takes its own panels along, not the last run\'s', () => {
+    const state = baseState({ openDay: '2026-12-24', openReplay: { nMssn: 1, at: 'last' }, openMissionMap: { recordId: 'x', at: 'day' }, openExplain: { missionId: 'y' } });
+    for (const patch of [clickReducer('close-day', state), clickReducer('heatmap-cell', state, { date: '2026-12-23' }), clickReducer('heatmap-cell', state, { date: '2026-12-24' })]) {
+      expect(patch.openReplay).toEqual({ nMssn: 1, at: 'last' });
+      expect(patch.openMissionMap).toBeNull();
+      expect(patch.openExplain).toBeNull();
+    }
+  });
+});

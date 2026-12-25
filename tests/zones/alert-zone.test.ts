@@ -1,6 +1,10 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderAlertZone, hasAlertForTab, collectAlerts } from '../../src/zones/alert-zone';
+import { renderAlertZone as template, hasAlertForTab, collectAlerts } from '../../src/zones/alert-zone';
 import { makeHass, defaultCaps, baseConfig, st } from '../helpers';
+import { toHtml } from '../lit-string';
+
+const renderAlertZone = (...a: Parameters<typeof template>): string => toHtml(template(...a));
 
 const n = 'roomba';
 
@@ -472,4 +476,8 @@ describe('collectAlerts() — #33 bin alerts (field report @azrael-229, i7+)', (
   it('a ready robot raises nothing', () =>
     expect(texts({ [`binary_sensor.${n}_bin_full`]: st('off'), [`binary_sensor.${n}_bin_present`]: st('on'),
       [`sensor.${n}_readiness`]: st('ready') })).toEqual([]));
+});
+
+it('3.5: nothing to say is null, not an empty template — the card holds a note for 100 ms after it is gone', () => {
+  expect(template(makeHass({ [`vacuum.${n}`]: st('docked') }), baseConfig, defaultCaps, n)).toBeNull();
 });

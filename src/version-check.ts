@@ -16,7 +16,7 @@
  * Quiet by design: anything unknown (no version, unparsable, request fails)
  * produces no notice — a false alarm would be worse than none.
  */
-import { esc } from './utils.js';
+import { html, nothing, TemplateResult } from 'lit-html';
 import { t } from './i18n/index.js';
 
 export const MIN_HA_VERSION = '2025.5.0';
@@ -36,6 +36,10 @@ export const SUCTION_PICK_FROM = '4.8.0';
  *  not touched; a room that only mops gets none. Older versions refuse
  *  the field as an unknown key. */
 export const SUCTION_WITH_START_FROM = '4.9.0b5';
+/** v3.5 (I37): from 4.9.1b6 Prime robots have the integration's
+ *  `skip_room` button, and one without it cannot skip. Before, the card
+ *  sends the command itself. */
+export const PRIME_SKIP_BUTTON_FROM = '4.9.1b6';
 /** v3.3 (M7): the newest Roomba+ REST API version this card reads
  *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
  *  A higher one changed something a reader can trip over. */
@@ -107,13 +111,13 @@ function shortVersion(v: string): string {
   return v.replace(/^(\d+\.\d+)\.0$/, '$1');
 }
 
-/** Compact notice at the top of the card; '' when nothing is below minimum. */
-export function renderVersionNotice(problems: VersionProblem[], lang: string): string {
-  if (problems.length === 0) return '';
+/** Compact notice at the top of the card; nothing when all is new enough. */
+export function renderVersionNotice(problems: VersionProblem[], lang: string): TemplateResult | typeof nothing {
+  if (problems.length === 0) return nothing;
   const lines = problems.map(p => t(lang,
     p.component === 'ha' ? 'card.versionNoticeHa' : 'card.versionNoticeIntegration',
-    { need: esc(shortVersion(p.need)), have: esc(p.have) }));
-  return `<div class="rpc-version-notice" role="status">⚠ ${lines.join('<br>')}</div>`;
+    { need: shortVersion(p.need), have: p.have }));
+  return html`<div class="rpc-version-notice" role="status">⚠ ${lines.map((l, i) => html`${i ? html`<br>` : nothing}${l}`)}</div>`;
 }
 
 /** Minimal websocket surface this module needs. */

@@ -8,8 +8,7 @@
  * Assistant. Icons are decoration: always `aria-hidden`, the text next to
  * them carries the meaning.
  */
-import { html, TemplateResult } from 'lit-html';
-import { esc } from './utils.js';
+import { html, nothing, TemplateResult } from 'lit-html';
 import { mdiToEmoji } from './const.js';
 
 export function haIconAvailable(): boolean {
@@ -23,13 +22,6 @@ export function icon(mdi: string, emoji: string, cls = 'rpc-icon'): TemplateResu
     : html`<span class=${cls} aria-hidden="true">${emoji}</span>`;
 }
 
-/** The same for the zones still built as strings. */
-export function iconHtml(mdi: string, emoji: string, cls = 'rpc-icon'): string {
-  return haIconAvailable()
-    ? `<ha-icon class="${esc(cls)}" icon="${esc(mdi)}" aria-hidden="true"></ha-icon>`
-    : `<span class="${esc(cls)}" aria-hidden="true">${emoji}</span>`;
-}
-
 /** Battery icon in steps of ten, as HA draws it. */
 export function batteryMdi(level: number, charging: boolean): string {
   const step = Math.round(Math.max(0, Math.min(100, level)) / 10) * 10;
@@ -40,12 +32,12 @@ export function batteryMdi(level: number, charging: boolean): string {
 }
 
 /** A room's icon (an `mdi:` name from the integration) before its name:
- *  `ha-icon` in Home Assistant, the matching emoji elsewhere, followed by a
- *  space; '' without an icon. Hidden from screen readers — the name follows. */
-export function roomIconHtml(mdi: unknown, fallbackEmoji = ''): string {
+ *  `ha-icon` in Home Assistant, the matching emoji elsewhere; nothing
+ *  without an icon. Hidden from screen readers — the name follows. */
+export function roomIcon(mdi: unknown): TemplateResult | typeof nothing {
   if (typeof mdi === 'string' && /^mdi:[a-z0-9-]+$/.test(mdi) && haIconAvailable()) {
-    return `<ha-icon class="rpc-room-icon" icon="${esc(mdi)}" aria-hidden="true"></ha-icon> `;
+    return html`<ha-icon class="rpc-room-icon" icon=${mdi} aria-hidden="true"></ha-icon>`;
   }
-  const emoji = mdiToEmoji(mdi, fallbackEmoji);
-  return emoji ? `<span aria-hidden="true">${emoji}</span> ` : '';
+  const emoji = mdiToEmoji(mdi, '');
+  return emoji ? html`<span aria-hidden="true">${emoji}</span>` : nothing;
 }

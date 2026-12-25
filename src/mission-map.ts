@@ -1,5 +1,5 @@
+import { html, svg, TemplateResult } from 'lit-html';
 import { MissionMapPayload } from './types.js';
-import { esc } from './utils.js';
 import { t } from './i18n/index.js';
 
 /**
@@ -123,7 +123,7 @@ export function buildMissionMapGeometry(payload: MissionMapPayload): MissionMapG
 }
 
 /**
- * Assemble the geometry into an inline SVG string. Pure — no DOM access.
+ * The geometry as an inline SVG template.
  *
  * v2.4.0 MISSION-MAP-ROTATE-PARITY: optional `rotate` (0/90/180/270,
  * clockwise) mirrors the integration's own `?rotate=` query param on
@@ -136,26 +136,22 @@ export function buildMissionMapGeometry(payload: MissionMapPayload): MissionMapG
  * around the viewBox centre — lossless, and no change to
  * buildMissionMapGeometry()'s point/polygon math at all.
  */
-export function renderMissionMapSvg(payload: MissionMapPayload, rotate: 0 | 90 | 180 | 270 = 0, lang = 'en'): string {
+export function renderMissionMapSvg(payload: MissionMapPayload, rotate: 0 | 90 | 180 | 270 = 0, lang = 'en'): TemplateResult {
   const geo = buildMissionMapGeometry(payload);
   if (geo.empty) {
-    return `<div class="rpc-map-panel rpc-explain-panel--muted">${t(lang, 'missionMap.noData')}</div>`;
+    return html`<div class="rpc-map-panel rpc-explain-panel--muted">${t(lang, 'missionMap.noData')}</div>`;
   }
-  const roomPolys = geo.rooms
-    .map(r => `<polygon class="rpc-map-room" points="${esc(r.points)}"><title>${esc(r.name)}</title></polygon>`)
-    .join('');
-  const dots = geo.points
-    .map(p => `<circle class="rpc-map-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}"/>`)
-    .join('');
+  // The dots as one path, not one element each: a mission can have
+  // thousands of points. A round-capped line of no length is a dot.
+  const r = geo.points[0]?.r ?? 0;
+  const d = geo.points.map(p => `M${p.x.toFixed(1)} ${p.y.toFixed(1)}h0`).join('');
   const center = SVG_SIZE / 2;
-  const content = `${roomPolys}${dots}`;
-  const rotated = rotate !== 0
-    ? `<g transform="rotate(${rotate} ${center} ${center})">${content}</g>`
-    : content;
-  return `
+  const content = svg`${geo.rooms.map(room => svg`<polygon class="rpc-map-room" points=${room.points}><title>${room.name}</title></polygon>`)}
+    <path class="rpc-map-dots" stroke-width=${(2 * r).toFixed(1)} d=${d}/>`;
+  return html`
     <div class="rpc-map-panel">
-      <svg class="rpc-map-svg" viewBox="0 0 ${SVG_SIZE} ${SVG_SIZE}" width="${SVG_SIZE}" height="${SVG_SIZE}" role="img" aria-label="${t(lang, 'aria.missionMapLabel')}">
-        ${rotated}
+      <svg class="rpc-map-svg" viewBox="0 0 ${SVG_SIZE} ${SVG_SIZE}" width=${SVG_SIZE} height=${SVG_SIZE} role="img" aria-label=${t(lang, 'aria.missionMapLabel')}>
+        ${rotate !== 0 ? svg`<g transform="rotate(${rotate} ${center} ${center})">${content}</g>` : content}
       </svg>
     </div>`;
 }

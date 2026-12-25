@@ -81,6 +81,13 @@ export interface ClickPayload {
   dayMissionsForDate?: unknown | null;
 }
 
+/** v3.5: a day opens, changes or closes — its panels go with it; what is
+ *  open under the last run stays. */
+function dayPanelsClosed(state: ClickState): Pick<ClickState, 'openExplain' | 'openReplay' | 'openMissionMap'> {
+  const kept = (p: unknown) => (p as { at?: string } | null)?.at === 'last' ? p : null;
+  return { openExplain: kept(state.openExplain), openReplay: kept(state.openReplay), openMissionMap: kept(state.openMissionMap) };
+}
+
 /**
  * Compute the state patch for a pure click key. v3.2: room taps are not
  * here any more — they go into the clean draft (clean-draft.ts) in the shell.
@@ -119,7 +126,7 @@ export function clickReducer(key: PureClickKey, state: ClickState, payload: Clic
       return { openMaintPopover: null };
 
     case 'close-day':
-      return { openDay: null, dayMissions: null, openDaySummary: null, openExplain: null, openReplay: null, openMissionMap: null };
+      return { openDay: null, dayMissions: null, openDaySummary: null, ...dayPanelsClosed(state) };
 
     case 'settings-toggle':
       return { settingsPanelOpen: !state.settingsPanelOpen };
@@ -132,7 +139,7 @@ export function clickReducer(key: PureClickKey, state: ClickState, payload: Clic
       // mutually exclusive.
       return {
         historyTab: payload.historyTab as 'calendar' | 'coverage',
-        openDay: null, dayMissions: null, openDaySummary: null, openExplain: null, openReplay: null, openMissionMap: null,
+        openDay: null, dayMissions: null, openDaySummary: null, ...dayPanelsClosed(state),
       };
 
     case 'bar': {
@@ -149,15 +156,13 @@ export function clickReducer(key: PureClickKey, state: ClickState, payload: Clic
     case 'heatmap-cell': {
       const date = payload.date!;
       if (state.openDay === date) {
-        return { openDay: null, dayMissions: null, openDaySummary: null, openExplain: null, openReplay: null, openMissionMap: null };
+        return { openDay: null, dayMissions: null, openDaySummary: null, ...dayPanelsClosed(state) };
       }
       return {
         openDay: date,
         openDaySummary: payload.daySummaryForDate ?? null,
         dayMissions: payload.dayMissionsForDate ?? null,
-        openExplain: null,
-        openReplay: null,
-        openMissionMap: null,
+        ...dayPanelsClosed(state),
       };
     }
   }

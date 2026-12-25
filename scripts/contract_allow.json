@@ -3,5 +3,12 @@
     "sensor:battery": "The battery sensor has no translation_key (HA's device_class name); found by suffix or device_class (registry.ts).",
     "sensor:battery_level": "Pre-4.0 object id of the battery sensor on migrated installs (entity-ids.ts batterySensorId fallback)."
   },
-  "services": {}
+  "services": {},
+  "fields": {
+    "create_schedule.allow_same_day": "Asked for with integration PR #315; sent only where /schedules says same_day_gap_h.",
+    "update_schedule.allow_same_day": "As above."
+  },
+  "schedules": {
+    "same_day_gap_h": "Card request I36, with integration PR #315; absent reads as one cleaning a day."
+  }
 }

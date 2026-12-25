@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from 'vitest';
-import { batteryMdi, roomIconHtml, iconHtml, icon, haIconAvailable } from '../src/icons';
+import { batteryMdi, roomIcon, icon, haIconAvailable } from '../src/icons';
 import { toHtml } from './lit-string';
 
 describe('icons (U37)', () => {
@@ -18,9 +18,8 @@ describe('icons (U37)', () => {
     const span = toHtml(icon('mdi:play', '▶'));
     expect(span).toMatch(/<span[^>]*aria-hidden="true"[^>]*>▶<\/span>/);
     expect(span).toContain('class="rpc-icon"');
-    expect(iconHtml('mdi:play', '▶')).toBe('<span class="rpc-icon" aria-hidden="true">▶</span>');
-    expect(roomIconHtml('mdi:fridge')).toBe('<span aria-hidden="true">🧊</span> ');
-    expect(roomIconHtml(undefined)).toBe('');
+    expect(toHtml(roomIcon('mdi:fridge'))).toBe('<span aria-hidden="true">🧊</span>');
+    expect(toHtml(roomIcon(undefined))).toBe('');
   });
 
   describe('inside Home Assistant (ha-icon defined)', () => {
@@ -30,9 +29,8 @@ describe('icons (U37)', () => {
       const el = toHtml(icon('mdi:play', '▶'));
       expect(el).toMatch(/<ha-icon[^>]*icon="mdi:play"/);
       expect(el).toContain('aria-hidden="true"');
-      expect(iconHtml('mdi:play', '▶')).toContain('icon="mdi:play"');
-      expect(roomIconHtml('mdi:fridge')).toContain('<ha-icon class="rpc-room-icon" icon="mdi:fridge"');
-      expect(roomIconHtml('javascript:alert(1)')).not.toContain('ha-icon');
+      expect(toHtml(roomIcon('mdi:fridge'))).toMatch(/<ha-icon[^>]*icon="mdi:fridge"/);
+      expect(toHtml(roomIcon('javascript:alert(1)'))).not.toContain('ha-icon');
     });
   });
 });

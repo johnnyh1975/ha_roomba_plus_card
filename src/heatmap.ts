@@ -1,6 +1,7 @@
+import { html, svg, nothing, TemplateResult, SVGTemplateResult } from 'lit-html';
 import { DaySummary } from './types.js';
 import { t, WEEKDAY_LABELS_SHORT } from './i18n/index.js';
-import { esc, humanizeSlug } from './utils.js';
+import { capital, humanizeSlug } from './utils.js';
 
 // ── Heatmap cell colours (semantic — intentionally not theme-variable mapped)
 // These are data-meaning colours, not brand colours. They must be consistent
@@ -30,7 +31,8 @@ const RESULT_MARK: Record<string, string> = { stuck: '✕', error: '!' };
 /** A mission or day result in words (v3.1, C19: no raw slugs on screen). */
 export function missionResultText(result: string, lang: string): string {
   if (result === 'completed' || result === 'stuck_and_resumed') return t(lang, 'aria.resultCompleted');
-  if (result === 'stuck' || result === 'stuck_and_abandoned' || result === 'blocked_timeout') return t(lang, 'aria.resultStuck');
+  if (result === 'blocked_timeout') return t(lang, 'history.neverStarted');
+  if (result === 'stuck' || result === 'stuck_and_abandoned') return t(lang, 'aria.resultStuck');
   if (result === 'cancelled' || result === 'cancelled_by_user') return t(lang, 'aria.resultCancelled');
   if (result === 'error' || result.startsWith('error_')) return t(lang, 'aria.resultError');
   return humanizeSlug(result);
@@ -48,13 +50,13 @@ const COLOURS: Record<string, string> = {
 // ── Compact cell constants — fixed pixel geometry, no CSS scaling ────────────
 // The SVG has explicit width/height attributes so it renders at exactly this
 // size and never stretches to fill the card width. Width at 7 cols:
-//   label_col + 7 × cellSize + 6 × cellGap = 20 + 7×24 + 6×2 = 20+168+12 = 200px
+//   label_col + 7 × cellSize + 6 × cellGap = 28 + 7×24 + 6×2 = 28+168+12 = 208px
 // v1.5.0: CELL 16→24, LABEL_COL 18→20, HEADER_H 16→18 for improved readability
 // and touch target size (28×28px vs previous 18×18px). Week-start dates added
 // to label column to justify the 20px reservation.
 const CELL      = 24;   // px — visible cell square (was 16)
 const CELL_GAP  = 2;    // px — gap between cells
-const LABEL_COL = 20;   // px — left column for week-start day labels (was 18)
+const LABEL_COL = 28;   // px — left column: week-start day and month (v3.5; was 20)
 const HEADER_H  = 18;   // px — height of the day-header row (was 16)
 const STEP      = CELL + CELL_GAP;
 
@@ -68,6 +70,13 @@ function formatDate(date: Date, locale: string): string {
 /** Local-time ISO date (YYYY-MM-DD). Never use toISOString() — that's UTC and breaks for UTC+ users. */
 function isoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Noon of a calendar day (today without one): days are counted from here,
+ *  and noon exists on every day a clock change shortens. */
+function dayDate(key?: string): Date {
+  const m = key ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : new Date();
 }
 
 /**
@@ -110,13 +119,14 @@ export function renderHeatmap(
   showDirtDensity = false,   // F16: modulate cell opacity by relative_to_baseline
   lang = 'en',
   firstDay = 1,              // v3.0.1 #30: JS day index of the first column (1 = Monday)
-): string {
+  todayKey?: string,         // v3.5: today in Home Assistant's time zone (YYYY-MM-DD)
+): TemplateResult {
   // Build date map
   const byDate = new Map<string, DaySummary>();
   for (const s of summaries) byDate.set(s.date, s);
 
   // Build grid: oldest top-left, today bottom-right, aligned to firstDay
-  const today = new Date();
+  const today = dayDate(todayKey);
   const startDate = new Date(today);
   startDate.setDate(today.getDate() - (days - 1));
   const dow = (startDate.getDay() - firstDay + 7) % 7; // column of startDate
@@ -137,75 +147,71 @@ export function renderHeatmap(
   const W = svgW();
   const H = svgH(numWeeks);
   const dayLabels = columnLabels(lang, firstDay);
-
-  // SVG has explicit width/height — renders at natural size, no CSS stretching
-  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="grid" aria-label="${t(lang, 'aria.heatmapLabel')}">`;
-
-  // Day column headers — compact, centred into each column
-  for (let d = 0; d < 7; d++) {
-    const x = LABEL_COL + d * STEP + CELL / 2;
-    svg += `<text x="${x}" y="13" text-anchor="middle" font-size="9" fill="var(--secondary-text-color, #9ca3af)" font-family="inherit">${dayLabels[d]}</text>`;
-  }
+  const todayIso = isoDate(today);
 
   // Cells — v3.1 (U31, U36, C19): a grid of rows (WAI-ARIA grid), one day
   // in the Tab order (the newest; the card's keydown handler moves with the
   // arrow keys), labels in the user's language, and the result as a symbol
   // as well as a colour.
   const focusDate = cells.length ? isoDate(cells[cells.length - 1].date) : '';
-  for (let week = 0; week < numWeeks; week++) {
-    svg += `<g role="row">`;
-    for (const cell of cells.filter(c => c.row === week)) {
-      const x = LABEL_COL + cell.col * STEP;
-      const y = HEADER_H + cell.row * STEP;
-      const result = cell.summary?.result ?? 'none';
-      const colour = COLOURS[result] ?? COLOURS.none;
-      const total  = cell.summary?.total ?? 0;
+  const month = (d: Date) => d.toLocaleDateString(locale, { month: 'short' });
 
-      const date = formatDate(cell.date, locale);
-      const label = total === 0
-        ? t(lang, 'aria.dayNoMissions', { date })
-        : t(lang, 'aria.dayMissions', { date, count: total, result: resultName(String(result), lang) });
+  const cellSvg = (cell: typeof cells[number]): SVGTemplateResult => {
+    const x = LABEL_COL + cell.col * STEP;
+    const y = HEADER_H + cell.row * STEP;
+    const result = String(cell.summary?.result ?? 'none');
+    const total  = cell.summary?.total ?? 0;
+    const iso    = isoDate(cell.date);
+    const date   = formatDate(cell.date, locale);
+    const label  = total === 0
+      ? t(lang, 'aria.dayNoMissions', { date })
+      : t(lang, 'aria.dayMissions', { date, count: total, result: resultName(result, lang) });
+    // F16 — dirt density opacity modulation (0.5–1.0, never invisible).
+    const ratio   = showDirtDensity ? cell.summary?.relative_to_baseline : null;
+    const opacity = ratio != null ? Math.min(1.0, Math.max(0.5, 0.5 + ratio / 4)).toFixed(2) : nothing;
+    // U36: stuck and error carry a mark — red and green alone are one
+    // colour for about 8 % of men.
+    const mark = RESULT_MARK[result];
+    const dots = total > 1 ? Array.from({ length: Math.min(total, 3) }, (_, i) => i) : [];
+    // The first rect is an invisible touch target, 2px larger on each side.
+    return svg`<g role="gridcell" aria-label=${label} aria-current=${iso === todayIso ? 'date' : nothing} data-date=${iso} data-result=${result} data-total=${total} tabindex=${iso === focusDate ? '0' : '-1'} style="cursor:pointer">
+      <rect x=${x - 2} y=${y - 2} width=${CELL + 4} height=${CELL + 4} fill="transparent" rx="4"/>
+      <rect x=${x} y=${y} width=${CELL} height=${CELL} fill=${COLOURS[result] ?? COLOURS.none} rx="3" opacity=${opacity}/>
+      ${iso === todayIso ? svg`<rect class="rpc-cal-today" x=${x + 1} y=${y + 1} width=${CELL - 2} height=${CELL - 2} rx="2.5" fill="none"/>` : nothing}
+      ${mark ? svg`<text x=${x + CELL / 2} y=${y + CELL / 2 + 4} text-anchor="middle" font-size="11" font-weight="700" fill="#fff" aria-hidden="true">${mark}</text>` : nothing}
+      ${dots.map(i => svg`<circle cx=${x + CELL - 4 - i * 5} cy=${y + CELL - 3} r="2" fill="rgba(255,255,255,0.75)"/>`)}
+    </g>`;
+  };
 
-      // Week-start date label in LABEL_COL (day of month, right-aligned)
-      if (cell.col === 0) {
-        svg += `<text x="${LABEL_COL - 3}" y="${y + CELL / 2 + 3}" text-anchor="end" font-size="9" fill="var(--secondary-text-color, #9ca3af)" font-family="inherit" aria-hidden="true">${cell.date.getDate()}</text>`;
-      }
+  // v3.5 (V4): the week's first day, with its month in the first week and
+  // where the month changes — a bare day number said nothing about which.
+  const weekLabel = (week: number): SVGTemplateResult | typeof nothing => {
+    const first = cells.find(c => c.row === week && c.col === 0);
+    if (!first) return nothing;
+    const before = cells.find(c => c.row === week - 1 && c.col === 0);
+    const named = !before || before.date.getMonth() !== first.date.getMonth();
+    const y = HEADER_H + week * STEP;
+    const day = svg`<text class="rpc-cal-label" x=${LABEL_COL - 4} y=${y + (named ? CELL - 3 : CELL / 2 + 3)} text-anchor="end" font-size="9" aria-hidden="true">${first.date.getDate()}</text>`;
+    return named
+      ? svg`<text class="rpc-cal-label rpc-cal-month" x=${LABEL_COL - 4} y=${y + 10} text-anchor="end" font-size="9" aria-hidden="true">${month(first.date)}</text>${day}`
+      : day;
+  };
 
-      // F16 — dirt density opacity modulation (0.5–1.0, never invisible).
-      let opacityAttr = '';
-      if (showDirtDensity && cell.summary?.relative_to_baseline != null) {
-        const ratio   = cell.summary.relative_to_baseline;
-        const opacity = Math.min(1.0, Math.max(0.5, 0.5 + ratio / 4));
-        opacityAttr   = ` opacity="${opacity.toFixed(2)}"`;
-      }
+  return html`<svg width=${W} height=${H} viewBox="0 0 ${W} ${H}" role="grid" aria-label=${t(lang, 'aria.heatmapLabel')}>
+    ${dayLabels.map((l, d) => svg`<text class="rpc-cal-label" x=${LABEL_COL + d * STEP + CELL / 2} y="13" text-anchor="middle" font-size="9">${l}</text>`)}
+    ${Array.from({ length: numWeeks }, (_, week) => svg`<g role="row">${weekLabel(week)}${cells.filter(c => c.row === week).map(cellSvg)}</g>`)}
+  </svg>`;
+}
 
-      const iso = isoDate(cell.date);
-      svg += `<g role="gridcell" aria-label="${esc(label)}" data-date="${iso}" data-result="${esc(String(result))}" data-total="${total}" tabindex="${iso === focusDate ? 0 : -1}" style="cursor:pointer">`;
-      // Invisible touch target (2px larger each side than cell)
-      svg += `<rect x="${x - 2}" y="${y - 2}" width="${CELL + 4}" height="${CELL + 4}" fill="transparent" rx="4"/>`;
-      svg += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="${colour}" rx="3"${opacityAttr}/>`;
-      // U36: stuck and error carry a mark — red and green alone are one
-      // colour for about 8 % of men.
-      const mark = RESULT_MARK[String(result)];
-      if (mark) {
-        svg += `<text x="${x + CELL / 2}" y="${y + CELL / 2 + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" aria-hidden="true">${mark}</text>`;
-      }
-      // Multi-mission dot indicators (up to 3 dots, bottom edge)
-      if (total > 1) {
-        const dots = Math.min(total, 3);
-        for (let i = 0; i < dots; i++) {
-          const dx = x + CELL - 4 - i * 5;
-          const dy = y + CELL - 3;
-          svg += `<circle cx="${dx}" cy="${dy}" r="2" fill="rgba(255,255,255,0.75)"/>`;
-        }
-      }
-      svg += `</g>`;
-    }
-    svg += `</g>`;
-  }
-
-  svg += `</svg>`;
-  return svg;
+/** v3.5 (V4): what the colours mean — only those the calendar shows. */
+export function renderCalendarLegend(summaries: DaySummary[], days: number, lang = 'en', todayKey?: string): TemplateResult | typeof nothing {
+  const from = dayDate(todayKey);
+  from.setDate(from.getDate() - (days - 1));
+  const first = isoDate(from);
+  const seen = new Set(summaries.filter(s => s.total > 0 && s.date >= first).map(s => String(s.result)));
+  const shown = ['completed', 'error', 'stuck', 'cancelled'].filter(r => seen.has(r));
+  if (!shown.length) return nothing;
+  return html`<ul class="rpc-cal-legend">${shown.map(r => html`<li><span class="rpc-cal-swatch" style="background:${COLOURS[r]}" aria-hidden="true">${RESULT_MARK[r] ?? ''}</span>${capital(resultName(r, lang), lang)}</li>`)}</ul>`;
 }
 
 /**
@@ -554,8 +560,8 @@ export function normalisedWifiFloor(raw: number): number {
   return raw <= 4 ? raw * 25 : raw;
 }
 
-export function renderSparkline(readings: number[], minVal: number): string {
-  if (!readings || readings.length === 0) return '';
+export function renderSparkline(readings: number[], minVal: number): TemplateResult | typeof nothing {
+  if (!readings || readings.length === 0) return nothing;
 
   // Sample down to at most 7 bars; never pad with zeros (would look like bad readings)
   const N = 7;
@@ -565,47 +571,27 @@ export function renderSparkline(readings: number[], minVal: number): string {
         readings[Math.round((i / (N - 1)) * (readings.length - 1))]);
 
   const maxVal = Math.max(...bars, 1);
-  const count  = bars.length;
   const barW   = 6;
   const gap    = 2;
-  const W      = count * barW + (count - 1) * gap;
+  const W      = bars.length * barW + (bars.length - 1) * gap;
   const H      = 16;
 
   // Colour by minimum signal: green ≥ 60, amber 40–59, red < 40
   const colour = minVal >= 60 ? 'var(--rpc-green)' : minVal >= 40 ? 'var(--rpc-amber)' : 'var(--rpc-red)';
 
-  let rects = '';
-  for (let i = 0; i < count; i++) {
-    const x    = i * (barW + gap);
-    const barH = Math.max(2, Math.round((bars[i] / maxVal) * H));
-    const y    = H - barH;
-    rects += `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" fill="${colour}" rx="1"/>`;
-  }
-
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0">${rects}</svg>`;
+  return html`<svg width=${W} height=${H} viewBox="0 0 ${W} ${H}" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0">${bars.map((v, i) => {
+    const barH = Math.max(2, Math.round((v / maxVal) * H));
+    return svg`<rect x=${i * (barW + gap)} y=${H - barH} width=${barW} height=${barH} fill=${colour} rx="1"/>`;
+  })}</svg>`;
 }
 
-export function renderSkeletonHeatmap(numWeeks = 4, lang = 'en', firstDay = 1): string {
+export function renderSkeletonHeatmap(numWeeks = 4, lang = 'en', firstDay = 1): TemplateResult {
   const W = svgW();
   const H = svgH(numWeeks);
   const dayLabels = columnLabels(lang, firstDay);
-
-  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
-  svg += `<style>@keyframes rpc-pulse{0%,100%{opacity:.35}50%{opacity:.7}}.rpc-skel{animation:rpc-pulse 1.5s ease-in-out infinite}</style>`;
-
-  for (let d = 0; d < 7; d++) {
-    const x = LABEL_COL + d * STEP + CELL / 2;
-    svg += `<text x="${x}" y="13" text-anchor="middle" font-size="9" fill="var(--secondary-text-color,#9ca3af)" font-family="inherit">${dayLabels[d]}</text>`;
-  }
-
-  for (let row = 0; row < numWeeks; row++) {
-    for (let col = 0; col < 7; col++) {
-      const x = LABEL_COL + col * STEP;
-      const y = HEADER_H + row * STEP;
-      svg += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="var(--rpc-grey-light, #e5e7eb)" rx="3" class="rpc-skel" style="animation-delay:${(row * 7 + col) * 30}ms"/>`;
-    }
-  }
-
-  svg += `</svg>`;
-  return svg;
+  const at = Array.from({ length: numWeeks * 7 }, (_, i) => ({ i, col: i % 7, row: Math.floor(i / 7) }));
+  return html`<svg width=${W} height=${H} viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    ${dayLabels.map((l, d) => svg`<text class="rpc-cal-label" x=${LABEL_COL + d * STEP + CELL / 2} y="13" text-anchor="middle" font-size="9">${l}</text>`)}
+    ${at.map(c => svg`<rect class="rpc-skel" x=${LABEL_COL + c.col * STEP} y=${HEADER_H + c.row * STEP} width=${CELL} height=${CELL} fill="var(--rpc-grey-light, #e5e7eb)" rx="3" style="animation-delay:${c.i * 30}ms"/>`)}
+  </svg>`;
 }

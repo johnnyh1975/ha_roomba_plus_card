@@ -1,8 +1,8 @@
+import { html, nothing, TemplateResult } from 'lit-html';
 import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
 import { errorRole, readinessRole } from '../robot-model.js';
 import { normalisedWifiFloor } from '../heatmap.js';
-import { esc } from '../utils.js';
 import { t, resolveLang } from '../i18n/index.js';
 
 /**
@@ -21,7 +21,7 @@ interface Alert {
   category: AlertCategory;
   /** v3.3: what the note is about, where the To-do list can say the same. */
   about?: 'bin';
-  /** v3.3: a further line (an error's what-to-do), already escaped. */
+  /** v3.3: a further line (an error's what-to-do). */
   action?: string;
   /** v3.3: iRobot's help article for an error, https only. */
   helpUrl?: string;
@@ -65,8 +65,8 @@ export function collectAlerts(
   // Roomba+ 4.8.0b4), `description` and `action`.
   const e = errorRole(hass, n, robot(hass, n));
   if (e.active) {
-    const label = e.title ? esc(e.title)
-      : e.code ? t(lang, 'alert.errorFallback', { code: esc(e.code) })
+    const label = e.title ? e.title
+      : e.code ? t(lang, 'alert.errorFallback', { code: e.code })
       : '';
     // v3.3: what it is and what to do, both — up to 3.2 only the first of
     // the two. With Roomba+ 4.8.0b4 these are our words where the app only
@@ -76,8 +76,8 @@ export function collectAlerts(
     alerts.push({
       priority: 1,
       text: label ? t(lang, 'alert.errorPrefixed', { label }) : t(lang, 'header.robotErrorCheckApp'),
-      subtext: sub ? esc(sub) : undefined,
-      action: action ? esc(action) : undefined,
+      subtext: sub ? sub : undefined,
+      action: action ? action : undefined,
       helpUrl: e.helpUrl ?? undefined,
       category: 'none',
     });
@@ -210,36 +210,30 @@ export function hasAlertForTab(
 }
 
 /**
- * Returns non-empty HTML string when an alert is active, empty string when clear.
- * Caller is responsible for the 100ms collapse debounce (see root card).
+ * The most important note, or null when there is none — no hidden element,
+ * which would draw the line between zones. The card keeps the last one for
+ * 100 ms, so a note does not flap (see the root card).
  */
 export function renderAlertZone(
   hass: HomeAssistant,
   config: CardConfig,
   caps: RobotCapabilities,
-  robotName: string
-): string {
-  if (config.show_alerts === false) return '';
-
+  robotName: string,
+): TemplateResult | null {
+  if (config.show_alerts === false) return null;
   const alerts = collectAlerts(hass, caps, robotName);
-
-  // Return '' (not a hidden div) so the Zone 5 empty-state causes zero DOM impact.
-  // A hidden-but-present div would trigger the .rpc-zone + .rpc-zone border rule on Zone 6.
-  if (alerts.length === 0) return '';
-
+  if (alerts.length === 0) return null;
   const top = alerts.sort((a, b) => a.priority - b.priority)[0];
-
-  return `
+  return html`
     <div class="rpc-zone rpc-zone5">
       <div class="rpc-alert-box" role="status">
         <span class="rpc-alert-icon" aria-hidden="true">⚠️</span>
         <div class="rpc-alert-content">
           <div class="rpc-alert-text">${top.text}</div>
-          ${top.subtext ? `<div class="rpc-alert-sub">${top.subtext}</div>` : ''}
-          ${top.action ? `<div class="rpc-alert-sub">${top.action}</div>` : ''}
-          ${top.helpUrl ? `<a class="rpc-alert-link" href="${esc(top.helpUrl)}" target="_blank" rel="noopener noreferrer">${t(resolveLang(hass.language), 'care.irobotHelp')}</a>` : ''}
+          ${top.subtext ? html`<div class="rpc-alert-sub">${top.subtext}</div>` : nothing}
+          ${top.action ? html`<div class="rpc-alert-sub">${top.action}</div>` : nothing}
+          ${top.helpUrl ? html`<a class="rpc-alert-link" href=${top.helpUrl} target="_blank" rel="noopener noreferrer">${t(resolveLang(hass.language), 'care.irobotHelp')}</a>` : nothing}
         </div>
       </div>
-    </div>
-  `;
+    </div>`;
 }

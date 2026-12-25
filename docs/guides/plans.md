@@ -57,11 +57,24 @@ A Prime plan opened shows more:
 
 A **new** Prime plan is made by Roomba+ from one of your plans and runs as often as **How often** says (weekly unless you pick otherwise). Pick its rooms in the editor: those of a floor one of your plans has rooms on, and once one is picked, those of its floor. Each room cleans as it does in another of your plans, where there is one. Without rooms picked, it cleans what that plan cleans, with that plan's settings — the editor says so, and after saving the card names the rooms (or says how many, where the integration has no names). A Prime home without any plan yet starts its first one in the iRobot app. While the plans are paused because someone is home, a new Prime plan is not part of that pause; the editor says so.
 
+### Two cleanings on one day (Classic i, s and j series)
+
+**Applies to:** i, s and j series, with a Roomba+ that offers it. Roomba+ 4.9 does not yet; there a day keeps one cleaning, as above.
+
+When a day you pick already has a cleaning, the editor names it and asks: **Keep both** or **Replace**. The two need at least three hours between them. Closer than that, the editor says to which cleaning, and only replacing it is left; a cleaning moved too close to another one of the same day can't be saved until its time changes.
+
 ## Quiet hours
 
 **Applies to:** Prime.
 
-The robot's quiet hours, as set in the iRobot app, below the plans. A window that is switched off is struck through. The card shows them; it does not change them.
+Below the plans: the daily window, the same one the iRobot app shows. **Change** opens its start and end; **Save** sends them. The line above the plans then says what was sent, and the window shows it. Roomba+ reads the window again within about 15 minutes; if the robot's account then says something else, that is shown. A window that is switched off is struck through. The card can change a window, not delete it.
+
+**Do not disturb** starts and stops the quiet mode right now. The robot does not report it, so the switch shows what was last sent from Home Assistant; until then it is a plain **Turn on**.
+
+Two things to know before you rely on them, and the card says them there too:
+
+- They are your iRobot account's: a change applies to all robots on it.
+- It is not confirmed that a robot keeps to them. One was seen cleaning during its quiet hours.
 
 ## Good times to clean
 

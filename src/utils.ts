@@ -1,13 +1,6 @@
 import type { HomeAssistant, HAState } from './types.js';
 import { t, resolveLang } from './i18n/index.js';
 
-/** HTML-escape a string before inserting into innerHTML */
-export function esc(s: unknown): string {
-  return String(s ?? '').replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c)
-  );
-}
-
 /** A link the card may open from an attribute: https only, so a value
  *  cannot put a `javascript:` or other scheme into an `href` (lit does not
  *  filter them). */
@@ -77,7 +70,7 @@ export function humanizeSlug(slug: string): string {
 }
 
 /** Display text for an entity's state, via HA's formatter when present.
- *  NOT escaped — callers pass the result through esc() like any other text. */
+ *  Plain text; lit escapes it where it is shown. */
 export function formatState(hass: HomeAssistant, entityId: string, state?: string): string {
   const obj = hass.states[entityId];
   const raw = state ?? obj?.state ?? '';
@@ -212,4 +205,34 @@ export function whenText(when: Date, locale: string, timeZone?: string, now = Da
   return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}, ${time}`;
 }
 
+/** v3.5: when a run was — "Today, 08:30", "Yesterday, 08:30", "Tuesday,
+ *  08:30" within the last week, else "Dec 3, 08:30"; in Home Assistant's
+ *  time zone, on the clock of the language. */
+export function pastText(when: Date, locale: string, timeZone?: string, now = Date.now()): string {
+  const ago = dayNumber(new Date(now), timeZone) - dayNumber(when, timeZone);
+  const fmt = (o: Intl.DateTimeFormatOptions) => {
+    try { return new Intl.DateTimeFormat(locale, { ...o, timeZone: timeZone || undefined }).format(when); }
+    catch { return new Intl.DateTimeFormat(undefined, o).format(when); }
+  };
+  let day: string;
+  try {
+    day = ago === 0 || ago === 1 ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-ago, 'day')
+      : ago > 1 && ago < 7 ? fmt({ weekday: 'long' })
+      : fmt({ month: 'short', day: 'numeric' });
+  } catch { day = fmt({ month: 'short', day: 'numeric' }); }
+  return `${capital(day, locale)}, ${timeText(when, locale, timeZone)}`;
+}
 
+/** The time of an instant in a time zone, on the clock of the language. */
+export function timeText(when: Date, locale: string, timeZone?: string): string {
+  const parts = (tz?: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).format(when);
+  let hhmm: string;
+  try { hhmm = parts(timeZone || undefined); } catch { hhmm = parts(undefined); }
+  return clock(hhmm, locale);
+}
+
+/** First letter as a capital, in the language's own way. */
+export function capital(text: string, locale?: string): string {
+  try { return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1); }
+  catch { return text.charAt(0).toUpperCase() + text.slice(1); }
+}

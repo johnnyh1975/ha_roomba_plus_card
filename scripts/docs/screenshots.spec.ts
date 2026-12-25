@@ -11,7 +11,7 @@ import { test, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as mdi from '@mdi/js';
-import { classicRows, classic900Rows, Variant900, primeRows, missionDays, HAZARDS, Row, DemoOptions, scheduleEvents, primeScheduleEvents, legacySchedules, primeSchedules } from './demo-home';
+import { classicRows, classic900Rows, Variant900, primeRows, missionDays, missionRecords, household, HAZARDS, Row, DemoOptions, scheduleEvents, primeScheduleEvents, legacySchedules, primeSchedules } from './demo-home';
 
 const ROOT = join(__dirname, '..', '..');
 const BUNDLE = join(ROOT, 'dist', 'roomba-plus-card.js');
@@ -84,7 +84,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
   const rows: Row[] = sc.robot900 ? classic900Rows(sc.robot900)
     : [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
-  await page.evaluate(({ rows, days, hazards, events, primeEvents, config, schedules }) => {
+  await page.evaluate(({ rows, days, records, household, hazards, events, primeEvents, config, schedules }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
       const dev = id.includes('upstairs') ? 'd2' : 'd1';
@@ -98,17 +98,18 @@ async function open(page: Page, sc: Scene): Promise<void> {
       services: { roomba_plus: { plan_clean: {}, clean_room: {} } },
       config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
       callService: async () => undefined,
-      callWS: async (m: { type: string; service?: string }) => {
+      callWS: async (m: { type: string; service?: string; entity_id?: string }) => {
         if (m.type === 'manifest/get') return { version: '4.7.0' };
         if (m.type === 'call_service' && m.service === 'plan_clean') {
           return { context: {}, response: { total_sec: 1680, end: new Date(Date.now() + 1680e3).toISOString(), rooms_without_estimate: [] } };
         }
-        return { config_entry_id: 'e1' };
+        return { config_entry_id: m.entity_id?.includes('upstairs') ? 'd2' : 'd1' };
       },
       fetchWithAuth: async (url: string) => {
         if (url.includes('format=summary')) return json(days);
         if (url.includes('format=hazards')) return json(hazards);
-        if (url.includes('household')) return json({ period_days: 28, robots: [], total: { missions: 0, completed: 0, completion_pct: 0, area_sqft: null } });
+        if (url.includes('format=records')) return json(records);
+        if (url.includes('household')) return json(household);
         if (url.includes('/schedules')) return schedules ? json(schedules) : new Response('', { status: 404 });
         if (url.startsWith('/api/calendars/')) return json(url.includes('upstairs') ? primeEvents : events);
         return json([]);
@@ -118,7 +119,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
     document.getElementById('host')!.appendChild(el);
     el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.downstairs', ...config });
     el.hass = hass;
-  }, { rows, days: missionDays(), hazards: HAZARDS, events: scheduleEvents(), primeEvents: primeScheduleEvents(), schedules: sc.schedules ?? null, config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
+  }, { rows, days: missionDays(), records: missionRecords(), household: household(), hazards: HAZARDS, events: scheduleEvents(), primeEvents: primeScheduleEvents(), schedules: sc.schedules ?? null, config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
   await page.locator('roomba-plus-card .rpc-header').waitFor();
   await page.waitForTimeout(400);       // history loads, the map is measured and drawn again
 }
@@ -195,6 +196,13 @@ test('history tab', async ({ page }) => {
   await shotCard(page, 'history');
 });
 
+// v3.5: the day the robot got stuck, with its rooms and buttons.
+test('history tab, a day', async ({ page }) => {
+  await open(page, { config: { default_tab: 'history' } });
+  await card(page).locator('[data-result="stuck"]').click();
+  await page.locator('roomba-plus-card .rpc-day-popover').screenshot({ path: join(OUT, 'history-day.png'), animations: 'disabled' });
+});
+
 test('plan tab', async ({ page }) => {
   await open(page, { config: { default_tab: 'plan' } });
   await card(page).locator('.rpc-plan-list').waitFor();
@@ -247,6 +255,13 @@ test('two robots: the robot switcher', async ({ page }) => {
   await open(page, { robots: 'two' });
   await page.locator('roomba-plus-card ha-card').evaluate(() => undefined);
   await shotCard(page, 'two-robots');
+});
+
+test('two robots: all at once', async ({ page }) => {
+  await open(page, { robots: 'two' });
+  await card(page).locator('[data-robot-pick="__household__"]').click();
+  await page.waitForTimeout(150);
+  await shotCard(page, 'household');
 });
 
 for (const variant of ['no-position', 'coverage', 'room-map'] as const) {

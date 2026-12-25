@@ -85,3 +85,16 @@ Your favorites from the iRobot app, and **Repeat last** where the robot has it. 
 <img src="../images/header-cleaning.png" alt="Header while cleaning: Order ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; about 24 min left" width="420">
 
 The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*; a start that waits for the battery shows the wait instead. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)
+
+## Skip a room
+
+**Applies to:** a run of rooms in a known order, with Roomba+ 4.6 or later (Prime: 4.7) — on Classic Smart Map robots that offer skipping (Roomba+ then has the button *Skip current room*) and on Prime robots (confirmed on a Roomba Mini).
+
+While the robot cleans, **Skip Kitchen** stands under the order. It asks for a second tap, because a skipped room can't be put back into the run. A skipped room is struck through in the order, and for 20 seconds the button waits for the robot to move on.
+
+Unless the robot reports its position, Roomba+ works out the room from the time each one usually takes, and that can be ahead of the robot or behind it.
+
+- A Classic robot is told to leave out the room on the button, and the card says before the second tap when that room is an estimate. With an estimate there is only a **Skip** when the active map has every room of the run under the same name.
+- A Prime robot skips the room it is really in. The button names the room only when the robot was seen there; otherwise it says **Skip this room**.
+
+A Classic robot has no **Skip** in the last room of the run: use **Return to dock**. On Prime the card says that it is the last room, where that is known.

@@ -11,7 +11,9 @@ import { describe, it, expect } from 'vitest';
 import { renderTabContent, TabContentContext } from '../src/tab-content';
 import { makeHass, fullCaps, baseConfig, st } from './helpers';
 import { toHtml } from './lit-string';
+import { html } from 'lit-html';
 
+const ALERT = html`<div id="ALERT-ZONE"></div>`;
 const n = 'roomba';
 
 function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
@@ -29,7 +31,7 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
     openPopover: null, resetting: null, resetError: null,
     legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
     settingsPanelOpen: false,
-    alertZoneHtml: '<!--ALERT-ZONE-->',
+    alertZone: ALERT,
     ...overrides,
   };
 }
@@ -37,21 +39,21 @@ function ctx(overrides: Partial<TabContentContext> = {}): TabContentContext {
 /** v3.2 (R6): the Map tab is a lit template; its markup for the tests. */
 const mapHtml = (c: TabContentContext): string => {
   const r = renderTabContent('map', c);
-  return typeof r === 'string' ? r : toHtml(r);
+  return toHtml(r);
 };
 
 describe('renderTabContent — dispatch', () => {
   it('returns empty string for null tab', () => {
-    expect(renderTabContent(null, ctx())).toBe('');
+    expect(toHtml(renderTabContent(null, ctx()))).toBe('');
   });
 
   it('returns empty string for an unknown tab', () => {
-    expect(renderTabContent('nope' as any, ctx())).toBe('');
+    expect(toHtml(renderTabContent('nope' as any, ctx()))).toBe('');
   });
 
   it('health tab includes the injected alert zone', () => {
-    const r = renderTabContent('health', ctx({ alertZoneHtml: '<div id="ALERT-ZONE"></div>' }));
-    expect(typeof r === 'string' ? r : toHtml(r)).toContain('id="ALERT-ZONE"');
+    const r = renderTabContent('health', ctx({ alertZone: ALERT }));
+    expect(toHtml(r)).toContain('id="ALERT-ZONE"');
   });
 
   it('v3.3: the Care tab says how to get the maintenance status when there is none', () => {
@@ -81,20 +83,20 @@ describe('renderTabContent — dispatch', () => {
   });
 
   it('v3.3: the ⚙ tab has no Developer Tools maintenance rows any more', () => {
-    const html = renderTabContent('settings', ctx()) as string;
+    const html = toHtml(renderTabContent('settings', ctx()));
     expect(html).not.toContain('roomba_plus.reset_');
   });
 
   // v3.4 (Z8): the schedule moved to the Plan tab; ⚙ keeps the settings.
   it('settings tab no longer carries the schedule', () => {
-    const html = String(renderTabContent('settings', ctx()));
+    const html = toHtml(renderTabContent('settings', ctx()));
     expect(html).not.toContain('rpc-zone4');
     expect(html).not.toContain('rpc-settings-divider');
   });
 
   it('map and history tabs do not leak the alert zone', () => {
-    expect(mapHtml(ctx())).not.toContain('<!--ALERT-ZONE-->');
-    expect(renderTabContent('history', ctx())).not.toContain('<!--ALERT-ZONE-->');
+    expect(mapHtml(ctx())).not.toContain('ALERT-ZONE');
+    expect(renderTabContent('history', ctx())).not.toContain('ALERT-ZONE');
   });
 
   it('map tab produces content (coverage context)', () => {

@@ -37,7 +37,7 @@ import { statusRole, errorRole, readinessRole, connectivityRole, batteryRole } f
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './types.js';
 import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, whenText } from './utils.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
-import { trackerId } from './entity-ids.js';
+import { trackerId, zoneSelectId } from './entity-ids.js';
 import { schedulePause } from './schedules.js';
 import { t, resolveLang } from './i18n/index.js';
 
@@ -56,7 +56,7 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting', 'skip-room', 'retry-rooms'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -76,6 +76,13 @@ export interface HeaderProps {
   /** v3.2 (R4): the rooms the card sent, in order, while that run lasts
    *  (active-room-run.ts) — shown until the integration reports its own. */
   sentRun?: string[] | null;
+  /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
+  skipArmed?: string | null;
+  /** v3.5: a Prime robot without the skip button takes the command itself —
+   *  only with a Roomba+ that did not have the button for Prime yet. */
+  skipByCommand?: boolean;
+  /** v3.5: a skip was just sent; the robot needs a moment to move on. */
+  skipLocked?: boolean;
 }
 
 export type RunStepState = 'sent' | 'completed' | 'operating' | 'pending' | 'skipped';
@@ -113,6 +120,9 @@ export interface HeaderModel {
   progressPct: number | null;
   /** v3.2 (R4): the room order of the run. */
   run: RunLine | null;
+  /** v3.5 (S1): the room that can be skipped now. `named`: the button may
+   *  say which; `by`: how it is sent; `note`: said before the second tap. */
+  skip: { room: string; by: 'button' | 'name' | 'command'; named: boolean; note: 'last' | 'estimate' | null } | null;
   metrics: string[];
   battery: { level: number; charging: boolean; low: boolean } | null;
   attention: number;
@@ -485,6 +495,42 @@ export function headerModel(props: HeaderProps): HeaderModel {
     run = { source: 'sent', steps: props.sentRun.map(room => ({ room, state: 'sent' as const })) };
   }
 
+  // v3.5 (S1): Roomba+'s own button, where the robot offers skipping and
+  // while it cleans (`skip_room`); with an older Roomba+ a Prime robot takes
+  // the command itself (confirmed on a Roomba Mini). Only with the run's order
+  // known: the button is there on a whole-home run too, and refuses.
+  const here = steps.findIndex(s => s.state === 'operating');
+  const skipState = R.st('button', 'skip_room')?.state;
+  // `current_room` is the integration's estimate from the clock unless the
+  // robot's position gave it.
+  // - Prime skips the room it is really in: named only where it was seen.
+  // - Classic, seen: the button skips the room Roomba+ tracks, the one shown.
+  // - Classic, estimated: the button could skip another one, so the room goes
+  //   by name. Roomba+ looks the name up on the active map first, and ids
+  //   repeat across maps — so only when that map has every room of the run.
+  // Not on Classic in the last room, where Roomba+ sends the robot home
+  // instead (Return to dock does that), nor without a next room: a run that
+  // only collects the rooms it passes has none, and refuses.
+  const cr = R.st('sensor', 'current_room')?.attributes;
+  const seen = cr?.current_room_source === 'position';
+  const last = here === steps.length - 1;
+  const onActiveMap = () => {
+    const sel = zoneSelectId(hass, n);
+    const names = sel ? hass.states[sel]?.attributes?.options : null;
+    return Array.isArray(names) && steps.every(s => names.includes(s.room));
+  };
+  let skip: HeaderModel['skip'] = null;
+  if (rank === 'active' && vacState === 'cleaning' && here >= 0 && skipState !== 'unavailable') {
+    const room = steps[here].room;
+    if (R.generation === 'prime') {
+      if (skipState !== undefined || props.skipByCommand) {
+        skip = { room, by: skipState !== undefined ? 'button' : 'command', named: seen, note: seen && last ? 'last' : null };
+      }
+    } else if (skipState !== undefined && !last && typeof cr?.next_room === 'string' && cr.next_room !== '' && (seen || onActiveMap())) {
+      skip = { room, by: seen ? 'button' : 'name', named: true, note: seen ? null : 'estimate' };
+    }
+  }
+
   return {
     name: String(attrs.friendly_name ?? entityId),
     isMop: caps.isMop,
@@ -496,6 +542,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     context: context.slice(0, 2),
     progressPct,
     run,
+    skip,
     metrics,
     battery: battery ? { ...battery, low: battery.level < 20 } : null,
     attention: props.attentionCount,
@@ -522,6 +569,20 @@ function renderRunLine(run: RunLine, lang: Lang): TemplateResult {
           ? html`<span class="rpc-room-num" aria-hidden="true">${i + 1}</span>`
           : html`<span class="rpc-run-glyph" aria-hidden="true">${STEP_GLYPH[s.state]}</span><span class="rpc-visually-hidden">${t(lang, STEP_WORD[s.state])}: </span>`}${s.room}</li>`)}
       </ol>
+    </div>`;
+}
+
+/** "Skip Kitchen" — a skip cannot be taken back, so the second tap sends. */
+function renderSkip(skip: NonNullable<HeaderModel['skip']>, armed: boolean, disabled: boolean, busy: boolean, lang: Lang): TemplateResult {
+  const { room } = skip;
+  const label = skip.named ? t(lang, armed ? 'header.skipConfirm' : 'header.skipRoom', { room })
+    : t(lang, armed ? 'header.skipThisConfirm' : 'header.skipThis');
+  const note = !armed || !skip.note ? '' : t(lang, skip.note === 'last' ? 'header.skipLastRoom' : 'header.skipEstimate');
+  return html`
+    <div class="rpc-skip-row">
+      <button class="rpc-explain-btn${armed ? ' rpc-skip-armed' : ''}" data-skip-room=${room} data-skip-by=${skip.by} ?disabled=${disabled} aria-busy=${busy ? 'true' : 'false'} aria-live="polite">
+        ${busy ? spinner() : icon('mdi:debug-step-over', '⤼')}<span>${label}</span></button>
+      <span class="rpc-skip-note" role="status">${note}</span>
     </div>`;
 }
 
@@ -641,6 +702,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
       ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
           aria-valuenow=${Math.round(m.progressPct)}><div class="rpc-progress-fill" style="width:${m.progressPct}%"></div></div>` : nothing}
       ${m.run ? renderRunLine(m.run, lang) : nothing}
+      ${m.skip ? renderSkip(m.skip, props.skipArmed === m.skip.room, anyPending || !!props.skipLocked, ops.busy('skip-room'), lang) : nothing}
       ${m.context.map(c => html`<div class="rpc-context-line">${c}</div>`)}
       ${m.metrics.length ? html`<div class="rpc-context-line rpc-metrics">${m.metrics.join(' · ')}</div>` : nothing}
       ${m.firmware ? html`<div class="rpc-firmware-note" title=${m.firmware}>${t(lang, 'header.firmwareUpdatedTitle')}</div>` : nothing}

@@ -36,6 +36,7 @@ function twoRobots(over: Partial<HomeAssistant> = {}): HomeAssistant {
 }
 
 afterEach(() => {
+  localStorage.clear();
   document.body.innerHTML = '';
   vi.useRealTimers();
 });
@@ -265,7 +266,8 @@ describe('render guard watches the presence entities (C12)', () => {
 describe('texts (C19 part)', () => {
   it('"Back" in the household view follows the language', async () => {
     const hass = twoRobots({ language: 'de' });
-    const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b'] }, hass);
+    // Five robots: the menu, and "Back"; with up to four the bar stands there.
+    const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b', 'vacuum.c', 'vacuum.d', 'vacuum.e'] }, hass);
     el.viewMode = 'household';
     el.render();
     const back = el.shadowRoot!.querySelector('[data-household-back]');
@@ -1750,3 +1752,393 @@ describe('Plan tab (v3.4)', () => {
   });
 });
 
+
+// ── v3.5: robots at a glance, the view remembered, skip a room ────────────
+describe('several robots (3.5)', () => {
+  const two = { entities: ['vacuum.a', 'vacuum.b'] };
+  const click = async (el: Awaited<ReturnType<typeof mountCard>>, sel: string) => {
+    el.shadowRoot!.querySelector<HTMLElement>(sel)!.click();
+    await flush(20);
+  };
+  const shown = (el: Awaited<ReturnType<typeof mountCard>>) =>
+    el.shadowRoot!.querySelector('.rpc-robot-pick[aria-pressed="true"]')?.textContent;
+
+  it('V6: up to four robots stand side by side, more get the menu', async () => {
+    let el = await mountCard(two, twoRobots());
+    expect([...el.shadowRoot!.querySelectorAll('.rpc-robot-pick')].map(b => b.textContent)).toEqual(['A', 'B', 'All robots']);
+    expect(el.shadowRoot!.querySelector('[data-robot-select]')).toBeNull();
+    el = await mountCard({ entities: ['vacuum.a', 'vacuum.b', 'vacuum.c', 'vacuum.d', 'vacuum.e'] }, twoRobots());
+    expect(el.shadowRoot!.querySelector('.rpc-robot-pick')).toBeNull();
+    expect(el.shadowRoot!.querySelector('[data-robot-select]')).not.toBeNull();
+    el = await mountCard({ entity: 'vacuum.a' }, twoRobots());
+    expect(el.shadowRoot!.querySelector('.rpc-robot-pick')).toBeNull();
+  });
+
+  it('G1: the card opens with the robot chosen last, and loads that robot\'s history', async () => {
+    let el = await mountCard(two, twoRobots());
+    expect(shown(el)).toBe('A');
+    await click(el, '[data-robot-pick="vacuum.b"]');
+    expect(shown(el)).toBe('B');
+    el.remove();
+    const urls: string[] = [];
+    el = await mountCard(two, twoRobots({ fetchWithAuth: (async (url: string) => { urls.push(url); return jsonResponse([]); }) as HomeAssistant['fetchWithAuth'] }));
+    await flush(30);
+    expect(shown(el)).toBe('B');
+    expect(urls.some(u => u.includes('entry_b'))).toBe(true);
+    expect(urls.some(u => u.includes('entry_a'))).toBe(false);
+  });
+
+  it('G1: the household view is remembered too, and Back forgets it', async () => {
+    let el = await mountCard(two, twoRobots());
+    await click(el, '[data-robot-pick="__household__"]');
+    el.remove();
+    el = await mountCard(two, twoRobots());
+    expect(el.viewMode).toBe('household');
+    el.dispatchClick('household-back', document.createElement('button'));
+    el.remove();
+    el = await mountCard(two, twoRobots());
+    expect(el.viewMode).toBe('robot');
+  });
+
+  it('G1: a robot no longer in the card: the first one', async () => {
+    localStorage.setItem('roomba-plus-card.robot-view', JSON.stringify({ 'vacuum.a,vacuum.b': { v: 'vacuum.gone', ts: 1 } }));
+    expect(shown(await mountCard(two, twoRobots()))).toBe('A');
+  });
+
+  it('G1: with a helper the helper says which robot, so cards that follow it agree', async () => {
+    const el0 = await mountCard(two, twoRobots());
+    await click(el0, '[data-robot-pick="vacuum.b"]');
+    el0.remove();
+    const hass = twoRobots();
+    hass.states['input_text.active_robot'] = { ...st('vacuum.a'), entity_id: 'input_text.active_robot' };
+    const el = await mountCard({ ...two, robot_selector_helper: 'input_text.active_robot' }, hass);
+    expect(shown(el)).toBe('A');
+    // Also over a remembered "All robots" (review 9).
+    await click(el, '[data-robot-pick="__household__"]');
+    el.remove();
+    expect((await mountCard({ ...two, robot_selector_helper: 'input_text.active_robot' }, hass)).viewMode).toBe('robot');
+  });
+
+  it('G1: the view is taken up once, not again on every state', async () => {
+    const hass = twoRobots();
+    const el = await mountCard(two, hass);
+    localStorage.setItem('roomba-plus-card.robot-view', JSON.stringify({ 'vacuum.a,vacuum.b': { v: 'vacuum.b', ts: 1 } }));
+    el.hass = { ...hass, states: { ...hass.states, 'vacuum.a': { ...hass.states['vacuum.a'], state: 'cleaning', last_updated: 'x' } } };
+    await flush();
+    expect(shown(el)).toBe('A');
+  });
+
+  it('V6: a robot\'s row opens it', async () => {
+    const el = await mountCard(two, twoRobots());
+    await click(el, '[data-robot-pick="__household__"]');
+    await click(el, '[data-household-robot="vacuum.b"]');
+    expect(el.viewMode).toBe('robot');
+    expect(shown(el)).toBe('B');
+    expect(el.shadowRoot!.activeElement?.textContent).toBe('B');      // the row is gone: focus goes on (review 10)
+  });
+
+  it('V6: a failed entry lookup hides no robot and is tried again (review 8)', async () => {
+    const robots = ['a', 'b', 'c'].map(x => ({ entry_id: `entry_${x}`, name: `Entry ${x}`, floor: null, missions: 5, completed: 4, completion_pct: 80, area_sqft: 10 }));
+    const hass = twoRobots({ fetchWithAuth: (async (url: string) => jsonResponse(url.includes('household') ? { period_days: 28, robots, total: { missions: 15, completed: 12, completion_pct: 80, area_sqft: 30 } } : [])) as HomeAssistant['fetchWithAuth'] });
+    const el = await mountCard(two, hass);
+    await flush(30);
+    const ok = hass.callWS;
+    const asked = vi.fn();
+    hass.callWS = (async (m: { type: string; entity_id?: string }) => { asked(m.entity_id); if (m.entity_id === 'vacuum.b') throw new Error('gone'); return ok(m); }) as HomeAssistant['callWS'];
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const retry = async () => { const f = timer.mock.calls.filter(c => c[1] === 30000).pop()![0] as () => void; timer.mockClear(); asked.mockClear(); f(); await flush(20); };
+    await click(el, '[data-robot-pick="__household__"]');
+    const zone = () => el.shadowRoot!.querySelector('.rpc-zone7')!.textContent!;
+    expect(zone()).toContain('Entry b');
+    expect(zone()).toContain('Entry c');
+    await retry();
+    expect(asked.mock.calls).toEqual([['vacuum.b']]);      // only what is missing
+    hass.callWS = ok;
+    await retry();
+    expect(timer.mock.calls.some(c => c[1] === 30000)).toBe(false);
+    timer.mockRestore();
+    expect(el.shadowRoot!.querySelector('[data-household-robot="vacuum.b"]')!.textContent).toContain('80%');
+    expect(zone()).not.toContain('Entry b');
+  });
+
+  it('V6: the lookup gives up after three tries and ends with the card (review 2 C)', async () => {
+    const hass = twoRobots();
+    const el = await mountCard(two, hass);
+    await flush(30);
+    hass.callWS = (async () => { throw new Error('gone'); }) as HomeAssistant['callWS'];
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const waiting = () => timer.mock.calls.filter(c => c[1] === 30000);
+    await click(el, '[data-robot-pick="__household__"]');
+    for (let i = 0; i < 2; i++) { (waiting()[i][0] as () => void)(); await flush(20); }
+    expect(waiting()).toHaveLength(2);
+    timer.mockRestore();
+    el.householdEntriesFor = ''; el.requestUpdate(); await flush(20);
+    expect(el.entriesTimer).not.toBeNull();
+    el.remove();
+    expect(el.entriesTimer).toBeNull();
+  });
+
+  it('V6: the household view follows every robot, not only the one shown before', async () => {
+    const hass = twoRobots();
+    const el = await mountCard(two, hass);
+    await click(el, '[data-robot-pick="__household__"]');
+    el.hass = { ...hass, states: { ...hass.states, 'vacuum.b': { ...hass.states['vacuum.b'], state: 'cleaning', last_updated: 'later' } } };
+    await flush();
+    expect(el.shadowRoot!.querySelector('[data-household-robot="vacuum.b"]')!.textContent).toContain('Cleaning');
+  });
+
+  it('V6: the summary finds its robot through the config entry', async () => {
+    const robots = [{ entry_id: 'entry_b', name: 'x', floor: null, missions: 5, completed: 4, completion_pct: 80, area_sqft: 10 }];
+    const el = await mountCard(two, twoRobots({ fetchWithAuth: (async (url: string) =>
+      jsonResponse(url.includes('household') ? { period_days: 28, robots, total: { missions: 5, completed: 4, completion_pct: 80, area_sqft: 10 } } : [])) as HomeAssistant['fetchWithAuth'] }));
+    await flush(30);
+    await click(el, '[data-robot-pick="__household__"]');
+    expect(el.shadowRoot!.querySelector('[data-household-robot="vacuum.b"]')!.textContent).toContain('80%');
+    expect(el.shadowRoot!.querySelector('[data-household-robot="vacuum.a"]')!.textContent).not.toContain('80%');
+  });
+});
+
+describe('history: retry and panels (3.5)', () => {
+  it('V7: Retry loads again', async () => {
+    let fail = true;
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'history' }, twoRobots({ fetchWithAuth: (async (url: string) => {
+      if (fail) throw new Error('offline');
+      return jsonResponse(url.includes('format=summary') ? [day('2026-12-04', 2)] : []);
+    }) as HomeAssistant['fetchWithAuth'] }));
+    await flush(30);
+    const retry = el.shadowRoot!.querySelector<HTMLElement>('[data-history-retry]');
+    expect(retry).not.toBeNull();
+    fail = false;
+    retry!.click();
+    await flush(30);
+    expect(el.shadowRoot!.querySelector('[data-history-retry]')).toBeNull();
+    expect(el.history.state.missionData?.[0]?.total).toBe(2);
+  });
+
+  it('a panel moves to the place it is tapped at; the same place closes it; a late answer is dropped', async () => {
+    const answer = deferred<Response>();
+    const el = await mountCard({ entity: 'vacuum.a' }, twoRobots({ fetchWithAuth: (async (url: string) =>
+      url.includes('/path') ? answer.promise : jsonResponse([])) as HomeAssistant['fetchWithAuth'] }));
+    await flush(30);
+    const btn = (place: string) => { const b = document.createElement('button'); b.dataset.replay = '7'; b.dataset.place = place; return b; };
+    el.dispatchClick('replay', btn('last'));
+    expect(el.openReplay).toMatchObject({ nMssn: 7, at: 'last', data: null });
+    el.dispatchClick('replay', btn('day'));
+    expect(el.openReplay).toMatchObject({ nMssn: 7, at: 'day' });
+    el.dispatchClick('replay', btn('day'));
+    expect(el.openReplay).toBeNull();
+    answer.resolve(jsonResponse({ path: [] }));
+    await flush(30);
+    expect(el.openReplay).toBeNull();
+  });
+});
+
+describe('skip a room (3.5, S1)', () => {
+  const hassAt = (rooms: [string, string][], button = 'unknown', source = 'estimate') => makeHass({
+    'vacuum.a': st('cleaning', { friendly_name: 'A' }),
+    'sensor.a_current_room': st('x', { room_states: rooms.map(([room, state]) => ({ room, state })), next_room: rooms.find(r => r[1] === 'pending')?.[0] ?? null, current_room_source: source }),
+    'select.a_smart_zone_select': st('Hall', { options: rooms.map(r => r[0]) }),
+    'button.a_skip_room': st(button),
+  });
+  const mount = async (hass: HomeAssistant) => {
+    const calls: unknown[][] = [];
+    hass.callService = (async (...a: unknown[]) => { calls.push(a.slice(0, 3)); }) as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    return { el, calls, btn: () => el.shadowRoot!.querySelector<HTMLElement>('[data-skip-room]') };
+  };
+
+  /** The second tap, past the time a double click takes. */
+  const later = (el: Awaited<ReturnType<typeof mountCard>>) => { el.skipArmedAt -= 600; };
+
+  it('the first tap asks, the second sends the room that was confirmed, by name (review 1)', async () => {
+    const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
+    expect(btn()!.textContent).toContain('Skip Hall');
+    btn()!.click(); await flush();
+    expect(calls).toEqual([]);
+    expect(btn()!.textContent).toContain('Tap again to skip Hall');
+    later(el);
+    btn()!.click(); await flush();
+    expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip', params: { room: 'Hall' } }]]);
+  });
+
+  it('a room the robot was seen in goes by Roomba+\'s button', async () => {
+    const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']], 'unknown', 'position'));
+    btn()!.click(); await flush(); later(el); btn()!.click(); await flush();
+    expect(calls).toEqual([['button', 'press', { entity_id: 'button.a_skip_room' }]]);
+  });
+
+  it('a double click asks and sends nothing', async () => {
+    const { btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
+    btn()!.click(); btn()!.click(); await flush();
+    expect(calls).toEqual([]);
+    expect(btn()!.textContent).toContain('Tap again');
+  });
+
+  it('just sent: not again for 20 s, while Pause stays free; refused: at once (review 6)', async () => {
+    const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
+    const skip = async () => { btn()!.click(); await flush(); later(el); btn()?.click(); await flush(); };
+    await skip(); await skip();
+    expect(calls).toHaveLength(1);
+    expect((btn() as HTMLButtonElement).disabled).toBe(true);
+    expect(el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled).toBe(false);
+    el.sentUntil.set('skip:vacuum.a', Date.now() - 1);
+    el._hass.callService = (async () => { throw new Error('not one of this mission\'s rooms'); }) as HomeAssistant['callService'];
+    el.requestUpdate(); await flush();
+    await skip();
+    expect((btn() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('the robot moved on between the taps: the new room is asked about, nothing is sent', async () => {
+    const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending'], ['Den', 'pending']]));
+    btn()!.click(); await flush();
+    const next = hassAt([['Hall', 'completed'], ['Bath', 'operating'], ['Den', 'pending']]);
+    next.callService = el._hass.callService;
+    next.states['sensor.a_current_room'].last_updated = 'later';
+    el.hass = next; await flush();
+    expect(btn()!.textContent).toContain('Skip Bath');
+    btn()!.click(); await flush();
+    expect(calls).toEqual([]);
+  });
+
+  it('the question goes away by itself after 5 s', async () => {
+    vi.useFakeTimers();
+    const { el } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
+    const b = document.createElement('button'); b.dataset.skipRoom = 'Hall';
+    el.dispatchClick('skip-room', b);
+    expect(el.skipArmed).toBe('Hall');
+    vi.advanceTimersByTime(5001);
+    expect(el.skipArmed).toBeNull();
+  });
+});
+
+describe('3.5 — rooms left out, skip on Prime, quiet hours, two cleans a day', () => {
+  const recording = async (hass: HomeAssistant, config: Record<string, unknown> = {}) => {
+    const calls: unknown[][] = [];
+    let refuse = false;
+    hass.callService = (async (...a: unknown[]) => { calls.push(a.slice(0, 3)); if (refuse) throw new Error('No household'); }) as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a', ...config }, hass);
+    await flush(30);
+    return { el, calls, refuse: () => { refuse = true; }, q: (s: string) => el.shadowRoot!.querySelector<HTMLElement>(s) };
+  };
+  const left = (state: string, more: Record<string, ReturnType<typeof st>> = {}) => makeHass({
+    'vacuum.a': st(state, { friendly_name: 'A' }),
+    'sensor.a_last_mission_summary': st('completed', { result: 'completed', started_at: '2026-12-24T08:00:00+00:00', duration_min: 20,
+      mission_id: 'c_7', rooms_to_retry: ['Bedroom'] }), ...more });
+
+  it('V2: the button names the mission; held, so a second tap does not send them again', async () => {
+    const { el, calls, q } = await recording(left('docked'), { default_tab: 'history' });
+    q('[data-retry-rooms]')!.click(); await flush();
+    expect(calls).toEqual([['roomba_plus', 'retry_missed_rooms', { entity_id: 'vacuum.a', mission_id: 'c_7' }]]);
+    expect((q('[data-retry-rooms]') as HTMLButtonElement).disabled).toBe(true);
+    // Only that button (review 2): the robot can be stopped at once, and
+    // nothing says that it has not answered.
+    el.dispatchClick('retry-rooms', q('[data-retry-rooms]')!); await flush();
+    expect(calls).toHaveLength(1);
+    expect(el.ops.anyPending()).toBe(false);
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'vacuum.a': { ...el._hass.states['vacuum.a'], state: 'cleaning', last_updated: 'x' } } }; await flush();
+    expect((q('[data-action="pause"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('V2: not while the robot cleans; a full bin is said beside the button', async () => {
+    expect((await recording(left('cleaning'), { default_tab: 'history' })).q('[data-retry-rooms]')).toBeNull();
+    const { q } = await recording(left('docked', { 'binary_sensor.a_bin_full': st('on') }), { default_tab: 'history' });
+    expect(q('.rpc-left-out')!.textContent).toContain('Bin full');
+  });
+
+  const primeCleaning = async (version: string) => {
+    const { _resetIntegrationVersionCache } = await import('../src/version-check');
+    _resetIntegrationVersionCache();
+    const hass = makeHass({ 'vacuum.a': st('cleaning'), 'binary_sensor.a_prime_start_blocked': st('off'),
+      'sensor.a_current_room': st('Hall', { room_states: [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }] }) });
+    hass.callWS = entryWS({ 'manifest/get': { version } }) as HomeAssistant['callWS'];
+    const r = await recording(hass);
+    _resetIntegrationVersionCache();
+    return r;
+  };
+
+  it('S1: a Prime robot gets the command itself, after the second tap, from a Roomba+ without the button for it', async () => {
+    const { el, calls, q } = await primeCleaning('4.9.0');
+    q('[data-skip-room]')!.click(); await flush();
+    expect(calls).toEqual([]);
+    el.skipArmedAt -= 600;
+    q('[data-skip-room]')!.click(); await flush();
+    expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip' }]]);
+  });
+
+  it('S1: from 4.9.1b6 a missing button means the robot cannot skip (I37)', async () => {
+    expect((await primeCleaning('4.9.1b6')).q('[data-skip-room]')).toBeNull();
+    expect((await primeCleaning('4.9.1b5')).q('[data-skip-room]')).not.toBeNull();
+  });
+
+  const primePlan = () => {
+    const hass = makeHass({ 'vacuum.a': st('docked'), 'binary_sensor.a_prime_start_blocked': st('off'), 'calendar.a_schedule': st('off') });
+    hass.callWS = (async () => ({ config_entry_id: 'entry_a' })) as HomeAssistant['callWS'];
+    hass.fetchWithAuth = (async (url: string) => jsonResponse(url.includes('/schedules')
+      ? { format: 'prime', can_create: false, limits: { one_per_day: false, frequency: ['weekly'] }, schedules: [], quiet_hours: [{ start: '22:00', end: '07:00', enabled: null }] } : [])) as HomeAssistant['fetchWithAuth'];
+    return hass;
+  };
+  const setTime = async (input: HTMLInputElement, v: string) => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true, composed: true })); await flush(); };
+
+  it('P1: quiet hours start from what is set, go out as one window, and the line says what was sent', async () => {
+    const { calls, q } = await recording(primePlan(), { default_tab: 'plan' });
+    q('[data-quiet-edit]')!.click(); await flush();
+    expect((q('[data-quiet-time="start"]') as HTMLInputElement).value).toBe('22:00');
+    await setTime(q('[data-quiet-time="start"]') as HTMLInputElement, '23:30');
+    await setTime(q('[data-quiet-time="end"]') as HTMLInputElement, '06:15');
+    q('[data-quiet-save]')!.click(); await flush(40);
+    expect(calls).toEqual([['roomba_plus', 'set_quiet_hours', { entity_id: 'vacuum.a', start: '23:30:00', end: '06:15:00' }]]);
+    expect(q('[data-quiet-time]')).toBeNull();
+    expect(q('.rpc-plan-result')!.textContent).toContain('Quiet hours sent: 11:30 PM–6:15 AM');
+  });
+
+  it('P1: opened again before Roomba+ has read them: what was saved, not the old window (review 7)', async () => {
+    const { el, q } = await recording(primePlan(), { default_tab: 'plan' });
+    q('[data-quiet-edit]')!.click(); await flush();
+    await setTime(q('[data-quiet-time="start"]') as HTMLInputElement, '23:00');
+    q('[data-quiet-save]')!.click(); await flush(40);
+    expect(q('.rpc-plan-quiet-window')!.textContent).toContain('11:00 PM');
+    q('[data-quiet-edit]')!.click(); await flush();
+    expect((q('[data-quiet-time="start"]') as HTMLInputElement).value).toBe('23:00');
+    // Roomba+ reports something else (changed in the app): that counts.
+    expect(el.withQuietSent({ ...el.schedulePlans, quietHours: [{ start: '21:00', end: '05:00', enabled: null }] }).quietHours[0].start).toBe('21:00');
+  });
+
+  it('P1: refused: the editor stays, with the reason and what was typed', async () => {
+    const { q, refuse } = await recording(primePlan(), { default_tab: 'plan' });
+    refuse();
+    q('[data-quiet-edit]')!.click(); await flush();
+    await setTime(q('[data-quiet-time="end"]') as HTMLInputElement, '05:00');
+    q('[data-quiet-save]')!.click(); await flush(40);
+    expect((q('[data-quiet-time="end"]') as HTMLInputElement).value).toBe('05:00');
+    expect(q('.rpc-send-error')!.textContent).toContain('No household');
+    expect(q('.rpc-plan-result')).toBeNull();
+  });
+
+  it('P1: Esc closes it without reaching the page', async () => {
+    const { el, q } = await recording(primePlan(), { default_tab: 'plan' });
+    q('[data-quiet-edit]')!.click(); await flush();
+    const seen = vi.fn(); window.addEventListener('keydown', seen);
+    q('[data-quiet-time="start"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true })); await flush();
+    window.removeEventListener('keydown', seen);
+    expect(el.quietDraft).toBeNull();
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('P2: Replace instead of Keep both is what goes out', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const hass = makeHass({ 'vacuum.a': st('docked'), 'calendar.a_schedule': st('off') });
+    hass.callWS = (async (m: Record<string, unknown>) => { if (m.type === 'call_service') { calls.push(m.service_data as Record<string, unknown>); return { response: { confirmed: true } }; } return { config_entry_id: 'entry_a' }; }) as HomeAssistant['callWS'];
+    hass.fetchWithAuth = (async (url: string) => jsonResponse(url.includes('/schedules')
+      ? { format: 'classic_rooms', can_create: true, limits: { one_per_day: true, same_day_gap_h: 3, enabled: true, frequency: ['weekly'] },
+          schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '18:00', rooms: [] }], quiet_hours: [] } : [])) as HomeAssistant['fetchWithAuth'];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
+    await flush(40);
+    const q = (s: string) => el.shadowRoot!.querySelector<HTMLElement>(s)!;
+    q('[data-plan-new]').click(); await flush();
+    q('[data-plan-day="mon"]').click(); await flush();          // 09:00, nine hours before
+    expect(q('[data-plan-same-day="keep"]').getAttribute('aria-pressed')).toBe('true');
+    q('[data-plan-same-day="replace"]').click(); await flush();
+    q('[data-plan-save]').click(); await flush(40);
+    expect(calls).toEqual([{ entity_id: 'vacuum.a', days: ['mon'], time: '09:00:00', replace_day: true }]);
+  });
+});
