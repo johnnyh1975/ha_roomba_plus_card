@@ -423,7 +423,7 @@ export const de: TranslationDict = {
   'plan.quietNow': 'Nicht stören',
   'plan.quietTurnOn': 'Einschalten',
   'plan.quietNote': 'Gilt für alle Roboter deines iRobot-Kontos. Ob ein Roboter sich an die Ruhezeiten hält, ist nicht bestätigt: Einer wurde währenddessen beim Reinigen beobachtet.',
-  'plan.quietSaved': 'Ruhezeiten gesendet: {when}. Die Anzeige unten folgt, sobald Roomba+ sie neu liest.',
+  'plan.quietSaved': 'Ruhezeiten gesendet: {when}. Roomba+ liest sie innerhalb von etwa 15 Minuten neu.',
   'plan.loading': 'Pläne werden geladen …',
   'plan.loadError': 'Die Pläne konnten nicht geladen werden.',
   'plan.edit': 'Plan ändern',

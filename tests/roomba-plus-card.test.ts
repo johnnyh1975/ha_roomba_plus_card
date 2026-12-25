@@ -1843,18 +1843,39 @@ describe('several robots (3.5)', () => {
     const el = await mountCard(two, hass);
     await flush(30);
     const ok = hass.callWS;
-    hass.callWS = (async (m: { type: string; entity_id?: string }) => { if (m.entity_id === 'vacuum.b') throw new Error('gone'); return ok(m); }) as HomeAssistant['callWS'];
+    const asked = vi.fn();
+    hass.callWS = (async (m: { type: string; entity_id?: string }) => { asked(m.entity_id); if (m.entity_id === 'vacuum.b') throw new Error('gone'); return ok(m); }) as HomeAssistant['callWS'];
     const timer = vi.spyOn(globalThis, 'setTimeout');
+    const retry = async () => { const f = timer.mock.calls.filter(c => c[1] === 30000).pop()![0] as () => void; timer.mockClear(); asked.mockClear(); f(); await flush(20); };
     await click(el, '[data-robot-pick="__household__"]');
-    const text = el.shadowRoot!.querySelector('.rpc-zone7')!.textContent!;
-    expect(text).toContain('Entry b');
-    expect(text).toContain('Entry c');
-    const retry = timer.mock.calls.find(c => c[1] === 30000)![0] as () => void;
-    timer.mockRestore();
+    const zone = () => el.shadowRoot!.querySelector('.rpc-zone7')!.textContent!;
+    expect(zone()).toContain('Entry b');
+    expect(zone()).toContain('Entry c');
+    await retry();
+    expect(asked.mock.calls).toEqual([['vacuum.b']]);      // only what is missing
     hass.callWS = ok;
-    retry(); await flush(20);
+    await retry();
+    expect(timer.mock.calls.some(c => c[1] === 30000)).toBe(false);
+    timer.mockRestore();
     expect(el.shadowRoot!.querySelector('[data-household-robot="vacuum.b"]')!.textContent).toContain('80%');
-    expect(el.shadowRoot!.querySelector('.rpc-zone7')!.textContent).not.toContain('Entry b');
+    expect(zone()).not.toContain('Entry b');
+  });
+
+  it('V6: the lookup gives up after three tries and ends with the card (review 2 C)', async () => {
+    const hass = twoRobots();
+    const el = await mountCard(two, hass);
+    await flush(30);
+    hass.callWS = (async () => { throw new Error('gone'); }) as HomeAssistant['callWS'];
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const waiting = () => timer.mock.calls.filter(c => c[1] === 30000);
+    await click(el, '[data-robot-pick="__household__"]');
+    for (let i = 0; i < 2; i++) { (waiting()[i][0] as () => void)(); await flush(20); }
+    expect(waiting()).toHaveLength(2);
+    timer.mockRestore();
+    el.householdEntriesFor = ''; el.requestUpdate(); await flush(20);
+    expect(el.entriesTimer).not.toBeNull();
+    el.remove();
+    expect(el.entriesTimer).toBeNull();
   });
 
   it('V6: the household view follows every robot, not only the one shown before', async () => {
@@ -1913,9 +1934,10 @@ describe('history: retry and panels (3.5)', () => {
 });
 
 describe('skip a room (3.5, S1)', () => {
-  const hassAt = (rooms: [string, string][], button = 'unknown') => makeHass({
+  const hassAt = (rooms: [string, string][], button = 'unknown', source = 'estimate') => makeHass({
     'vacuum.a': st('cleaning', { friendly_name: 'A' }),
-    'sensor.a_current_room': st('x', { room_states: rooms.map(([room, state]) => ({ room, state })), next_room: rooms.find(r => r[1] === 'pending')?.[0] ?? null, current_room_source: 'estimate' }),
+    'sensor.a_current_room': st('x', { room_states: rooms.map(([room, state]) => ({ room, state })), next_room: rooms.find(r => r[1] === 'pending')?.[0] ?? null, current_room_source: source }),
+    'select.a_smart_zone_select': st('Hall', { options: rooms.map(r => r[0]) }),
     'button.a_skip_room': st(button),
   });
   const mount = async (hass: HomeAssistant) => {
@@ -1937,6 +1959,12 @@ describe('skip a room (3.5, S1)', () => {
     later(el);
     btn()!.click(); await flush();
     expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip', params: { room: 'Hall' } }]]);
+  });
+
+  it('a room the robot was seen in goes by Roomba+\'s button', async () => {
+    const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']], 'unknown', 'position'));
+    btn()!.click(); await flush(); later(el); btn()!.click(); await flush();
+    expect(calls).toEqual([['button', 'press', { entity_id: 'button.a_skip_room' }]]);
   });
 
   it('a double click asks and sends nothing', async () => {

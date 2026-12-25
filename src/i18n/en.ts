@@ -433,7 +433,7 @@ export const en = {
   'plan.quietNow': 'Do not disturb',
   'plan.quietTurnOn': 'Turn on',
   'plan.quietNote': 'For all robots of your iRobot account. It is not confirmed that a robot keeps to quiet hours: one was seen cleaning during them.',
-  'plan.quietSaved': 'Quiet hours sent: {when}. The time shown below follows when Roomba+ reads it again.',
+  'plan.quietSaved': 'Quiet hours sent: {when}. Roomba+ reads them again within about 15 minutes.',
   'plan.loading': 'Loading plans …',
   'plan.loadError': 'The plans could not be loaded.',
   'plan.edit': 'Change plan',

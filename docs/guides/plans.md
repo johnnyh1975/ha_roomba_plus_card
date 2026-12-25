@@ -67,7 +67,7 @@ When a day you pick already has a cleaning, the editor names it and asks: **Keep
 
 **Applies to:** Prime.
 
-Below the plans: the daily window, the same one the iRobot app shows. **Change** opens its start and end; **Save** sends them. The line above the plans then says what was sent, and the window follows when Roomba+ reads it again. A window that is switched off is struck through. The card can change a window, not delete it.
+Below the plans: the daily window, the same one the iRobot app shows. **Change** opens its start and end; **Save** sends them. The line above the plans then says what was sent, and the window shows it. Roomba+ reads the window again within about 15 minutes; if the robot's account then says something else, that is shown. A window that is switched off is struck through. The card can change a window, not delete it.
 
 **Do not disturb** starts and stops the quiet mode right now. The robot does not report it, so the switch shows what was last sent from Home Assistant; until then it is a plain **Turn on**.
 

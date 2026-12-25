@@ -419,7 +419,7 @@ export const nl: TranslationDict = {
   'plan.quietNow': 'Niet storen',
   'plan.quietTurnOn': 'Inschakelen',
   'plan.quietNote': 'Voor alle robots van je iRobot-account. Het is niet bevestigd dat een robot zich aan de stille uren houdt: er is er een gezien die toen schoonmaakte.',
-  'plan.quietSaved': 'Stille uren verzonden: {when}. De tijd hieronder volgt zodra Roomba+ die opnieuw leest.',
+  'plan.quietSaved': 'Stille uren verzonden: {when}. Roomba+ leest ze binnen ongeveer 15 minuten opnieuw.',
   'plan.loading': 'Planningen laden …',
   'plan.loadError': 'De planningen konden niet worden geladen.',
   'plan.edit': 'Planning wijzigen',

@@ -420,7 +420,7 @@ export const pt: TranslationDict = {
   'plan.quietNow': 'Não incomodar',
   'plan.quietTurnOn': 'Ativar',
   'plan.quietNote': 'Para todos os robôs da sua conta iRobot. Não está confirmado que um robô respeite as horas de silêncio: um foi visto a limpar durante elas.',
-  'plan.quietSaved': 'Horas de silêncio enviadas: {when}. A hora abaixo muda quando o Roomba+ a voltar a ler.',
+  'plan.quietSaved': 'Horas de silêncio enviadas: {when}. O Roomba+ volta a lê-las em cerca de 15 minutos.',
   'plan.loading': 'A carregar os planos …',
   'plan.loadError': 'Não foi possível carregar os planos.',
   'plan.edit': 'Alterar plano',

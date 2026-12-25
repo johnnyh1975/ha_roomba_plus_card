@@ -1122,7 +1122,7 @@ describe('header — v3.2 run line (R4)', () => {
 describe('renderHeader() — Skip (3.5)', () => {
   const at = (steps: { room: string; state: string }[], over: Record<string, ReturnType<typeof st>> = {}, more: Record<string, unknown> = {}) => ({
     'vacuum.roomba': st('cleaning'), [`sensor.${n}_current_room`]: st('Hall', { room_states: steps, current_room_source: 'position', next_room: steps.find(s => s.state === 'pending')?.room ?? null, ...more }),
-    [`button.${n}_skip_room`]: st('unknown'), ...over });
+    [`button.${n}_skip_room`]: st('unknown'), [`select.${n}_smart_zone_select`]: st('Hall', { options: ['Hall', 'Bath', 'Kitchen'] }), ...over });
   const two = [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }];
   const prime = { [`binary_sensor.${n}_prime_start_blocked`]: st('off') };
 
@@ -1151,6 +1151,17 @@ describe('renderHeader() — Skip (3.5)', () => {
     expect(render(guess, { skipArmed: 'Hall' })).toContain('Roomba+ estimates from the clock');
     expect(render(at(two), { skipArmed: 'Hall' })).not.toContain('estimates');
     expect(render(at(two), { skipArmed: 'Bath' })).toContain('Skip Hall');      // armed for another room
+  });
+
+  it('Classic: a room seen goes by the button; an estimated one by name, and only from the active map (review 2 A)', () => {
+    const by = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d.querySelector<HTMLElement>('[data-skip-room]')?.dataset.skipBy; };
+    const otherMap = { [`select.${n}_smart_zone_select`]: st('Hall', { options: ['Hall', 'Garage'] }) };
+    const guess = { current_room_source: 'estimate' };
+    expect(by(render(at(two)))).toBe('button');
+    expect(by(render(at(two, otherMap)))).toBe('button');
+    expect(by(render(at(two, {}, guess)))).toBe('name');
+    expect(by(render(at(two, otherMap, guess)))).toBeUndefined();
+    expect(by(render(at(two, prime, guess)))).toBe('button');
   });
 
   it('Prime skips where it really is: a room is named only when the robot was seen there', () => {

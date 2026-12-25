@@ -121,6 +121,7 @@ class RoombaPlusCard extends HTMLElement {
   private householdEntries = new Map<string, string>();
   private householdEntriesFor = '';
   private householdEntriesKnown = false;
+  private entriesTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
   private skipArmed: string | null = null;
   private skipArmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -328,6 +329,8 @@ class RoombaPlusCard extends HTMLElement {
     this.themeObserver = null;
     this.subs.clear();
     this.clearAllTimers();
+    if (this.entriesTimer !== null) { clearTimeout(this.entriesTimer); this.entriesTimer = null; }
+    this.householdEntriesFor = '';      // looked up anew when the card is back
   }
 
   /** B7 (v2.1.0): single source of truth for timer cleanup, called on
@@ -580,21 +583,26 @@ class RoombaPlusCard extends HTMLElement {
 
   /** v3.5 (V6): which row of the household summary is which robot. */
   private maybeLoadHouseholdEntries(): void {
-    const list = this.entityList();
-    const key = list.join(',');
+    const key = this.entityList().join(',');
     if (this.householdEntriesFor === key) return;
     this.householdEntriesFor = key;
     this.householdEntries = new Map();
     this.householdEntriesKnown = false;
-    void Promise.allSettled(list.map(id => new MissionApiClient(this._hass, this.config, id).getEntryId())).then(found => {
-      if (this.householdEntriesFor !== key) return;
-      found.forEach((f, i) => { if (f.status === 'fulfilled' && f.value) this.householdEntries.set(list[i], f.value); });
-      this.householdEntriesKnown = true;
-      // A lookup that failed is tried again; until then the robot's sums
-      // stand under its own name below.
-      if (this.householdEntries.size < list.length) setTimeout(() => { if (this.householdEntriesFor === key) this.householdEntriesFor = ''; this.requestUpdate(); }, 30000);
-      this.requestUpdate();
-    });
+    void this.lookUpEntries(key, 3);
+  }
+
+  /** A lookup that failed is tried again, twice; until then that robot's sums
+   *  stand under its own name below. What is known stays. */
+  private async lookUpEntries(key: string, tries: number): Promise<void> {
+    const missing = this.entityList().filter(id => !this.householdEntries.has(id));
+    const found = await Promise.allSettled(missing.map(id => new MissionApiClient(this._hass, this.config, id).getEntryId()));
+    if (this.householdEntriesFor !== key) return;
+    found.forEach((f, i) => { if (f.status === 'fulfilled' && f.value) this.householdEntries.set(missing[i], f.value); });
+    this.householdEntriesKnown = true;
+    this.requestUpdate();
+    if (tries > 1 && this.householdEntries.size < this.entityList().length) {
+      this.entriesTimer = setTimeout(() => void this.lookUpEntries(key, tries - 1), 30000);
+    }
   }
 
   /** v3.5 (I37): Roomba+ before 4.9.1b6 — not while its version is unknown. */
@@ -1373,12 +1381,12 @@ class RoombaPlusCard extends HTMLElement {
         if (Date.now() - this.skipArmedAt < 500) return;
         this.disarmSkip();
         const R = robot(this._hass, this.robotName);
+        // How, the header worked out with the room it shows (`skip.by`).
         const button = R.id('button', 'skip_room');
-        // Classic by name: the button would skip the room Roomba+ tracks,
-        // which can lag behind the one shown here and confirmed.
-        const sent = R.generation !== 'prime' ? this.runService('skip-room', 'vacuum', 'send_command', { entity_id: id, command: 'skip', params: { room } })
-          : button ? this.runService('skip-room', 'button', 'press', { entity_id: button })
-          : this.primeSkipByCommand() ? this.runService('skip-room', 'vacuum', 'send_command', { entity_id: id, command: 'skip' }) : null;
+        const sent = ds.skipBy === 'button'
+          ? (button ? this.runService('skip-room', 'button', 'press', { entity_id: button }) : null)
+          : this.runService('skip-room', 'vacuum', 'send_command', ds.skipBy === 'name'
+            ? { entity_id: id, command: 'skip', params: { room } } : { entity_id: id, command: 'skip' });
         // 20 s: how long the robot may take until it reports the next room.
         void sent?.then(() => this.holdSent('skip', id, 20000));
         return;
