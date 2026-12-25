@@ -36,6 +36,10 @@ export const SUCTION_PICK_FROM = '4.8.0';
  *  not touched; a room that only mops gets none. Older versions refuse
  *  the field as an unknown key. */
 export const SUCTION_WITH_START_FROM = '4.9.0b5';
+/** v3.5 (I37): from 4.9.1b6 Prime robots have the integration's
+ *  `skip_room` button, and one without it cannot skip. Before, the card
+ *  sends the command itself. */
+export const PRIME_SKIP_BUTTON_FROM = '4.9.1b6';
 /** v3.3 (M7): the newest Roomba+ REST API version this card reads
  *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
  *  A higher one changed something a reader can trip over. */

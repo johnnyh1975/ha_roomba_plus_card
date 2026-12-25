@@ -1960,13 +1960,28 @@ describe('3.5 — rooms left out, skip on Prime, quiet hours, two cleans a day',
     expect(q('.rpc-left-out')!.textContent).toContain('Bin full');
   });
 
-  it('S1: a Prime robot without the button gets the command itself, after the second tap', async () => {
-    const { calls, q } = await recording(makeHass({ 'vacuum.a': st('cleaning'), 'binary_sensor.a_prime_start_blocked': st('off'),
-      'sensor.a_current_room': st('Hall', { room_states: [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }] }) }));
+  const primeCleaning = async (version: string) => {
+    const { _resetIntegrationVersionCache } = await import('../src/version-check');
+    _resetIntegrationVersionCache();
+    const hass = makeHass({ 'vacuum.a': st('cleaning'), 'binary_sensor.a_prime_start_blocked': st('off'),
+      'sensor.a_current_room': st('Hall', { room_states: [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }] }) });
+    hass.callWS = entryWS({ 'manifest/get': { version } }) as HomeAssistant['callWS'];
+    const r = await recording(hass);
+    _resetIntegrationVersionCache();
+    return r;
+  };
+
+  it('S1: a Prime robot gets the command itself, after the second tap, from a Roomba+ without the button for it', async () => {
+    const { calls, q } = await primeCleaning('4.9.0');
     q('[data-skip-room]')!.click(); await flush();
     expect(calls).toEqual([]);
     q('[data-skip-room]')!.click(); await flush();
     expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip' }]]);
+  });
+
+  it('S1: from 4.9.1b6 a missing button means the robot cannot skip (I37)', async () => {
+    expect((await primeCleaning('4.9.1b6')).q('[data-skip-room]')).toBeNull();
+    expect((await primeCleaning('4.9.1b5')).q('[data-skip-room]')).not.toBeNull();
   });
 
   const primePlan = () => {

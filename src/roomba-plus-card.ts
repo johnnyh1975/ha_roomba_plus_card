@@ -50,7 +50,7 @@ import { getMapView, setMapView } from './map-view-store.js';
 import { rememberedView, rememberView, HOUSEHOLD_VIEW } from './view-memory.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -586,6 +586,11 @@ class RoombaPlusCard extends HTMLElement {
     });
   }
 
+  /** v3.5 (I37): Roomba+ before 4.9.1b6 — not while its version is unknown. */
+  private primeSkipByCommand(): boolean {
+    return compareVersions(this.integrationVersion, PRIME_SKIP_BUTTON_FROM) === -1;
+  }
+
   private disarmSkip(): void {
     if (this.skipArmTimer !== null) { clearTimeout(this.skipArmTimer); this.skipArmTimer = null; }
     this.skipArmed = null;
@@ -966,6 +971,7 @@ class RoombaPlusCard extends HTMLElement {
       attentionCount,
       sentRun: this.runs.get(this.activeRobot)?.names ?? null,
       skipArmed: this.skipArmed,
+      skipByCommand: this.primeSkipByCommand(),
     });
 
     // v3.2: the selection as the map shows it — name → number in the run.
@@ -1334,7 +1340,7 @@ class RoombaPlusCard extends HTMLElement {
         const R = robot(this._hass, this.robotName);
         const button = R.id('button', 'skip_room');
         if (button) void this.runService('skip-room', 'button', 'press', { entity_id: button });
-        else if (R.generation === 'prime') void this.runService('skip-room', 'vacuum', 'send_command', { entity_id: this.activeRobot, command: 'skip' });
+        else if (R.generation === 'prime' && this.primeSkipByCommand()) void this.runService('skip-room', 'vacuum', 'send_command', { entity_id: this.activeRobot, command: 'skip' });
         return;
       }
 

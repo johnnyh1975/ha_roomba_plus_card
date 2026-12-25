@@ -88,6 +88,6 @@ The header shows the order right away — "Sent: ① Kitchen → ② Hallway" �
 
 ## Skip a room
 
-**Applies to:** a run of rooms in a known order, with Roomba+ 4.6 or later (Prime: 4.7) — on Classic Smart Map robots that offer skipping (Roomba+ then has the button *Skip current room*) and on Prime robots, where it is confirmed on a Roomba Mini.
+**Applies to:** a run of rooms in a known order, with Roomba+ 4.6 or later (Prime: 4.7) — on Classic Smart Map robots that offer skipping (Roomba+ then has the button *Skip current room*) and on Prime robots (confirmed on a Roomba Mini).
 
 While the robot cleans, **Skip Kitchen** stands under the order and names the room it is in. It asks for a second tap, because a skipped room can't be put back into the run. In the last room the card says so before the second tap; a Classic robot then drives home. A skipped room is struck through in the order.

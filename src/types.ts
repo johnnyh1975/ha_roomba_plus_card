@@ -240,6 +240,9 @@ export interface MissionRecord {
    *  (verified against source); ≤ 3.2.0 omits it. Local-source records are
    *  null until backfill_from_cloud() enrichment. The card gates the Route
    *  button on non-null presence. */
+  /** v3.5 (I35, Roomba+ 4.9.1): rooms skipped or not reached, by name; null
+   *  where that is not known. */
+  rooms_to_retry?: string[] | null;
   n_mssn?: number | null;
 }
 

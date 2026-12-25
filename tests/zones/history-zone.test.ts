@@ -2089,6 +2089,15 @@ describe('History tab (3.5)', () => {
     expect(row.querySelector('.rpc-mission-head')!.textContent).toContain('stuck');   // in words, not only a colour
   });
 
+  it('V5: a day names the rooms a mission left out, only where that is known (I35)', () => {
+    const show = (rooms: string[] | null | undefined) => {
+      const m = rec('m1', '00:01', { rooms_to_retry: rooms });
+      return dom(render({}, { data: [day([m])], openDay: today, dayMissions: [m], openDaySummary: day([m]) })).querySelector('.rpc-day-mission')!.textContent!;
+    };
+    expect(show(['Bedroom', 'Bath'])).toContain('Left out: Bedroom, Bath');
+    for (const r of [[], null, undefined]) expect(show(r)).not.toContain('Left out');
+  });
+
   it('V7: an empty history says so instead of an empty grid', () => {
     const none = { ...day([]), total: 0 };
     expect(render({}, { data: [] })).toContain('No missions yet');

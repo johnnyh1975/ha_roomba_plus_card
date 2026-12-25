@@ -78,6 +78,9 @@ export interface HeaderProps {
   sentRun?: string[] | null;
   /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
   skipArmed?: string | null;
+  /** v3.5: a Prime robot without the skip button takes the command itself —
+   *  only with a Roomba+ that did not have the button for Prime yet. */
+  skipByCommand?: boolean;
 }
 
 export type RunStepState = 'sent' | 'completed' | 'operating' | 'pending' | 'skipped';
@@ -492,13 +495,13 @@ export function headerModel(props: HeaderProps): HeaderModel {
   }
 
   // v3.5 (S1): Roomba+'s own button, where the robot offers skipping and
-  // while it cleans (`skip_room`); a Prime robot without it takes the
-  // command itself (confirmed on a Roomba Mini). Only with the run's order
+  // while it cleans (`skip_room`); with an older Roomba+ a Prime robot takes
+  // the command itself (confirmed on a Roomba Mini). Only with the run's order
   // known: the button is there on a whole-home run too, and refuses.
   const here = steps.findIndex(s => s.state === 'operating');
   const skipState = R.st('button', 'skip_room')?.state;
   const skip = rank === 'active' && vacState === 'cleaning' && here >= 0
-      && (skipState !== undefined ? skipState !== 'unavailable' : R.generation === 'prime')
+      && (skipState !== undefined ? skipState !== 'unavailable' : R.generation === 'prime' && !!props.skipByCommand)
     ? { room: steps[here].room, last: here === steps.length - 1, home: R.generation !== 'prime' } : null;
 
   return {

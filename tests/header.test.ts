@@ -1147,8 +1147,9 @@ describe('renderHeader() — Skip (3.5)', () => {
   it('a Prime robot without the button: the same, but no claim about the way home', () => {
     const prime = at([{ room: 'Bath', state: 'operating' }], { [`binary_sensor.${n}_prime_start_blocked`]: st('off') });
     delete (prime as Record<string, unknown>)[`button.${n}_skip_room`];
-    expect(render(prime)).toContain('Skip Bath');
-    const armed = render(prime, { skipArmed: 'Bath' });
+    expect(render(prime, { skipByCommand: true })).toContain('Skip Bath');
+    expect(render(prime)).not.toContain('data-skip-room');      // a newer Roomba+: no button, no skipping
+    const armed = render(prime, { skipByCommand: true, skipArmed: 'Bath' });
     expect(armed).toContain('the last room of this run');
     expect(armed).not.toContain('drives home');
   });

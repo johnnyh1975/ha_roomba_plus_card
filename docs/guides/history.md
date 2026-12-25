@@ -12,7 +12,7 @@
 
 At the top of the **History** tab: when the robot last ran and what came of it — "Cleaned 3 rooms in 47 min", "Got stuck after 12 min", "Battery ran low after 31 min". Below that, where Roomba+ knows it: the area, the battery at the start and the end, recharges, how often the bin was emptied, whether the schedule started it, and each room with how much of it was covered. Where nothing observed the rooms, the card says where the robot was sent instead ("Sent to: Kitchen, Hallway").
 
-**Rooms it left out.** **Applies to:** a Roomba+ that names them; 4.9 does not yet. The card lists the rooms the run skipped or did not reach and, while the robot rests, offers to clean just those — "Clean Bedroom now" — in the order you had asked for. What stops or warns before a start is said there as in the clean dialog.
+**Rooms it left out.** **Applies to:** robots that clean rooms, with Roomba+ 4.9.1b6 or later. The card lists the rooms the run skipped or did not reach and, while the robot rests, offers to clean just those — "Clean Bedroom now" — in the order you had asked for. A day's missions name them too, without the button. Where Roomba+ does not know, the card says nothing; on a Classic robot with an iRobot account that can change some minutes after the run, when iRobot's report is in. What stops or warns before a start is said there as in the clean dialog.
 
 When more than one mission ran today, a line under it sums up the day: "Today: 3 missions · 58 m² · stuck 1×".
 

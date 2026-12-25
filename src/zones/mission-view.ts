@@ -241,6 +241,7 @@ export function renderDayMission(m: MissionRecord, c: MissionViewContext, extras
       </div>
       ${more.length ? html`<div class="rpc-mission-facts">${more.join(' · ')}</div>` : nothing}
       ${renderRooms(roomLines(ordered ? extras.order! : m.zones ?? [], m.room_coverage), ordered, c)}
+      ${Array.isArray(m.rooms_to_retry) && m.rooms_to_retry.length ? html`<div class="rpc-mission-facts">${t(lang, 'history.leftOut', { rooms: m.rooms_to_retry.join(', ') })}</div>` : nothing}
       ${ordered && extras.destination ? html`<div class="rpc-mission-dest-popover">${t(lang, 'history.finalDest', { dest: extras.destination })}</div>` : nothing}
       ${renderActions(m, 'day', c)}
       ${renderDetails(m, lang)}
