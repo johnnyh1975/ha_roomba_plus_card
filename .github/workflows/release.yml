@@ -163,7 +163,13 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create GitHub Release with asset
+      # A draft first, published only with the card on it. Releases of this
+      # repository are immutable: once published, no file can be added and the
+      # tag name is used up. The action uploads before it publishes a stable
+      # release, but publishes a pre-release at once, so a beta would go out
+      # without its file (Roomba+ 4.9.1b1 did).
+      - name: Create the release as a draft, with the card
+        id: release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -173,6 +179,31 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.version.outputs.tag }}
           body_path: ${{ steps.notes.outputs.found == 'true' && steps.notes.outputs.path || '' }}
-          draft: false
+          draft: true
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           files: dist/roomba-plus-card.js
+          fail_on_unmatched_files: true
+
+      # Compares the file itself, not only its name: what is published now
+      # can't be replaced later. If this stops, the draft stays; delete it or
+      # run the release again, which uses the same draft.
+      - name: Publish it once the draft holds the built card
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          ASSETS=$(gh api "$REPO/releases/$RELEASE_ID" --jq '.assets[] | "\(.id) \(.state) \(.name)"')
+          if ! printf '%s' "$ASSETS" | grep -Eqx '[0-9]+ uploaded roomba-plus-card\.js' || [ "$(printf '%s\n' "$ASSETS" | wc -l)" -ne 1 ]; then
+            echo "::error::The draft should hold roomba-plus-card.js and nothing else, but has: ${ASSETS:-no file}. Not published."
+            exit 1
+          fi
+          gh api -H "Accept: application/octet-stream" "$REPO/releases/assets/${ASSETS%% *}" > "$RUNNER_TEMP/uploaded.js"
+          if ! cmp "$RUNNER_TEMP/uploaded.js" dist/roomba-plus-card.js; then
+            echo "::error::The file on the draft is not the one built here. Not published."
+            exit 1
+          fi
+          LATEST=true
+          if [ "$PRERELEASE" = "true" ]; then LATEST=false; fi
+          gh api -X PATCH "$REPO/releases/$RELEASE_ID" -F draft=false -F prerelease="$PRERELEASE" -f make_latest="$LATEST" --jq .html_url
