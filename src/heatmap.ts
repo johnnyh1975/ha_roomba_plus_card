@@ -31,7 +31,8 @@ const RESULT_MARK: Record<string, string> = { stuck: '✕', error: '!' };
 /** A mission or day result in words (v3.1, C19: no raw slugs on screen). */
 export function missionResultText(result: string, lang: string): string {
   if (result === 'completed' || result === 'stuck_and_resumed') return t(lang, 'aria.resultCompleted');
-  if (result === 'stuck' || result === 'stuck_and_abandoned' || result === 'blocked_timeout') return t(lang, 'aria.resultStuck');
+  if (result === 'blocked_timeout') return t(lang, 'history.neverStarted');
+  if (result === 'stuck' || result === 'stuck_and_abandoned') return t(lang, 'aria.resultStuck');
   if (result === 'cancelled' || result === 'cancelled_by_user') return t(lang, 'aria.resultCancelled');
   if (result === 'error' || result.startsWith('error_')) return t(lang, 'aria.resultError');
   return humanizeSlug(result);

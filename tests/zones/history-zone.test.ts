@@ -2048,11 +2048,34 @@ describe('History tab (3.5)', () => {
     date: today, total: missions.length, completed: missions.length, stuck: 0, area_sqft: 625, result: 'completed', missions, ...over });
   const dom = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 
+  const primeBot = { [`binary_sensor.${n}_prime_start_blocked`]: st('off') };
   it('V1: the last run stands above the calendar without a tap', () => {
-    const d = dom(render({}, { data: [day([rec('m1', '00:01')])] }));
+    const d = dom(render(primeBot, { data: [day([rec('m1', '00:01')])] }));
     const last = d.querySelector('.rpc-last-run')!;
     expect(last.textContent).toContain('Cleaned 1 room in 42 min');
     expect(last.compareDocumentPosition(d.querySelector('[data-heatmap]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('V1: rooms a Classic run was only sent to are not called cleaned (review 3)', () => {
+    const summary = (over: Record<string, unknown>) => ({ [`sensor.${n}_last_mission_summary`]: st('completed', { result: 'completed', started_at: `${today}T00:01:00`, duration_min: 42, ...over }) });
+    const last = (states: Record<string, ReturnType<typeof st>>) =>
+      dom(render(states, { data: [day([rec('m1', '00:01', { zones: ['Kitchen', 'Hall'] })])] })).querySelector('.rpc-last-run')!.textContent!;
+    for (const s of [{}, summary({ cleaned_rooms: null, cleaned_rooms_source: null })]) {      // no sensor; waiting for the cloud
+      expect(last(s)).toContain('Cleaned in 42 min');
+      expect(last(s)).toContain('Sent to: Kitchen, Hall');
+    }
+    const none = last(summary({ cleaned_rooms: [], cleaned_rooms_source: 'cloud', rooms_to_retry: ['Kitchen', 'Hall'] }));
+    expect(none).toContain('Cleaned in 42 min');
+    expect(none).not.toContain('Sent to');
+    expect(none.match(/Kitchen/g)).toHaveLength(1);      // left out, nothing else
+    expect(last(summary({ cleaned_rooms: ['Hall'], cleaned_rooms_source: 'cloud' }))).toContain('Cleaned 1 room in 42 min');
+  });
+
+  it('V1: a start that never happened did not get stuck (review 4)', () => {
+    const m = rec('m1', '00:01', { result: 'blocked_timeout', duration_min: 0, zones: [] });
+    const d = dom(render({}, { data: [day([m])], openDay: today, dayMissions: [m], openDaySummary: day([m]) }));
+    expect(d.querySelector('.rpc-last-run-sentence')!.textContent).toContain('Did not start: blocked for too long');
+    expect(d.querySelector('.rpc-day-dur')!.textContent).toBe('—');
   });
 
   it('V1: not on the Map tab, which shows the picture only', () => {

@@ -443,9 +443,11 @@ export function sameDay(set: PlanSet, draft: PlanDraft): SameDay {
   const gapH = set.limits?.onePerDay ? set.limits.sameDayGapH ?? null : null;
   if (gapH === null) return { gapH, taken, close: [], choice: false, keep: false, blocked: false };
   const had = draft.was?.days ?? [];
-  const moved = !draft.was || draft.was.time !== draft.time || draft.days.some(d => !had.includes(d));
   const own = new Set(draft.ids);
-  const close = !moved || !HHMM_ONLY.test(draft.time) ? [] : WEEKDAYS.filter(d => draft.days.includes(d)).flatMap(day =>
+  // With the time as it was, only the days that come in can collide anew:
+  // the app may have put two closer on a day the plan already has.
+  const looked = !draft.was || draft.was.time !== draft.time ? draft.days : draft.days.filter(d => !had.includes(d));
+  const close = !HHMM_ONLY.test(draft.time) ? [] : WEEKDAYS.filter(d => looked.includes(d)).flatMap(day =>
     plansOn(set.plans, day)
       .filter(p => !own.has(p.id) && p.time !== null && Math.abs(minutesOf(p.time) - minutesOf(draft.time)) < gapH * 60)
       .map(p => ({ day, time: p.time, off: p.enabled === false })));

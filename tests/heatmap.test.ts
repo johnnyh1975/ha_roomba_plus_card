@@ -622,7 +622,7 @@ import { missionResultText } from '../src/heatmap';
 describe('missionResultText (C19 — no raw slugs)', () => {
   it('names each result group in the language; an unknown slug is humanised', () => {
     expect(missionResultText('stuck_and_resumed', 'de')).toBe('abgeschlossen');
-    expect(missionResultText('blocked_timeout', 'en')).toBe('stuck');
+    expect(missionResultText('blocked_timeout', 'en')).toBe('did not start: blocked for too long');
     expect(missionResultText('cancelled_by_user', 'fr')).toBe('annulée');
     expect(missionResultText('error_battery', 'it')).toBe('errore');
     expect(missionResultText('teleported', 'en')).not.toContain('_');

@@ -88,7 +88,8 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     // v3.4: a schedule, so the card has all five tabs.
     ['calendar.i7_schedule', 'schedule', 'off', {}],
     ...(sc.skip ? [
-      ['sensor.i7_current_room', 'current_room', 'Kitchen', { room_states: [{ room: 'Living', state: 'completed' }, { room: 'Kitchen', state: 'operating' }] }],
+      ['sensor.i7_current_room', 'current_room', 'Kitchen', { current_room_source: 'estimate', next_room: 'Bedroom',
+        room_states: [{ room: 'Living', state: 'completed' }, { room: 'Kitchen', state: 'operating' }, { room: 'Bedroom', state: 'pending' }] }],
       ['button.i7_skip_room', 'skip_room', 'unknown', {}],
     ] as [string, string | null, string, Record<string, unknown>][] : []),
     ...(sc.leftOut ? [['sensor.i7_last_mission_summary', 'last_mission_summary', 'completed', { result: 'completed', started_at: new Date(Date.now() - 3600e3).toISOString(),

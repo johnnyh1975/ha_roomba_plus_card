@@ -124,6 +124,14 @@ class RoombaPlusCard extends HTMLElement {
   /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
   private skipArmed: string | null = null;
   private skipArmTimer: ReturnType<typeof setTimeout> | null = null;
+  private skipArmedAt = 0;
+  /** v3.5: what was just sent and must not go out twice — `skip:` and
+   *  `retry:` + robot, until when. Only their own button waits; Pause and
+   *  Return to dock stay free. */
+  private readonly sentUntil = new Map<string, number>();
+  /** v3.5 (P1): quiet hours just saved. Roomba+ reads them again only every
+   *  15 minutes; until its answer changes, these are the ones in force. */
+  private quietSent: { robot: string; start: string; end: string; before: string; until: number } | null = null;
 
   // v3.2 (R1): the clean dialog — what is being put together, whether it
   // is open, what opened it (focus goes back there), the plan_clean answer.
@@ -551,7 +559,7 @@ class RoombaPlusCard extends HTMLElement {
     const helper = this.config.robot_selector_helper;
     const said = helper ? hass.states[helper]?.state : undefined;
     const robotId = said && list.includes(said) ? said : kept !== HOUSEHOLD_VIEW ? kept : null;
-    if (kept === HOUSEHOLD_VIEW) this.viewMode = 'household';
+    if (kept === HOUSEHOLD_VIEW && !robotId) this.viewMode = 'household';
     if (robotId && robotId !== this.activeRobot) {
       this.activeRobot = robotId;
       this.robotName = robotId.replace('vacuum.', '');
@@ -581,7 +589,10 @@ class RoombaPlusCard extends HTMLElement {
     void Promise.allSettled(list.map(id => new MissionApiClient(this._hass, this.config, id).getEntryId())).then(found => {
       if (this.householdEntriesFor !== key) return;
       found.forEach((f, i) => { if (f.status === 'fulfilled' && f.value) this.householdEntries.set(list[i], f.value); });
-      this.householdEntriesKnown = this.householdEntries.size === list.length;
+      this.householdEntriesKnown = true;
+      // A lookup that failed is tried again; until then the robot's sums
+      // stand under its own name below.
+      if (this.householdEntries.size < list.length) setTimeout(() => { if (this.householdEntriesFor === key) this.householdEntriesFor = ''; this.requestUpdate(); }, 30000);
       this.requestUpdate();
     });
   }
@@ -589,6 +600,22 @@ class RoombaPlusCard extends HTMLElement {
   /** v3.5 (I37): Roomba+ before 4.9.1b6 — not while its version is unknown. */
   private primeSkipByCommand(): boolean {
     return compareVersions(this.integrationVersion, PRIME_SKIP_BUTTON_FROM) === -1;
+  }
+
+  /** v3.5: hold the button of what was just sent, unless it was refused. */
+  private holdSent(op: 'skip' | 'retry', robotId: string, ms: number): void {
+    if (this.ops.error()?.key === `${op}-room` || this.ops.error()?.key === `${op}-rooms`) return;
+    this.sentUntil.set(`${op}:${robotId}`, Date.now() + ms);
+    this.requestUpdate();
+    setTimeout(() => this.requestUpdate(), ms + 50);
+  }
+  private justSent(op: 'skip' | 'retry'): boolean { return Date.now() < (this.sentUntil.get(`${op}:${this.activeRobot}`) ?? 0); }
+
+  private withQuietSent(set: PlanSet | null): PlanSet | null {
+    const q = this.quietSent;
+    if (!set || !q || q.robot !== this.activeRobot) return set;
+    if (Date.now() > q.until || JSON.stringify(set.quietHours) !== q.before) { this.quietSent = null; return set; }
+    return { ...set, quietHours: [{ ...set.quietHours[0], start: q.start, end: q.end, enabled: true }] };
   }
 
   private disarmSkip(): void {
@@ -720,7 +747,7 @@ class RoombaPlusCard extends HTMLElement {
     this.schedulePlansLoading = false;
     if (failed) this.schedulePlansError = true;
     else {
-      this.schedulePlans = set;
+      this.schedulePlans = this.withQuietSent(set);
       // b3: a plan open in the editor that is gone (changed in the app,
       // deleted) closes; its draft would change something that is not there.
       const open = this.planDraft;
@@ -972,6 +999,7 @@ class RoombaPlusCard extends HTMLElement {
       sentRun: this.runs.get(this.activeRobot)?.names ?? null,
       skipArmed: this.skipArmed,
       skipByCommand: this.primeSkipByCommand(),
+      skipLocked: this.justSent('skip'),
     });
 
     // v3.2: the selection as the map shows it — name → number in the run.
@@ -1318,6 +1346,9 @@ class RoombaPlusCard extends HTMLElement {
 
       case 'pick-robot':
         this.chooseView((ds.robotPick ?? ds.householdRobot)!);
+        // The row that had the focus is gone: on to the robot's own button
+        // or the menu, for whoever came by keyboard.
+        if (ds.householdRobot) queueMicrotask(() => this.root.querySelector<HTMLElement>('.rpc-robot-pick.active, [data-robot-select]')?.focus());
         return;
 
       case 'history-retry':
@@ -1328,26 +1359,37 @@ class RoombaPlusCard extends HTMLElement {
         // v3.5 (S1, E3): a skipped room cannot be taken back, so the first
         // tap arms. The room is part of it: the robot may have moved on
         // between the taps, and then the new room is asked about.
-        const room = ds.skipRoom!;
+        const room = ds.skipRoom!, id = this.activeRobot;
+        if (this.justSent('skip')) return;
         if (this.skipArmed !== room) {
           this.disarmSkip();
           this.skipArmed = room;
+          this.skipArmedAt = Date.now();
           this.skipArmTimer = setTimeout(() => { this.disarmSkip(); this.requestUpdate(); }, 5000);
           this.requestUpdate();
           return;
         }
+        // A double click is one tap, not a question and its answer.
+        if (Date.now() - this.skipArmedAt < 500) return;
         this.disarmSkip();
         const R = robot(this._hass, this.robotName);
         const button = R.id('button', 'skip_room');
-        if (button) void this.runService('skip-room', 'button', 'press', { entity_id: button });
-        else if (R.generation === 'prime' && this.primeSkipByCommand()) void this.runService('skip-room', 'vacuum', 'send_command', { entity_id: this.activeRobot, command: 'skip' });
+        // Classic by name: the button would skip the room Roomba+ tracks,
+        // which can lag behind the one shown here and confirmed.
+        const sent = R.generation !== 'prime' ? this.runService('skip-room', 'vacuum', 'send_command', { entity_id: id, command: 'skip', params: { room } })
+          : button ? this.runService('skip-room', 'button', 'press', { entity_id: button })
+          : this.primeSkipByCommand() ? this.runService('skip-room', 'vacuum', 'send_command', { entity_id: id, command: 'skip' }) : null;
+        // 20 s: how long the robot may take until it reports the next room.
+        void sent?.then(() => this.holdSent('skip', id, 20000));
         return;
       }
 
       case 'retry-rooms':
         // Held: the robot still says "docked" for some seconds after the
         // start, and a second tap would send the rooms again.
-        void this.runService('retry-rooms', 'roomba_plus', 'retry_missed_rooms', { entity_id: this.activeRobot, mission_id: ds.retryRooms! }, 15000);
+        if (this.justSent('retry')) return;
+        { const id = this.activeRobot;
+          void this.runService('retry-rooms', 'roomba_plus', 'retry_missed_rooms', { entity_id: id, mission_id: ds.retryRooms! }).then(() => this.holdSent('retry', id, 15000)); }
         return;
 
       case 'plan-same-day':
@@ -1845,7 +1887,7 @@ class RoombaPlusCard extends HTMLElement {
       lang, readiness, connectivity: connectivityRole(this._hass, this.robotName, R), draft: emptyDraft(), run: this.runOptions(R),
       notReadyText: readiness.notReady ? formatState(this._hass, readiness.notReady.entityId, readiness.notReady.slug) : null,
     });
-    return { ...check, pending: this.ops.anyPending(HEADER_OPS), busy: this.ops.busy('retry-rooms') };
+    return { ...check, pending: this.ops.anyPending(HEADER_OPS) || this.justSent('retry'), busy: this.ops.busy('retry-rooms') };
   }
 
   /** v3.5 (P1): send the quiet hours. They are the household's, and Roomba+
@@ -1858,6 +1900,8 @@ class RoombaPlusCard extends HTMLElement {
     await this.runService('plan:quiet', 'roomba_plus', 'set_quiet_hours', { entity_id: robotAtStart, start: `${draft.start}:00`, end: `${draft.end}:00` });
     if (this.activeRobot !== robotAtStart || this.ops.error()?.key === 'plan:quiet') return;
     if (this.quietDraft === draft) this.quietDraft = null;
+    const before = this.quietSent?.robot === robotAtStart ? this.quietSent.before : JSON.stringify(this.schedulePlans?.quietHours ?? []);
+    this.quietSent = { robot: robotAtStart, start: draft.start, end: draft.end, before, until: Date.now() + 20 * 60 * 1000 };
     this.setPlanNote({ kind: 'quiet', start: draft.start, end: draft.end });
     this.focusPlanResult();
     void this.reloadPlans();

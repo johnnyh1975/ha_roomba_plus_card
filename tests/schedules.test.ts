@@ -453,6 +453,12 @@ describe('two cleanings on a day (3.5)', () => {
     expect(sameDay(s, edit(s, 'mon~2', { time: '09:00' }))).toMatchObject({ blocked: true, taken: [] });
   });
 
+  it('two the app put closer together: another, free day can join; a day that collides cannot', () => {
+    const s = S([p('mon', ['mon'], '08:00'), p('mon~2', ['mon'], '09:00'), p('fri', ['fri'], '10:00')]);
+    expect(sameDay(s, edit(s, 'mon~2', { days: ['mon', 'wed'] }))).toMatchObject({ blocked: false, close: [] });
+    expect(sameDay(s, edit(s, 'mon~2', { days: ['mon', 'fri'] })).close.map(c => c.day)).toEqual(['fri']);
+  });
+
   it('two the app put closer together: switching one off is no business of the gap', () => {
     const s = S([p('mon', ['mon'], '08:00'), p('mon~2', ['mon'], '09:00')]);
     const d = edit(s, 'mon~2', { enabled: false });

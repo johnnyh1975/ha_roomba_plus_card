@@ -35,7 +35,8 @@ Only what you tap, as normal Home Assistant actions:
 | The estimate in the clean dialog | `roomba_plus.plan_clean` — asks, starts nothing |
 | A favorite | `roomba_plus.run_favorite` |
 | A suggestion | `roomba_plus.clean_overdue_rooms`, `roomba_plus.auto_clean_dirty_rooms` |
-| Repeat last, station actions, Skip room | `button.press` on the integration's button; Skip room on a Prime robot before Roomba+ 4.9.1b6: `vacuum.send_command` with `skip` |
+| Repeat last, station actions, Skip room on Prime | `button.press` on the integration's button |
+| Skip room on Classic, and on Prime before Roomba+ 4.9.1b6 | `vacuum.send_command` with `skip`; on Classic with the name of the room |
 | Clean the rooms a run left out | `roomba_plus.retry_missed_rooms` |
 | Quiet hours | `roomba_plus.set_quiet_hours`; *Do not disturb*: `switch.turn_on` / `turn_off` |
 | A setting in ⚙ | `switch.turn_on` / `turn_off`, `select.select_option` |

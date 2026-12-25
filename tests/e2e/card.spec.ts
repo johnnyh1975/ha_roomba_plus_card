@@ -316,15 +316,18 @@ test('Details stays open while the robot reports', async ({ page }) => {
   expect(await card.locator('.rpc-last-run details').evaluate((d: HTMLDetailsElement) => d.open)).toBe(true);
 });
 
-test('skipping the last room: asked first, then sent once', async ({ page }) => {
+test('skipping a room: asked first, then sent once, for the room confirmed', async ({ page }) => {
   await openCard(page, { vacuum: 'cleaning', skip: true, width: 320 });
   const button = page.locator('roomba-plus-card [data-skip-room]');
   await button.click();
-  await expect(page.locator('roomba-plus-card .rpc-skip-note')).toContainText('drives home');
+  await expect(page.locator('roomba-plus-card .rpc-skip-note')).toContainText('estimates');
   expect(await page.evaluate(() => (window as any).__calls ?? [])).toEqual([]);
+  await page.waitForTimeout(600);          // longer than a double click
   await button.click();
   await page.waitForFunction(() => (window as any).__calls?.length === 1);
-  expect(await page.evaluate(() => (window as any).__calls[0].slice(0, 3))).toEqual(['button', 'press', { entity_id: 'button.i7_skip_room' }]);
+  expect(await page.evaluate(() => (window as any).__calls[0].slice(0, 3))).toEqual(['vacuum', 'send_command', { entity_id: 'vacuum.i7', command: 'skip', params: { room: 'Kitchen' } }]);
+  await expect(button).toBeDisabled();
+  await expect(page.locator('roomba-plus-card [data-action="pause"]')).toBeEnabled();
 });
 
 // v3.5: only a browser shows this — an option someone picked no longer

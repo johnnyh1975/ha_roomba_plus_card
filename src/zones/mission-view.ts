@@ -57,9 +57,12 @@ export interface RetryState { block: string | null; warn: string[]; pending: boo
 export type MissionTier = 'success' | 'caution' | 'failure';
 export function missionTier(result: string): MissionTier {
   if (result === 'completed' || result === 'stuck_and_resumed') return 'success';
-  if (result === 'stuck' || result === 'stuck_and_abandoned' || result === 'blocked_timeout') return 'failure';
+  if (result === 'stuck' || result === 'stuck_and_abandoned' || result === NEVER_STARTED) return 'failure';
   return 'caution';
 }
+/** A start that waited for a blocking sensor until its time ran out: the
+ *  integration records it as a mission of no minutes. */
+const NEVER_STARTED = 'blocked_timeout';
 const TIER_ICON: Record<MissionTier, string> = { success: '✓', caution: '⚠', failure: '✗' };
 const TIER_CLASS: Record<MissionTier, string> = { success: 'rpc-day-ok', caution: 'rpc-day-caution', failure: 'rpc-day-err' };
 
@@ -234,7 +237,7 @@ export function renderDayMission(m: MissionRecord, c: MissionViewContext, extras
         <span class="rpc-day-icon ${TIER_CLASS[tier]}" aria-hidden="true">${TIER_ICON[tier]}</span>
         <span class="rpc-day-time">${timeText(new Date(m.started_at), hass.language, hass.config?.time_zone)}</span>
         <span class="rpc-day-result ${TIER_CLASS[tier]}">${result}</span>
-        <span class="rpc-day-dur">${min !== null ? `${min} min` : '—'}</span>
+        <span class="rpc-day-dur">${min !== null && m.result !== NEVER_STARTED ? `${min} min` : '—'}</span>
         ${m.area_sqft != null ? html`<span class="rpc-day-area">${formatArea(m.area_sqft, c.useMetric)}</span>` : nothing}
         ${m.initiator === 'demand' ? html`<span class="rpc-initiator-badge">${t(lang, 'history.demandBadge')}</span>` : nothing}
         ${m.ended_by === 'low_battery' ? html`<span class="rpc-initiator-badge">${t(lang, 'history.endedLowBattery')}</span>` : nothing}
@@ -300,9 +303,14 @@ export function lastRun(hass: HomeAssistant, n: string, days: DaySummary[] | nul
   else if (record && sensorAt > recordAt + SAME_START_MS) record = null;
   const fromSensor = typeof a.result === 'string';
 
-  const requested = a.cleaned_rooms_source === 'requested';
+  // `[]`: Roomba+ knows that none was cleaned. Without a word from the
+  // sensor, a Classic record's `zones` are the rooms the run was SENT to
+  // (written at its start); a Prime record's are the ones it cleaned.
+  const told = Array.isArray(a.cleaned_rooms);
   const cleaned = Array.isArray(a.cleaned_rooms) ? (a.cleaned_rooms as unknown[]).map(String).filter(Boolean) : [];
   const coverage = (a.room_coverage && typeof a.room_coverage === 'object' ? a.room_coverage : record?.room_coverage) as RoomCoverage | undefined;
+  const fallback = told ? [] : record?.zones ?? [];
+  const requested = a.cleaned_rooms_source === 'requested' || (fallback.length > 0 && robot(hass, n).generation !== 'prime');
   const start = num(a.battery_start_pct), end = num(a.battery_end_pct);
   const pick = (key: keyof MissionRecord & string) => a[key] ?? record?.[key] ?? null;
   const text = (v: unknown) => typeof v === 'string' && v ? v : null;
@@ -314,7 +322,7 @@ export function lastRun(hass: HomeAssistant, n: string, days: DaySummary[] | nul
     minutes: minutes(pick('duration_min')),
     areaSqft: num(pick('area_sqft')),
     battery: start !== null && end !== null ? [Math.round(start), Math.round(end)] : null,
-    rooms: roomLines(cleaned.length ? cleaned : record?.zones ?? [], coverage),
+    rooms: roomLines(told ? cleaned : fallback, coverage),
     ordered: cleaned.length > 1 && !requested,
     requested,
     recharges: num(pick('recharges')),
@@ -331,6 +339,7 @@ export function lastRun(hass: HomeAssistant, n: string, days: DaySummary[] | nul
 export function lastRunSentence(r: LastRun, lang: string): string {
   const min = r.minutes;
   const plain = capital(missionResultText(r.result, lang), lang);
+  if (r.result === NEVER_STARTED) return plain;
   if (min === null) return r.endedBy === 'low_battery' ? capital(t(lang, 'history.endedLowBattery'), lang) : plain;
   if (r.endedBy === 'low_battery') return t(lang, 'history.sentLowBattery', { min });
   const tier = missionTier(r.result);

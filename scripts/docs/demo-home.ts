@@ -188,6 +188,7 @@ export function classicRows(o: DemoOptions = {}): Row[] {
         current_room: 'Kitchen', estimated_remaining_min: 24, mission_duration_min: 21, recharge_min: 0,
       }],
       ['sensor.downstairs_current_room', 'current_room', 'Kitchen', {
+        current_room_source: 'position', next_room: 'Living room',
         room_states: [{ room: 'Hallway', state: 'completed' }, { room: 'Kitchen', state: 'operating' }, { room: 'Living room', state: 'pending' }],
       }],
       ['sensor.downstairs_estimated_end_time', 'estimated_end_time', iso(24 * 60e3)],
