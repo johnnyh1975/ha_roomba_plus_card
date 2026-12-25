@@ -56,7 +56,7 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting', 'skip-room'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -76,6 +76,8 @@ export interface HeaderProps {
   /** v3.2 (R4): the rooms the card sent, in order, while that run lasts
    *  (active-room-run.ts) — shown until the integration reports its own. */
   sentRun?: string[] | null;
+  /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
+  skipArmed?: string | null;
 }
 
 export type RunStepState = 'sent' | 'completed' | 'operating' | 'pending' | 'skipped';
@@ -113,6 +115,9 @@ export interface HeaderModel {
   progressPct: number | null;
   /** v3.2 (R4): the room order of the run. */
   run: RunLine | null;
+  /** v3.5 (S1): the room that can be skipped now; `last`: nothing comes
+   *  after it, so the robot drives home. */
+  skip: { room: string; last: boolean } | null;
   metrics: string[];
   battery: { level: number; charging: boolean; low: boolean } | null;
   attention: number;
@@ -485,6 +490,14 @@ export function headerModel(props: HeaderProps): HeaderModel {
     run = { source: 'sent', steps: props.sentRun.map(room => ({ room, state: 'sent' as const })) };
   }
 
+  // v3.5 (S1): Roomba+'s own button, where the robot offers skipping and
+  // while it cleans (Classic, `skip_room`). Only with the run's order known:
+  // the button is there on a whole-home run too, and refuses.
+  const here = steps.findIndex(s => s.state === 'operating');
+  const skipState = R.st('button', 'skip_room')?.state;
+  const skip = rank === 'active' && vacState === 'cleaning' && here >= 0 && skipState !== undefined && skipState !== 'unavailable'
+    ? { room: steps[here].room, last: here === steps.length - 1 } : null;
+
   return {
     name: String(attrs.friendly_name ?? entityId),
     isMop: caps.isMop,
@@ -496,6 +509,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     context: context.slice(0, 2),
     progressPct,
     run,
+    skip,
     metrics,
     battery: battery ? { ...battery, low: battery.level < 20 } : null,
     attention: props.attentionCount,
@@ -522,6 +536,16 @@ function renderRunLine(run: RunLine, lang: Lang): TemplateResult {
           ? html`<span class="rpc-room-num" aria-hidden="true">${i + 1}</span>`
           : html`<span class="rpc-run-glyph" aria-hidden="true">${STEP_GLYPH[s.state]}</span><span class="rpc-visually-hidden">${t(lang, STEP_WORD[s.state])}: </span>`}${s.room}</li>`)}
       </ol>
+    </div>`;
+}
+
+/** "Skip Kitchen" — a skip cannot be taken back, so the second tap sends. */
+function renderSkip(skip: { room: string; last: boolean }, armed: boolean, disabled: boolean, busy: boolean, lang: Lang): TemplateResult {
+  return html`
+    <div class="rpc-skip-row">
+      <button class="rpc-explain-btn${armed ? ' rpc-skip-armed' : ''}" data-skip-room=${skip.room} ?disabled=${disabled} aria-busy=${busy ? 'true' : 'false'}>
+        ${busy ? spinner() : icon('mdi:debug-step-over', '⤼')}<span>${t(lang, armed ? 'header.skipConfirm' : 'header.skipRoom', { room: skip.room })}</span></button>
+      <span class="rpc-skip-note" role="status">${armed && skip.last ? t(lang, 'header.skipLast') : ''}</span>
     </div>`;
 }
 
@@ -641,6 +665,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
       ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
           aria-valuenow=${Math.round(m.progressPct)}><div class="rpc-progress-fill" style="width:${m.progressPct}%"></div></div>` : nothing}
       ${m.run ? renderRunLine(m.run, lang) : nothing}
+      ${m.skip ? renderSkip(m.skip, props.skipArmed === m.skip.room, anyPending, ops.busy('skip-room'), lang) : nothing}
       ${m.context.map(c => html`<div class="rpc-context-line">${c}</div>`)}
       ${m.metrics.length ? html`<div class="rpc-context-line rpc-metrics">${m.metrics.join(' · ')}</div>` : nothing}
       ${m.firmware ? html`<div class="rpc-firmware-note" title=${m.firmware}>${t(lang, 'header.firmwareUpdatedTitle')}</div>` : nothing}

@@ -20,7 +20,7 @@ export type ClickActionKey =
   | 'room'
   | 'bar'
   | 'tab'
-  | 'household-back'
+  | 'household-back' | 'pick-robot' | 'history-retry' | 'skip-room'
   | 'room-overlay'
   | 'close'
   | 'health-details-toggle'  | 'maint' | 'maint-done' | 'maint-later' | 'maint-snooze'
@@ -74,6 +74,10 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-bar]', 'bar'],
   ['[data-tab]', 'tab'],
   ['[data-household-back]', 'household-back'],
+  ['[data-household-robot]', 'pick-robot'],  // v3.5 — a robot's row opens it
+  ['[data-robot-pick]', 'pick-robot'],       // v3.5 — the bar of robots
+  ['[data-history-retry]', 'history-retry'],
+  ['[data-skip-room]', 'skip-room'],         // v3.5 — second tap sends
   ['[data-room-poly]', 'room-overlay'],
   ['[data-room-label]', 'room-overlay'],
   ['[data-close]', 'close'],

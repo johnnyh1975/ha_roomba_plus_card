@@ -143,3 +143,24 @@ describe('weekdayTime() — v3.2.1', () => {
   it('an unknown zone falls back to the browser\'s', () =>
     expect(weekdayTime(when, 'en', 'Nowhere/Nothing')).toMatch(/^Mon \d\d:\d\d (AM|PM)$/));
 });
+
+import { pastText, timeText, capital } from '../src/utils';
+describe('pastText() (3.5)', () => {
+  const now = Date.parse('2026-12-25T10:00:00Z');       // Friday, 11:00 in Berlin
+  const at = (iso: string, locale = 'en', tz = 'Europe/Berlin') => pastText(new Date(iso), locale, tz, now);
+  it('today, yesterday, a weekday within the week, else the date', () => {
+    expect(at('2026-12-25T07:30:00Z')).toBe('Today, 8:30 AM');
+    expect(at('2026-12-24T07:30:00Z', 'de')).toBe('Gestern, 08:30');
+    expect(at('2026-12-19T07:30:00Z', 'de')).toBe('Samstag, 08:30');
+    expect(at('2026-12-18T07:30:00Z')).toBe('Dec 18, 8:30 AM');     // a week ago: "Friday" would read as today
+  });
+  it('the day is Home Assistant\'s, not UTC\'s', () => {
+    expect(at('2026-12-24T23:30:00Z')).toBe('Today, 12:30 AM');
+    expect(at('2026-12-24T23:30:00Z', 'en', 'UTC')).toBe('Yesterday, 11:30 PM');
+  });
+  it('an unknown time zone does not throw', () => {
+    expect(() => at('2026-12-24T07:30:00Z', 'en', 'Not/AZone')).not.toThrow();
+    expect(timeText(new Date('2026-12-24T07:05:00Z'), 'de', 'UTC')).toBe('07:05');
+  });
+  it('capital() follows the language', () => { expect(capital('istanbul', 'tr')).toBe('İstanbul'); });
+});

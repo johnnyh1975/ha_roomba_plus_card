@@ -270,3 +270,59 @@ for (const lang of ['de', 'pl', 'fr'] as const) {
     expect(m.right).toBeLessThanOrEqual(m.edge);
   });
 }
+
+// v3.5: the last run, a day and the bar of robots on a phone, in the
+// languages with the longest words: nothing sticks out, the buttons are
+// large enough, and the calendar's day opens by keyboard.
+for (const lang of ['de', 'pl', 'fr'] as const) {
+  test(`history and robots fit a 320 px card in ${lang}`, async ({ page }) => {
+    const errors = await openCard(page, { lang, width: 320, history: true });
+    const card = page.locator('roomba-plus-card');
+    await card.locator('[role=tab][data-tab="history"]').click();
+    await card.locator('.rpc-last-run').waitFor();
+    await card.locator('[role="gridcell"][tabindex="0"]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    const day = card.locator('.rpc-day-mission');
+    await day.waitFor();
+    await day.locator('summary').click();
+    const m = await card.locator('ha-card').evaluate((el: HTMLElement) => {
+      const edge = el.getBoundingClientRect().right;
+      const all = [...el.querySelectorAll('.rpc-last-run *, .rpc-day-popover *, .rpc-robot-bar *')] as HTMLElement[];
+      return {
+        overflow: el.scrollWidth - el.clientWidth,
+        out: all.filter(x => x.getBoundingClientRect().right > edge + 0.5).map(x => x.className),
+        targets: [...el.querySelectorAll('.rpc-mission-actions button, .rpc-robot-pick')].map(b => b.getBoundingClientRect().height),
+      };
+    });
+    expect(m.overflow).toBeLessThanOrEqual(0);
+    expect(m.out).toEqual([]);
+    expect(m.targets.length).toBe(3 + 3 + 3);
+    expect(Math.min(...m.targets)).toBeGreaterThanOrEqual(32);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Details stays open while the robot reports', async ({ page }) => {
+  await openCard(page, { history: true });
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[role=tab][data-tab="history"]').click();
+  await card.locator('.rpc-last-run summary').click();
+  await page.evaluate(() => {
+    const h = (window as any).__hass, el = document.querySelector('roomba-plus-card') as any;
+    el.hass = { ...h, states: { ...h.states, 'sensor.i7_battery': { ...h.states['sensor.i7_battery'], state: '87', last_updated: 'later' } } };
+  });
+  await expect(card.locator('.rpc-battery')).toContainText('87');
+  expect(await card.locator('.rpc-last-run details').evaluate((d: HTMLDetailsElement) => d.open)).toBe(true);
+});
+
+test('skipping the last room: asked first, then sent once', async ({ page }) => {
+  await openCard(page, { vacuum: 'cleaning', skip: true, width: 320 });
+  const button = page.locator('roomba-plus-card [data-skip-room]');
+  await button.click();
+  await expect(page.locator('roomba-plus-card .rpc-skip-note')).toContainText('drives home');
+  expect(await page.evaluate(() => (window as any).__calls ?? [])).toEqual([]);
+  await button.click();
+  await page.waitForFunction(() => (window as any).__calls?.length === 1);
+  expect(await page.evaluate(() => (window as any).__calls[0].slice(0, 3))).toEqual(['button', 'press', { entity_id: 'button.i7_skip_room' }]);
+});

@@ -4,23 +4,39 @@
 
 **Applies to:** all robots. Hidden with `show_history: false`.
 
-<img src="../images/history.png" alt="The History tab: Last 28 days as a calendar, weeks starting on Sunday, green days, two dots on days with two missions, a red ✕ on a day the robot got stuck" width="420">
+<img src="../images/history.png" alt="The History tab: Last run, Yesterday 8:30 AM, Cleaned 3 rooms in 47 min, 46 m², battery 98 to 46 %, bars for Kitchen 94 %, Hallway 88 %, Living room 71 %, buttons Route and Map; below, Last 28 days as a calendar with Nov and Dec beside the weeks, green days, a red ✕ on a day the robot got stuck, today outlined, and a legend" width="420">
+
+## The last run
+
+**Applies to:** all robots; the battery with Roomba+ 4.6 or later.
+
+At the top of the **History** tab: when the robot last ran and what came of it — "Cleaned 3 rooms in 47 min", "Got stuck after 12 min", "Battery ran low after 31 min". Below that, where Roomba+ knows it: the area, the battery at the start and the end, recharges, how often the bin was emptied, whether the schedule started it, and each room with how much of it was covered. Where nothing observed the rooms, the card says where the robot was sent instead ("Sent to: Kitchen, Hallway").
+
+When more than one mission ran today, a line under it sums up the day: "Today: 3 missions · 58 m² · stuck 1×".
 
 ## The calendar
 
-The **History** tab shows the last 7, 14 or 28 days (`history_days`) as a calendar. Weeks start on the first day of the week in your Home Assistant profile. A day's colour says how it went — green: cleaned, amber: ended with a caution (cancelled, a battery error), red with ✕: failed — and dots mark a day with more than one mission. With a keyboard, the arrow keys move a day or a week and Enter opens it.
+The last 7, 14 or 28 days (`history_days`). The number beside a week is its first day, with the month in the first week and where it changes; weeks start on the first day of the week in your Home Assistant profile. Today has an outline. A day's colour says how it went, and the legend names the colours that occur; dots mark a day with more than one mission. With a keyboard, the arrow keys move a day or a week and Enter opens it.
 
-Below the calendar: the streak, the completion rate and the robot's totals (`show_lifetime`).
+Above the calendar: the streak and the completion rate. Below it: the robot's totals (`show_lifetime`).
+
+If the history can't be loaded, the card says so and offers **Retry**; days it already has stay.
 
 ## A day
 
-Tap a day for its missions: when, how long, the area, the rooms with how much of each was covered, the Wi-Fi signal along the way, and dirt detections (`show_dirt_events`). A mission the robot ended because its battery ran low says *ended on low battery* (Classic, with Roomba+ 4.9 or later). On a Classic robot with an iRobot account the rooms come from iRobot some minutes after the mission; the card adds them when they are in. On a mission that did not end well:
+<img src="../images/history-day.png" alt="Wednesday, December 16: 8:30 AM stuck, 18 min, 14 m², Kitchen 52 %, Hallway 90 %, buttons Why?, Route and Map; 10:00 AM completed, 26 min, 25 m², Kitchen 93 %, buttons Route and Map" width="388">
 
-- **Why?** asks the integration for a plain explanation — an obstacle, excessive recharging, an unusually dirty area, incomplete coverage — judged against this robot's own history, with what to do.
+Tap a day for its missions: when, the result, how long, the area, and the rooms with how much of each was covered; dirt detections with `show_dirt_events`. A mission the robot ended because its battery ran low says *ended on low battery* (Classic, with Roomba+ 4.9 or later). **Details** has the Wi-Fi signal along the way and, where the coverage is only an estimate, how well the map matched. On a Classic robot with an iRobot account the rooms come from iRobot some minutes after the mission; the card adds them when they are in.
+
+## Why?, Route and Map
+
+**Applies to:** robots with the iRobot cloud; a mission may get its buttons a little after it first appears.
+
+Under the last run and under each mission of a day:
+
+- **Why?** — on a mission that did not end well — asks the integration for a plain explanation: an obstacle, excessive recharging, an unusually dirty area, incomplete coverage, judged against this robot's own history, with what to do.
 - **Route** replays the mission room by room with times.
 - **Map** draws where the robot actually cleaned. `mission_map_rotate` turns it if your dashboard shows the home the other way round.
-
-Why?, Route and Map need the iRobot cloud; a mission may get its buttons a little after it first appears.
 
 ## While cleaning and resting
 

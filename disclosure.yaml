@@ -41,6 +41,8 @@ runtime_downloads: []
 generated_files: []
 
 x-browser_storage:
-  - what: Which map layers are switched on, per card
+  - what: Which map layers are switched off, per robot
+    stored_in: localStorage
+  - what: The robot (or "All robots") last chosen on a card with several robots
     stored_in: localStorage
     note: Nothing else is kept in the browser.

@@ -8,7 +8,7 @@
  * Assistant. Icons are decoration: always `aria-hidden`, the text next to
  * them carries the meaning.
  */
-import { html, TemplateResult } from 'lit-html';
+import { html, nothing, TemplateResult } from 'lit-html';
 import { esc } from './utils.js';
 import { mdiToEmoji } from './const.js';
 
@@ -48,4 +48,13 @@ export function roomIconHtml(mdi: unknown, fallbackEmoji = ''): string {
   }
   const emoji = mdiToEmoji(mdi, fallbackEmoji);
   return emoji ? `<span aria-hidden="true">${emoji}</span> ` : '';
+}
+
+/** The same for lit-html templates (v3.5). */
+export function roomIcon(mdi: unknown): TemplateResult | typeof nothing {
+  if (typeof mdi === 'string' && /^mdi:[a-z0-9-]+$/.test(mdi) && haIconAvailable()) {
+    return html`<ha-icon class="rpc-room-icon" icon=${mdi} aria-hidden="true"></ha-icon>`;
+  }
+  const emoji = mdiToEmoji(mdi, '');
+  return emoji ? html`<span aria-hidden="true">${emoji}</span>` : nothing;
 }

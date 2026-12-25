@@ -1117,3 +1117,41 @@ describe('header — v3.2 run line (R4)', () => {
     expect(render({ 'vacuum.roomba': st('cleaning') })).not.toContain('rpc-run-line');
   });
 });
+
+// ── v3.5 (S1): skip the room the robot is in ─────────────────────────────
+describe('renderHeader() — Skip (3.5)', () => {
+  const at = (steps: { room: string; state: string }[], over: Record<string, ReturnType<typeof st>> = {}) => ({
+    'vacuum.roomba': st('cleaning'), [`sensor.${n}_current_room`]: st('Hall', { room_states: steps }), [`button.${n}_skip_room`]: st('unknown'), ...over });
+  const two = [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }];
+
+  it('names the room; only where Roomba+ has the button and it can be pressed', () => {
+    expect(render(at(two))).toContain('Skip Hall');
+    expect(render(at(two, { [`button.${n}_skip_room`]: st('unavailable') }))).not.toContain('data-skip-room');
+    const without = at(two); delete (without as Record<string, unknown>)[`button.${n}_skip_room`];
+    expect(render(without)).not.toContain('data-skip-room');
+  });
+
+  it('not on a whole-home run, not at rest', () => {
+    expect(render(at([]))).not.toContain('data-skip-room');
+    expect(render(at(two, { 'vacuum.roomba': st('docked') }))).not.toContain('data-skip-room');
+  });
+
+  it('the last room: says before the second tap that the robot drives home', () => {
+    const last = at([{ room: 'Hall', state: 'completed' }, { room: 'Bath', state: 'operating' }]);
+    expect(render(last)).not.toContain('drives home');
+    expect(render(last, { skipArmed: 'Bath' })).toContain('drives home');
+    expect(render(at(two), { skipArmed: 'Hall' })).not.toContain('drives home');
+    expect(render(at(two), { skipArmed: 'Bath' })).toContain('Skip Hall');      // armed for another room
+  });
+
+  it('Pause and the others wait while a skip is on its way', () => {
+    const d = document.createElement('div');
+    d.innerHTML = render(at(two), { ops: fakeOps({ busy: ['skip-room'] }) });
+    expect(d.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled).toBe(true);
+    expect(d.querySelector('[data-skip-room]')!.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('locked while another command runs', () => {
+    expect(render(at(two), { ops: fakeOps({ pending: ['pause'] }) })).toMatch(/<button[^>]*data-skip-room[^>]*disabled|<button[^>]*disabled[^>]*data-skip-room/);
+  });
+});

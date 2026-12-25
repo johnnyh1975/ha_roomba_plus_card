@@ -51,6 +51,10 @@ export interface Scenario {
   look?: string;
   /** v3.4 b3: the integration's `/schedules` answer (Roomba+ 4.9). */
   schedules?: unknown;
+  /** v3.5: a history with a stuck mission, and a second robot. */
+  history?: boolean;
+  /** v3.5: cleaning rooms, with Roomba+'s skip button. */
+  skip?: boolean;
 }
 
 export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]> {
@@ -78,7 +82,20 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     ['image.i7_rooms_map', 'rooms_map', 'idle', { entity_picture: pic.url, calibration_points: cal, rooms, alignment_pending: false }],
     // v3.4: a schedule, so the card has all five tabs.
     ['calendar.i7_schedule', 'schedule', 'off', {}],
+    ...(sc.skip ? [
+      ['sensor.i7_current_room', 'current_room', 'Kitchen', { room_states: [{ room: 'Living', state: 'completed' }, { room: 'Kitchen', state: 'operating' }] }],
+      ['button.i7_skip_room', 'skip_room', 'unknown', {}],
+    ] as [string, string | null, string, Record<string, unknown>][] : []),
+    ...(sc.history ? [['vacuum.upstairs_bedroom', null, 'docked', { friendly_name: 'Upstairs bedroom' }]] as [string, string | null, string, Record<string, unknown>][] : []),
   ];
+  // Yesterday, in the harness's time zone, whatever the hour.
+  const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date(Date.now() - 86400e3));
+  const history = !sc.history ? null : {
+    days: [{ date: yesterday, total: 1, completed: 0, stuck: 1, area_sqft: 300, result: 'stuck' }],
+    records: [{ id: 'c_1', n_mssn: 9, started_at: `${yesterday}T11:00:00+00:00`, ended_at: null, duration_min: 31, area_sqft: 300, result: 'stuck', initiator: 'schedule',
+      zones: [], recharges: 2, evacuations: 3, error_code: 17, wifi_signal: [0, 1, 4, 6, 2], alignment_confidence: 0.7, source: 'cloud',
+      room_coverage: { 'Living room with the long name': 0.55, Kitchen: 0.9 } }],
+  };
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setContent(`<!doctype html><html lang="${sc.lang ?? 'en'}"><head><meta charset="utf-8"><style>
@@ -111,7 +128,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   }
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
-  await page.evaluate(({ rows, lang, cardMod, look, schedules }) => {
+  await page.evaluate(({ rows, lang, cardMod, look, schedules, history }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
       states[id] = { entity_id: id, state, attributes, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() };
@@ -123,9 +140,11 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
       config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
       callService: async (...a: unknown[]) => { ((window as any).__calls ??= []).push(a); },
       callWS: async (m: { type: string }) => (m.type === 'manifest/get' ? { version: '4.6.13' } : { config_entry_id: 'e1' }),
-      fetchWithAuth: async (url: string) => (schedules && url.includes('/schedules') ? json(schedules) : json([])),
+      fetchWithAuth: async (url: string) => (schedules && url.includes('/schedules') ? json(schedules)
+        : history && url.includes('format=summary') ? json(history.days) : history && url.includes('format=records') ? json(history.records) : json([])),
     };
-    const config = { type: 'custom:roomba-plus-card', entity: 'vacuum.i7', default_tab: 'map', ...(cardMod ? { card_mod: cardMod } : {}), ...(look ? { look } : {}) };
+    const config = { type: 'custom:roomba-plus-card', entity: 'vacuum.i7', default_tab: 'map', ...(cardMod ? { card_mod: cardMod } : {}), ...(look ? { look } : {}),
+      ...(history ? { entities: ['vacuum.i7', 'vacuum.upstairs_bedroom'] } : {}) };
     let el: any;
     if (cardMod) {
       const wrapper = document.createElement('hui-card') as any;
@@ -139,7 +158,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     }
     el.hass = hass;
     (window as any).__hass = hass;
-  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look, schedules: sc.schedules ?? null });
+  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look, schedules: sc.schedules ?? null, history });
   await page.locator('roomba-plus-card .rpc-room-label').first().waitFor();
   return errors;
 }

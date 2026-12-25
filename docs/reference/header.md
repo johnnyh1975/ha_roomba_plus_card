@@ -41,11 +41,12 @@ When the integration holds a demand clean back until nobody is home, the header 
 
 ## The lines below
 
-<img src="../images/header-cleaning.png" alt="Header while cleaning: a progress bar; Order: ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; about 24 min left and when it will be done; Pause and Return to dock" width="420">
+<img src="../images/header-cleaning.png" alt="Header while cleaning: a progress bar; Order: ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; the button Skip Kitchen; about 24 min left and when it will be done; Pause and Return to dock" width="420">
 
 | When | Lines |
 |---|---|
 | Cleaning | A progress bar; the run's order (below); the room and percentage from the integration ("Kitchen · 46 %"), "2nd mission today" from the second mission of the day; the time left — "about 24 min left · done around 08:41" — and the area cleaned |
+| Cleaning rooms on a Classic robot that offers it | **Skip Kitchen** — leaves out the room the robot is in, after a second tap. → [Skip a room](../guides/clean-rooms.md#skip-a-room) |
 | After a start from the card | "Sent: ① Kitchen → ② Hallway" at once, then the order as the integration follows it (Roomba+ 4.6): ✓ done, ● now, ○ next, struck through when skipped. Gone when the robot is done, or after three minutes if it never started |
 | At rest | When it last cleaned and which rooms; the next run from the schedule |
 | After a firmware update | A quiet "Firmware updated" line for a day after the integration notices an update; the version on hover |

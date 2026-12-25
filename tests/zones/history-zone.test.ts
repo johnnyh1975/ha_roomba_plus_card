@@ -1,10 +1,14 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderHistoryZone, HistoryZoneState } from '../../src/zones/history-zone';
+import type { HistoryZoneState } from '../../src/zones/history-zone';
+import * as T from '../../src/zones/history-zone';
+import { toHtml } from '../lit-string';
 import { makeHass, defaultCaps, fullCaps, baseConfig, st } from '../helpers';
 import type { DaySummary, MissionRecord } from '../../src/types';
 import { COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../../src/heatmap';
 
 const n = 'roomba';
+const renderHistoryZone = (...a: Parameters<typeof T.renderHistoryZone>): string => { const r = T.renderHistoryZone(...a); return typeof r === 'symbol' ? '' : toHtml(r); };
 
 const emptyState: HistoryZoneState = {
   data: null, loading: false, error: null,
@@ -269,7 +273,7 @@ describe('renderHistoryZone() — Wave C2 dirt events', () => {
     expect(html).not.toContain('dirt events');
   });
 
-  it('C2 no double separator: "Kitchen · 3 dirt events" not "Kitchen · · 3 dirt events"', () => {
+  it('C2 the room and the dirt events both show, without an empty separator', () => {
     const html = renderHistoryZone(
       makeHass(), { ...baseConfig, show_dirt_events: true },
       fullCaps, n,
@@ -277,7 +281,8 @@ describe('renderHistoryZone() — Wave C2 dirt events', () => {
       false,
     );
     expect(html).not.toContain('· ·');
-    expect(html).toContain('Kitchen · 3 dirt events');
+    expect(html).toContain('Kitchen');
+    expect(html).toContain('3 dirt events');
   });
 
   it('dirt events only: no leading separator when no zones', () => {
@@ -1419,9 +1424,9 @@ describe('renderHistoryZone() — F8 room coverage chips', () => {
     expect(html).toContain('rpc-cov-green');   // Kitchen 82% ≥ 80
     expect(html).toContain('rpc-cov-amber');   // Hallway 65%  60–79
     expect(html).toContain('rpc-cov-red');     // Bathroom 48% < 60
-    expect(html).toContain('Kitchen 82%');
-    expect(html).toContain('Hallway 65%');
-    expect(html).toContain('Bathroom 48%');
+    const day0 = document.createElement('div'); day0.innerHTML = html;
+    expect([...day0.querySelectorAll('.rpc-day-popover .rpc-room-bars li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim()))
+      .toEqual(['Kitchen 82 %', 'Hallway 65 %', 'Bathroom 48 %']);
   });
 
   it('alignment note shown when confidence < 0.85', () => {
@@ -1446,7 +1451,7 @@ describe('renderHistoryZone() — F8 room coverage chips', () => {
     const record: MissionRecord = { ...baseRecord };
     const html = render({}, { data: [day], openDay: '2025-05-14',
       dayMissions: [record], openDaySummary: { ...day, missions: [record] } });
-    expect(html).not.toContain('rpc-room-coverage');
+    expect(html).not.toContain('rpc-room-bars');
   });
 });
 
@@ -1474,7 +1479,7 @@ describe('renderHistoryZone() — F12 cleaned rooms sequence', () => {
         dayMissions: [todayRecord], openDaySummary: todaySummary },
       false,
     );
-    expect(html).toContain('rpc-traversal-row');
+    expect(html).toContain('rpc-mission-rooms');
     expect(html).toContain('Kitchen');
     expect(html).toContain('rpc-trav-sep');
   });
@@ -1487,7 +1492,7 @@ describe('renderHistoryZone() — F12 cleaned rooms sequence', () => {
         dayMissions: [todayRecord], openDaySummary: todaySummary },
       false,
     );
-    expect(html).not.toContain('rpc-traversal-row');
+    expect(html).not.toContain('rpc-mission-rooms');
   });
 
   it('sequence row absent when last_cleaned_rooms is empty', () => {
@@ -1498,7 +1503,7 @@ describe('renderHistoryZone() — F12 cleaned rooms sequence', () => {
         dayMissions: [todayRecord], openDaySummary: todaySummary },
       false,
     );
-    expect(html).not.toContain('rpc-traversal-row');
+    expect(html).not.toContain('rpc-mission-rooms');
   });
 
   it('mission_destination line shown below sequence when attribute present', () => {
@@ -1988,11 +1993,12 @@ describe('renderHistoryZone() — calendar follows the HA first weekday (#30)', 
     h.locale = { language, first_weekday };
     return h;
   };
+  const oneDay: DaySummary = { date: new Date().toLocaleDateString('en-CA'), total: 1, completed: 1, stuck: 0, area_sqft: null, result: 'completed' };
   const firstHeader = (html: string) => html.match(/<text [^>]*y="13"[^>]*>([^<]+)<\/text>/)?.[1];
 
   it('calendar starts on Sunday when the profile says sunday', () => {
     const html = renderHistoryZone(hassWith('sunday'), baseConfig, fullCaps, n,
-      { ...emptyState, data: [] }, false);
+      { ...emptyState, data: [oneDay] }, false);
     expect(firstHeader(html)).toBe('Su');
   });
 
@@ -2004,7 +2010,7 @@ describe('renderHistoryZone() — calendar follows the HA first weekday (#30)', 
 
   it('monday setting keeps the Monday-first layout', () => {
     const html = renderHistoryZone(hassWith('monday', 'de'), baseConfig, fullCaps, n,
-      { ...emptyState, data: [] }, false);
+      { ...emptyState, data: [oneDay] }, false);
     expect(firstHeader(html)).toBe('Mo');
   });
 });
@@ -2028,5 +2034,77 @@ describe('renderHistoryZone() — v3.0.3 robustness', () => {
     }, { historyTab: 'coverage' });
     expect(html).not.toContain('onerror="alert(1)"');
     expect(html).toContain('/x.png&quot; onerror=&quot;alert(1)');
+  });
+});
+
+// ── v3.5: last run, today, empty, errors ─────────────────────────────────
+describe('History tab (3.5)', () => {
+  const today = new Date().toLocaleDateString('en-CA');
+  const rec = (id: string, time: string, over: Partial<MissionRecord> = {}): MissionRecord => ({
+    id, started_at: `${today}T${time}:00`, ended_at: null, duration_min: 42, run_min: null, area_sqft: 420, result: 'completed',
+    initiator: 'schedule', zones: ['Kitchen'], error_code: null, recharges: null, evacuations: null, dirt_events: null,
+    wifi_signal: null, source: 'cloud', n_mssn: 7, ...over });
+  const day = (missions: MissionRecord[], over: Partial<DaySummary> = {}): DaySummary => ({
+    date: today, total: missions.length, completed: missions.length, stuck: 0, area_sqft: 625, result: 'completed', missions, ...over });
+  const dom = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+
+  it('V1: the last run stands above the calendar without a tap', () => {
+    const d = dom(render({}, { data: [day([rec('m1', '00:01')])] }));
+    const last = d.querySelector('.rpc-last-run')!;
+    expect(last.textContent).toContain('Cleaned 1 room in 42 min');
+    expect(last.compareDocumentPosition(d.querySelector('[data-heatmap]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('V1: not on the Map tab, which shows the picture only', () => {
+    expect(render({}, { data: [day([rec('m1', '00:01')])], isMapContext: true })).not.toContain('rpc-last-run');
+  });
+
+  it('V3: today gets a line only when more than one mission ran', () => {
+    expect(render({}, { data: [day([rec('m1', '00:01')])] })).not.toContain('rpc-today-line');
+    const d = dom(render({}, { data: [day([rec('m1', '00:01'), rec('m2', '00:02')], { stuck: 1 })] }));
+    expect(d.querySelector('.rpc-today-line')!.textContent).toBe('Today: 2 missions · 625 ft² · stuck 1×');
+  });
+
+  it('a panel opens where it was tapped, not at both places that show the mission', () => {
+    const m = rec('m1', '00:01');
+    const panel = { nMssn: 7, data: null, at: 'last' as const };
+    const state = { data: [day([m])], openDay: today, dayMissions: [m], openDaySummary: day([m]), openReplay: panel };
+    let d = dom(render({}, state));
+    expect(d.querySelectorAll('.rpc-last-run .rpc-replay-panel')).toHaveLength(1);
+    expect(d.querySelectorAll('.rpc-day-popover .rpc-replay-panel')).toHaveLength(0);
+    d = dom(render({}, { ...state, openReplay: { ...panel, at: 'day' } }));
+    expect(d.querySelectorAll('.rpc-last-run .rpc-replay-panel')).toHaveLength(0);
+    expect(d.querySelectorAll('.rpc-day-popover .rpc-replay-panel')).toHaveLength(1);
+  });
+
+  it('V5: Wi-Fi and alignment are folded away; the buttons share one row', () => {
+    const m = rec('m1', '00:01', { result: 'stuck', wifi_signal: [0, 0, 1, 1, 0], alignment_confidence: 0.7 });
+    const d = dom(render({}, { data: [day([m])], openDay: today, dayMissions: [m], openDaySummary: day([m]) }));
+    const row = d.querySelector('.rpc-day-mission')!;
+    const details = row.querySelector('details')!;
+    expect(details.hasAttribute('open')).toBe(false);
+    expect(details.querySelector('.rpc-day-wifi')).not.toBeNull();
+    expect(details.querySelector('.rpc-alignment-note')).not.toBeNull();
+    expect([...row.querySelectorAll('.rpc-mission-actions button')].map(b => b.textContent)).toEqual(['Why?', 'Route', 'Map']);
+    expect(row.querySelector('.rpc-mission-head')!.textContent).toContain('stuck');   // in words, not only a colour
+  });
+
+  it('V7: an empty history says so instead of an empty grid', () => {
+    const none = { ...day([]), total: 0 };
+    expect(render({}, { data: [] })).toContain('No missions yet');
+    expect(render({}, { data: [none] })).not.toContain('role="grid"');
+    // The robot has run before, just not lately.
+    const long = { [`sensor.${n}_last_mission_summary`]: st('completed', { result: 'completed', started_at: '2025-01-02T08:00:00+00:00', duration_min: 30 }) };
+    const html = render(long, { data: [none] });
+    expect(html).toContain('No missions in the last 28 days.');
+    expect(html).not.toContain('No missions yet');
+  });
+
+  it('V7: a failed load can be asked for again, and keeps the days already there', () => {
+    const d = dom(render({}, { error: 'History temporarily unavailable', canRetry: true, data: [day([rec('m1', '00:01')])] }));
+    expect(d.querySelector('[data-history-retry]')).not.toBeNull();
+    expect(d.querySelector('[role="grid"]')).not.toBeNull();
+    // Roomba+ has no history for this robot: nothing to ask for again.
+    expect(render({}, { error: 'not available' })).not.toContain('data-history-retry');
   });
 });

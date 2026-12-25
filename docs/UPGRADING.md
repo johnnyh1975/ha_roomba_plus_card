@@ -8,6 +8,12 @@ What you need to know, or do, when you update the card. Everything that changed 
 
 Update the card through HACS, then reload the browser (on a phone: close and reopen the app). A card that still looks old is cached; a second reload fixes it.
 
+## To 3.5
+
+**Nothing to configure.** The History tab now starts with the last run; the calendar is below it. Wi-Fi and map matching of a mission are under **Details**.
+
+**On a card with several robots** a bar replaces the menu (up to four robots), *Household summary* is now **All robots**, and the card opens with the view you chose last in this browser. → [Several robots](guides/several-robots.md)
+
 ## To 3.4
 
 **Nothing to configure.** The schedule, the pause and presence moved from the ⚙ tab to the new **Plan** tab; `show_schedule: false` now hides that tab. `default_tab: plan` opens it first.

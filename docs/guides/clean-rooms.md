@@ -85,3 +85,9 @@ Your favorites from the iRobot app, and **Repeat last** where the robot has it. 
 <img src="../images/header-cleaning.png" alt="Header while cleaning: Order ✓ Hallway → ● Kitchen → ○ Living room; Kitchen · 46 %; about 24 min left" width="420">
 
 The header shows the order right away — "Sent: ① Kitchen → ② Hallway" — even while a slow robot still says *Docked*; a start that waits for the battery shows the wait instead. Once the integration reports the run, it shows that instead: ✓ done, ● now, ○ next, struck through when skipped. The line goes when the robot is done, or after three minutes if it never started. → [The header](../reference/header.md)
+
+## Skip a room
+
+**Applies to:** Classic Smart Map robots that offer skipping (Roomba+ then has the button *Skip current room*), with Roomba+ 4.6 or later, on a run of rooms in a known order.
+
+While the robot cleans, **Skip Kitchen** stands under the order and names the room it is in. It asks for a second tap, because a skipped room can't be put back into the run. In the last room nothing is left to clean, so the robot drives home; the card says so before the second tap. A skipped room is struck through in the order.

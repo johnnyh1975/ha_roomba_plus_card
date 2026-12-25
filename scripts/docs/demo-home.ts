@@ -178,6 +178,9 @@ export function classicRows(o: DemoOptions = {}): Row[] {
     ['calendar.downstairs_schedule', 'schedule', 'off'],
     ['switch.downstairs_schedule_hold', 'schedule_hold', 'off'],
     ['binary_sensor.downstairs_schedule_hold_active', 'schedule_hold_active', 'off'],
+    // v3.5: the last run, as sensor.*_last_mission_summary carries it.
+    ['sensor.downstairs_last_mission_summary', 'last_mission_summary', LAST.result, lastSummary()],
+    ['button.downstairs_skip_room', 'skip_room', cleaning ? 'unknown' : 'unavailable'],
     ['button.downstairs_repeat_mission', 'repeat_mission', 'unknown'],
     ['button.downstairs_locate', 'locate', 'unknown'],
     ...(cleaning ? [
@@ -237,6 +240,7 @@ export function primeRows(): Row[] {
     // each plan with its own switch).
     ['calendar.upstairs_schedule', 'schedule', 'off'],
     ['sensor.upstairs_next_clean', 'next_clean', primeScheduleEvents()[0]?.start.dateTime ?? 'unknown'],
+    ['sensor.upstairs_last_mission_summary', 'last_mission_summary', 'completed', { result: 'completed', started_at: new Date(Date.now() - 2.5 * 3600e3).toISOString(), duration_min: 31, area_sqft: 330 }],
     ['switch.upstairs_schedule_01aaa', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Kitchen, Hallway Mon-Fri 09:00' }],
     ['switch.upstairs_schedule_01bbb', 'prime_schedule', 'on', { friendly_name: 'Upstairs Schedule – Living room, Bedroom Sat 10:00' }],
     ['switch.upstairs_schedule_01ccc', 'prime_schedule', 'off', { friendly_name: 'Upstairs Schedule – Office Wed 14:00' }],
@@ -247,6 +251,39 @@ export function primeRows(): Row[] {
       options: ['Bedroom', 'Hallway', 'Kitchen', 'Living room', 'Office'],
       segment_type: { Bedroom: 'room', Hallway: 'room', Kitchen: 'room', 'Living room': 'room', Office: 'room' } }],
   ];
+}
+
+/** v3.5: the last run, the same in the history and in the sensor. */
+const LAST = { result: 'completed', rooms: { Kitchen: 0.94, Hallway: 0.88, 'Living room': 0.71 } as Record<string, number> };
+const lastStart = () => new Date(Math.floor((Date.now() - 86400e3) / 86400e3) * 86400e3 + 7.5 * 3600e3);
+function lastSummary(): Record<string, unknown> {
+  return { result: LAST.result, started_at: lastStart().toISOString(), ended_at: null, duration_min: 47, area_sqft: 495,
+    cleaned_rooms: Object.keys(LAST.rooms), cleaned_rooms_source: 'timeline', room_coverage: LAST.rooms,
+    battery_start_pct: 98, battery_end_pct: 46, recharges: 0, evacuations: 1, dirt_events: 4, error_code: null, ended_by: null, initiator: 'schedule' };
+}
+
+/** v3.5: the missions themselves — yesterday's, and the day it got stuck. */
+export function missionRecords(): Record<string, unknown>[] {
+  const base = { ended_at: null, run_min: null, error_code: null, ended_by: null, recharges: 0, evacuations: 1, dirt_events: 4, source: 'cloud', zones: [] };
+  const at = (daysAgo: number, h: number) => new Date(lastStart().getTime() - (daysAgo - 1) * 86400e3 + (h - 7.5) * 3600e3).toISOString();
+  return [
+    { ...base, id: 'c_1', n_mssn: 301, started_at: at(9, 7.5), duration_min: 18, area_sqft: 150, result: 'stuck', initiator: 'schedule',
+      room_coverage: { Kitchen: 0.52, Hallway: 0.9 }, wifi_signal: [0, 1, 4, 6, 2], alignment_confidence: 0.8 },
+    { ...base, id: 'c_3', n_mssn: 302, started_at: at(9, 9), duration_min: 26, area_sqft: 270, result: 'completed', initiator: 'manual', evacuations: 0,
+      room_coverage: { Kitchen: 0.93 }, wifi_signal: [0, 0, 5, 6, 1] },
+    { ...base, id: 'c_2', n_mssn: 310, started_at: at(1, 7.5), duration_min: 47, area_sqft: 495, result: 'completed', initiator: 'schedule',
+      room_coverage: LAST.rooms, wifi_signal: [0, 0, 3, 8, 2] },
+  ];
+}
+
+/** v3.5: the household summary of the two robots. */
+export function household(): Record<string, unknown> {
+  return { period_days: 28, total: { missions: 47, completed: 46, completion_pct: 97.9, area_sqft: 17850 },
+    robots: [
+      { entry_id: 'd1', name: 'Downstairs', floor: 'Ground floor', missions: 27, completed: 26, completion_pct: 96.3, area_sqft: 11200, maintenance_due: true, needs_attention: true, health_trend: 'stable', battery_capacity_retention_pct: 91 },
+      { entry_id: 'd2', name: 'Upstairs', floor: 'First floor', missions: 20, completed: 20, completion_pct: 100, area_sqft: 6650, maintenance_due: false, needs_attention: false, health_trend: 'stable', battery_capacity_retention_pct: 97 },
+    ],
+    fleet_health: { robot_count: 2, robots_needing_attention: ['Downstairs'] } };
 }
 
 /** Four weeks of missions, oldest first, with a stuck day and a skipped one. */

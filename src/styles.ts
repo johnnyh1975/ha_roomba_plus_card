@@ -205,6 +205,10 @@ export const STYLES = `
 
 
   .rpc-robot-selector { margin-bottom: 10px; }
+  .rpc-robot-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .rpc-robot-pick { flex: 1 1 auto; min-width: 72px; max-width: 100%; min-height: 40px; padding: 4px 10px; border-radius: var(--rpc-chip-radius); cursor: pointer; font-family: inherit;
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border); background: var(--rpc-chip-rest-bg); color: var(--primary-text-color); font-size: var(--rpc-fs-m); overflow-wrap: break-word; }
+  .rpc-robot-pick.active { background: var(--rpc-primary-bg, var(--primary-color, #2563eb)); color: var(--rpc-primary-fg, var(--text-primary-color, #fff)); border-color: transparent; }
   .rpc-robot-select { width: 100%; background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 6px; padding: 6px 8px; font-size: var(--rpc-fs-m); cursor: pointer; }
 
 
@@ -432,36 +436,53 @@ export const STYLES = `
   /* Day popover */
   .rpc-day-count   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 8px; }
   .rpc-day-empty   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
-  .rpc-day-mission { display: flex; align-items: baseline; gap: 8px; font-size: var(--rpc-fs-m); margin-bottom: 6px; flex-wrap: wrap; }
+  /* v3.5 (V1, V5): a mission — the last run and a day's rows alike */
+  .rpc-day-mission + .rpc-day-mission { border-top: 1px solid var(--divider-color, rgba(0,0,0,.1)); margin-top: 10px; padding-top: 10px; }
+  .rpc-mission-head { display: flex; align-items: baseline; gap: 2px 8px; font-size: var(--rpc-fs-m); flex-wrap: wrap; }
+  .rpc-mission-facts { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }
+  .rpc-mission-rooms { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: var(--rpc-fs-m); margin-top: 4px; }
+  .rpc-mission-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .rpc-mission-details { margin-top: 6px; font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
+  .rpc-mission-details summary { cursor: pointer; padding: 6px 0; width: max-content; }
+  .rpc-room-bars { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) max-content; gap: 5px 10px; align-items: center; font-size: var(--rpc-fs-m); }
+  .rpc-room-bars li { display: contents; }
+  .rpc-room-bar-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+  .rpc-room-bar-name > [aria-hidden], .rpc-mission-rooms .rpc-trav-room > [aria-hidden] { margin-right: 6px; }
+  .rpc-room-bar { height: 6px; border-radius: 3px; background: var(--rpc-grey-light, #e5e7eb); overflow: hidden; }
+  .rpc-room-bar-fill { display: block; height: 100%; border-radius: 3px; background: currentColor; }
+  .rpc-room-bar-pct { text-align: right; font-variant-numeric: tabular-nums; }
+  .rpc-last-run { border: 1px solid var(--divider-color); border-radius: var(--rpc-panel-radius); padding: 10px 12px; margin-bottom: 10px; }
+  .rpc-last-run-when { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-last-run-sentence { display: flex; align-items: baseline; gap: 6px; font-size: var(--rpc-fs-l); font-weight: 600; margin-top: 2px; }
+  .rpc-today-line { font-size: var(--rpc-fs-m); margin: 0 0 10px; }
   .rpc-day-icon  { font-weight: 700; flex-shrink: 0; }
   .rpc-day-ok      { color: var(--rpc-green-text); }
   .rpc-day-caution { color: var(--rpc-amber-text); }
   .rpc-day-err     { color: var(--rpc-red-text); }
   .rpc-day-time  { font-weight: 500; }
   .rpc-day-dur, .rpc-day-area { color: var(--secondary-text-color); }
-  .rpc-day-zones { width: 100%; padding-left: 20px; color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
   /* v2.2.0 F1 — Why? explanation */
-  .rpc-explain-btn { background: none; border: 1px solid var(--divider-color, #e5e7eb); border-radius: 10px;
-    color: var(--secondary-text-color); font-size: var(--rpc-fs-s); padding: 1px 8px; cursor: pointer; }
+  .rpc-explain-btn { background: none; border: 1px solid var(--divider-color, #e5e7eb); border-radius: 18px;
+    color: var(--primary-text-color); font-family: inherit; font-size: var(--rpc-fs-m); min-height: 36px; padding: 4px 14px; cursor: pointer; }
   .rpc-explain-btn:hover { border-color: var(--primary-color); color: var(--primary-color); }
-  .rpc-explain-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
+  .rpc-explain-panel { margin: 8px 0 4px; padding: 6px 10px; font-size: var(--rpc-fs-m);
     background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; }
   .rpc-explain-panel--muted { color: var(--secondary-text-color); }
   .rpc-explain-reason { font-weight: 600; }
   .rpc-explain-lifted { color: var(--secondary-text-color); margin-top: 2px; }
   .rpc-explain-rec { color: var(--secondary-text-color); margin-top: 2px; }
   /* v2.2.0 F4 — path replay */
-  .rpc-replay-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
+  .rpc-replay-panel { margin: 8px 0 4px; padding: 6px 10px; font-size: var(--rpc-fs-m);
     background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; line-height: 1.7; }
   .rpc-replay-step { white-space: nowrap; }
   .rpc-replay-time { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; margin-right: 3px; }
   /* v2.3.0 MISSION-MAP — coverage replay. Button reuses .rpc-explain-btn styling
      (same visual family as Why?/Route) via a shared class on the element. */
-  .rpc-map-panel { width: 100%; margin: 4px 0 4px 20px; padding: 6px 10px; font-size: var(--rpc-fs-m);
+  .rpc-map-panel { margin: 8px 0 4px; padding: 6px 10px; font-size: var(--rpc-fs-m);
     background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; }
   .rpc-map-svg { display: block; background: var(--rpc-map-bg); border-radius: 6px; }
   .rpc-map-room { fill: none; stroke: var(--divider-color, #d1d5db); stroke-width: 1.5; }
-  .rpc-map-dot { fill: var(--rpc-map-dot-colour, #2d9c4f); fill-opacity: 0.55; stroke: none; }
+  .rpc-map-dots { fill: none; stroke: var(--rpc-map-dot-colour, #2d9c4f); stroke-opacity: 0.75; stroke-linecap: round; }
   /* v2.2.0 A2/A3 */
   .rpc-lifetime-dirt { margin-top: 2px; }
   .rpc-dock-health { font-size: var(--rpc-fs-m); }
@@ -496,7 +517,7 @@ export const STYLES = `
   }
   /* v1.3 — WiFi sparkline row in day popover */
   .rpc-day-wifi {
-    width: 100%; padding-left: 20px; display: flex; align-items: center; gap: 6px;
+    display: flex; align-items: center; gap: 6px;
     font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px;
   }
 
@@ -670,10 +691,18 @@ export const STYLES = `
   .rpc-heatmap-wrap { overflow: hidden; }
   .rpc-heatmap-wrap svg {
     display: block;
-    width: clamp(88px, 100%, 200px);
+    width: clamp(88px, 100%, 208px);
     height: auto;
   }
-  .rpc-history-error   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); padding: 8px 0; }
+  .rpc-cal-label { fill: var(--secondary-text-color, #9ca3af); font-family: inherit; }
+  .rpc-cal-month { font-weight: 600; }
+  .rpc-cal-today { stroke: var(--primary-text-color); stroke-width: 2; }
+  .rpc-skel { animation: rpc-skel-pulse 1.5s ease-in-out infinite; }
+  .rpc-cal-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 10px; padding: 0; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
+  .rpc-cal-legend li { display: inline-flex; align-items: center; gap: 5px; }
+  .rpc-cal-swatch { width: 14px; height: 14px; border-radius: 3px; color: #fff; font-weight: 700; font-size: 10px; line-height: 14px; text-align: center; }
+  .rpc-history-empty { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); padding: 8px 0; }
+  .rpc-history-error   { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: var(--rpc-fs-m); color: var(--secondary-text-color); padding: 8px 0; }
   .rpc-history-partial { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 6px; }
   .rpc-problem-zone    { font-size: var(--rpc-fs-m); color: var(--rpc-amber-text); margin-top: 8px; }
 
@@ -795,6 +824,11 @@ export const STYLES = `
   .rpc-run-glyph { margin-right: 3px; }
   .rpc-run-step--completed { color: var(--secondary-text-color); }
   .rpc-run-step--operating { font-weight: 600; }
+  .rpc-skip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0; }
+  .rpc-skip-row .rpc-explain-btn { display: inline-flex; align-items: center; gap: 6px; }
+  .rpc-skip-row .rpc-explain-btn:disabled { opacity: .5; cursor: default; }
+  .rpc-skip-armed { border-color: var(--rpc-amber-text); color: var(--rpc-amber-text); }
+  .rpc-skip-note { font-size: var(--rpc-fs-m); color: var(--rpc-amber-text); }
   .rpc-run-step--skipped { color: var(--secondary-text-color); text-decoration: line-through; }
   /* v3.2 (X2): the place of a picked room in the run */
   .rpc-room-num {
@@ -917,18 +951,10 @@ export const STYLES = `
   }
 
   /* ── v1.5 — F8 room coverage chips in day popover ───────────────────────── */
-  .rpc-room-coverage {
-    width: 100%; padding-left: 20px;
-    display: flex; flex-wrap: wrap; gap: 5px;
-    font-size: var(--rpc-fs-s); margin-top: 3px;
-  }
   .rpc-cov-green { color: var(--rpc-green-text); }
   .rpc-cov-amber { color: var(--rpc-amber-text); }
   .rpc-cov-red   { color: var(--rpc-red-text);   }
-  .rpc-alignment-note {
-    width: 100%; padding-left: 20px;
-    font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 2px;
-  }
+  .rpc-alignment-note { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 2px; }
 
   /* ── v1.6 — Status zone: destination + cleaned rooms + demand ─────────────── */
   .rpc-mission-dest   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 4px; padding-left: 2px; }
@@ -977,7 +1003,6 @@ export const STYLES = `
   .rpc-tab-panel { padding-top: 4px; }
 
   /* ── v1.6 — History zone: traversal row ─────────────────────────────────── */
-  .rpc-traversal-row  { width: 100%; padding-left: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: var(--rpc-fs-s); margin-top: 3px; color: var(--secondary-text-color); }
   .rpc-trav-room      { white-space: nowrap; }
   .rpc-trav-sep       { color: var(--secondary-text-color); font-size: var(--rpc-fs-s); }
   .rpc-mission-dest-popover { width: 100%; padding-left: 20px; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 2px; }
@@ -990,11 +1015,17 @@ export const STYLES = `
 
   /* ── v1.6 — Household zone ──────────────────────────────────────────────── */
   .rpc-zone7            { }
-  .rpc-household-robot  { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font-size: var(--rpc-fs-m); }
+  .rpc-household-robot  { display: block; width: 100%; box-sizing: border-box; text-align: left; font-family: inherit; font-size: var(--rpc-fs-m);
+    background: none; color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: var(--rpc-panel-radius); padding: 10px 12px; margin-bottom: 8px; }
+  button.rpc-household-robot { cursor: pointer; }
+  button.rpc-household-robot:hover { border-color: var(--primary-color); }
+  .rpc-household-line { display: block; margin-top: 2px; }
+  .rpc-household-line:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; }
+  .rpc-household-line.rpc-household-meta { margin-left: 0; }
+  .rpc-household-skel-row { display: flex; padding: 8px 0; }
   .rpc-household-name   { font-weight: 500; min-width: 80px; }
   .rpc-household-meta   { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-left: auto; }
-  .rpc-household-combined { border-top: 1px solid var(--divider-color, rgba(0,0,0,.08)); padding-top: 6px; margin-top: 2px; }
-  .rpc-household-divider  { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 4px 0; }
+  .rpc-household-combined { display: flex; align-items: baseline; gap: 8px; font-size: var(--rpc-fs-m); padding: 6px 0 0; }
   .rpc-household-floors   { margin-bottom: 4px; }
   .rpc-household-floor    { display: flex; align-items: baseline; gap: 8px; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); padding: 2px 0; }
   .rpc-household-floor-label { font-weight: 500; }

@@ -10,12 +10,13 @@
  * This also creates the seam the planned A1–A3 sensor features (navigation
  * health, dirt detection, dock health) slot into, instead of growing render().
  */
-import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, RobotCapabilities, MissionExplain, MissionPath, MissionMapPayload } from './types.js';
+import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, RobotCapabilities } from './types.js';
 import { html, nothing, TemplateResult } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { TabId } from './tabs.js';
 import { resolveLang } from './i18n/index.js';
 import { renderHistoryZone } from './zones/history-zone.js';
+import type { OpenPanels } from './zones/mission-view.js';
 import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones/health-zone.js';
 import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
 import type { MaintItem } from './maintenance.js';
@@ -37,15 +38,14 @@ export interface TabContentContext {
   missionData: DaySummary[] | null;
   historyLoading: boolean;
   historyError: string | null;
+  /** v3.5: loading again can help. */
+  historyCanRetry?: boolean;
   openDay: string | null;
   dayMissions: MissionRecord[] | null;
   openDaySummary: DaySummary | null;
-  /** v2.2.0 F1 */
-  openExplain: { missionId: string; data: MissionExplain | null; error?: boolean } | null;
-  /** v2.2.0 F4 */
-  openReplay: { nMssn: number; data: MissionPath | null; error?: boolean } | null;
-  /** v2.3.0 MISSION-MAP */
-  openMissionMap: { recordId: string; data: MissionMapPayload | null; status?: 'absent' | 'error' } | null;
+  openExplain: OpenPanels['explain'];
+  openReplay: OpenPanels['replay'];
+  openMissionMap: OpenPanels['map'];
   lifetimeExpanded: boolean;
   historyTab: 'calendar' | 'coverage';
   hazards: HazardRecord[];
@@ -110,13 +110,13 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
         // the heatmap and pins (different frames); 2.5 showed them, so the
         // coverage view follows below the rooms map until alignment.
         if (map !== nothing && !(caps.hasCoverageImage && classicMapUnaligned(hass, robotName))) return map;
-        if (map !== nothing) return html`${map}${unsafeHTML(coverageView(ctx))}`;
+        if (map !== nothing) return html`${map}${coverageView(ctx)}`;
       }
       return coverageView(ctx);
 
     case 'history':
       return renderHistoryZone(hass, config, caps, robotName,
-        { data: ctx.missionData, loading: ctx.historyLoading, error: ctx.historyError,
+        { data: ctx.missionData, loading: ctx.historyLoading, error: ctx.historyError, canRetry: ctx.historyCanRetry,
           openDay: ctx.openDay, dayMissions: ctx.dayMissions, openDaySummary: ctx.openDaySummary,
           openExplain: ctx.openExplain, openReplay: ctx.openReplay, openMissionMap: ctx.openMissionMap,
           lifetimeExpanded: ctx.lifetimeExpanded,
@@ -180,7 +180,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
 /** The 2.x Map tab: coverage heatmap with pins (and room outlines once
  *  aligned) — Classic without a usable rooms map, or below a not yet
  *  aligned one. */
-function coverageView(ctx: TabContentContext): string {
+function coverageView(ctx: TabContentContext): TemplateResult {
   const { hass, config, caps, robotName, isMetric } = ctx;
   // Promotes the existing F7 coverage heatmap + hazard pins to a
   // first-class tab by forcing historyTab to 'coverage'. C7-ROOM-BOUNDS

@@ -42,7 +42,7 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { timeSince, roomLabelText, isMetricSystem } from '../utils.js';
 import { roomIconHtml } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
-import { pinIcon, buildPinTip, roomAccessTips } from './history-zone.js';
+import { pinIcon, buildPinTip, roomAccessTips } from './coverage-view.js';
 import { entitySelectHtml } from '../entity-select.js';
 import { layoutLabels, LabelInput } from '../label-layout.js';
 
