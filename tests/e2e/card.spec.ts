@@ -326,3 +326,57 @@ test('skipping the last room: asked first, then sent once', async ({ page }) => 
   await page.waitForFunction(() => (window as any).__calls?.length === 1);
   expect(await page.evaluate(() => (window as any).__calls[0].slice(0, 3))).toEqual(['button', 'press', { entity_id: 'button.i7_skip_room' }]);
 });
+
+// v3.5: only a browser shows this — an option someone picked no longer
+// follows its `selected` attribute.
+test('a menu follows its entity also after someone picked from it', async ({ page }) => {
+  await openCard(page, { boost: true });
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[role=tab][data-tab="settings"]').click();
+  await card.locator('[data-settings-toggle]').click();
+  const menu = card.locator('[data-select-entity="select.i7_carpet_boost_select"]');
+  await menu.selectOption('Eco');
+  const setTo = (state: string) => page.evaluate(s => {
+    const h = (window as any).__hass, el = document.querySelector('roomba-plus-card') as any, id = 'select.i7_carpet_boost_select';
+    (window as any).__hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: s, last_updated: s } } };
+    el.hass = (window as any).__hass;
+  }, state);
+  await setTo('Eco');
+  await expect(menu).toHaveValue('Eco');
+  await setTo('Performance');
+  await expect(menu).toHaveValue('Performance');
+  await setTo('Eco');                              // the option picked before
+  await expect(menu).toHaveValue('Eco');
+});
+
+const SAME_DAY = { ...LEGACY, format: 'classic_rooms', limits: { ...LEGACY.limits, enabled: true, same_day_gap_h: 3 } };
+const QUIET = { format: 'prime', can_create: false, cannot_create_reason: 'no_template', hold: null, schedules: [],
+  limits: { one_per_day: false, rooms: true, frequency: ['weekly'], name: true, pad_wetness: false, enabled: true },
+  quiet_hours: [{ start: '22:00', end: '07:00', enabled: null }] };
+for (const lang of ['de', 'pl', 'fr'] as const) {
+  test(`left-out rooms, two cleans a day and quiet hours fit a 320 px card in ${lang}`, async ({ page }) => {
+    const fits = (root: string) => page.locator(`roomba-plus-card ${root}`).evaluate((el: HTMLElement) => {
+      const edge = (el.closest('ha-card') as HTMLElement).getBoundingClientRect().right;
+      return [...el.querySelectorAll('*')].filter(x => x.getBoundingClientRect().right > edge + 0.5).map(x => x.className);
+    });
+    let card = page.locator('roomba-plus-card');
+    await openCard(page, { lang, width: 320, leftOut: true, schedules: SAME_DAY });
+    await card.locator('[role=tab][data-tab="history"]').click();
+    await card.locator('[data-retry-rooms]').waitFor();
+    expect(await fits('.rpc-last-run')).toEqual([]);
+    await card.locator('[role=tab][data-tab="plan"]').click();
+    await card.locator('[data-plan-new]').click();
+    await card.locator('[data-plan-time]').fill('15:00');
+    await card.locator('[data-plan-time]').blur();
+    await card.locator('[data-plan-day="mon"]').click();
+    await card.locator('[data-plan-same-day="keep"][aria-pressed="true"]').waitFor();
+    expect(await fits('.rpc-plan')).toEqual([]);
+
+    await openCard(page, { lang, width: 320, prime: true, schedules: QUIET });
+    card = page.locator('roomba-plus-card');
+    await card.locator('[role=tab][data-tab="plan"]').click();
+    await card.locator('[data-quiet-edit]').click();
+    await card.locator('[data-quiet-time="end"]').waitFor();
+    expect(await fits('.rpc-plan')).toEqual([]);
+  });
+}

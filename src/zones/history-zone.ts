@@ -13,7 +13,7 @@ import { areaSqftFromEntity, localDateKey } from '../utils.js';
 import { zoneSelectMapAttr } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { renderCoverageView } from './coverage-view.js';
-import { formatArea, lastRun, renderDayMission, renderLastRun, MissionViewContext, OpenPanels } from './mission-view.js';
+import { formatArea, lastRun, renderDayMission, renderLastRun, MissionViewContext, OpenPanels, RetryState } from './mission-view.js';
 
 type Part = TemplateResult | typeof nothing;
 
@@ -50,6 +50,8 @@ export interface HistoryZoneState {
   openExplain?: OpenPanels['explain'];
   openReplay?: OpenPanels['replay'];
   openMissionMap?: OpenPanels['map'];
+  /** v3.5 (V2): whether rooms a run left out can be cleaned now. */
+  retry?: RetryState | null;
 }
 
 export function renderHistoryZone(
@@ -72,6 +74,7 @@ export function renderHistoryZone(
     // v2.5.0: region_icons lives on the zone select, never on the vacuum.
     icons: zoneSelectMapAttr<string>(hass, n, 'region_icons'),
     panels: { explain: state.openExplain, replay: state.openReplay, map: state.openMissionMap },
+    retry: state.retry,
   };
   // The days are Home Assistant's, as the integration counts them.
   const today = localDateKey(new Date().toISOString(), hass.config?.time_zone);

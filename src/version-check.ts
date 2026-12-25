@@ -16,7 +16,7 @@
  * Quiet by design: anything unknown (no version, unparsable, request fails)
  * produces no notice — a false alarm would be worse than none.
  */
-import { esc } from './utils.js';
+import { html, nothing, TemplateResult } from 'lit-html';
 import { t } from './i18n/index.js';
 
 export const MIN_HA_VERSION = '2025.5.0';
@@ -107,13 +107,13 @@ function shortVersion(v: string): string {
   return v.replace(/^(\d+\.\d+)\.0$/, '$1');
 }
 
-/** Compact notice at the top of the card; '' when nothing is below minimum. */
-export function renderVersionNotice(problems: VersionProblem[], lang: string): string {
-  if (problems.length === 0) return '';
+/** Compact notice at the top of the card; nothing when all is new enough. */
+export function renderVersionNotice(problems: VersionProblem[], lang: string): TemplateResult | typeof nothing {
+  if (problems.length === 0) return nothing;
   const lines = problems.map(p => t(lang,
     p.component === 'ha' ? 'card.versionNoticeHa' : 'card.versionNoticeIntegration',
-    { need: esc(shortVersion(p.need)), have: esc(p.have) }));
-  return `<div class="rpc-version-notice" role="status">⚠ ${lines.join('<br>')}</div>`;
+    { need: shortVersion(p.need), have: p.have }));
+  return html`<div class="rpc-version-notice" role="status">⚠ ${lines.map((l, i) => html`${i ? html`<br>` : nothing}${l}`)}</div>`;
 }
 
 /** Minimal websocket surface this module needs. */

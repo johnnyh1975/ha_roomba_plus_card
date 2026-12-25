@@ -1,6 +1,10 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderSettingsPanel } from '../../src/zones/room-selector-zone';
+import { renderSettingsPanel as template } from '../../src/zones/room-selector-zone';
 import { makeHass, baseConfig, st } from '../helpers';
+import { toHtml } from '../lit-string';
+
+const renderSettingsPanel = (...a: Parameters<typeof template>): string => toHtml(template(...a));
 
 // ── F3b: show_settings gate + renderSettingsPanel export ─────────────────────
 
@@ -33,7 +37,7 @@ describe('renderSettingsPanel()', () => {
     const sel = html.match(/<select[^>]*data-select-entity="select.roomba_carpet_boost_select"[^>]*>[^]*?<\/select>/)?.[0] ?? '';
     expect(sel).toContain('aria-labelledby="rpc-setting-carpet"');
     expect((sel.match(/<option/g) ?? []).length).toBe(3);
-    expect(sel).toMatch(/<option value="Auto" selected>/);
+    expect(sel).toMatch(/<option value="Auto" selected="">/);
   });
 
   // v2.5.0 GENTLE-MODE
@@ -87,7 +91,7 @@ describe('renderSettingsPanel()', () => {
     });
     hass.language = 'de';
     const html = renderSettingsPanel(hass, cfg, n, true);
-    expect(html).toContain('<option value="Auto" selected>Automatisch</option>');
+    expect(html).toContain('<option value="Auto" selected="">Automatisch</option>');
     expect(html).toContain('<option value="Two passes">Zwei Durchgänge</option>');
   });
 
@@ -100,7 +104,7 @@ describe('renderSettingsPanel()', () => {
     hass.language = 'de';
     const html = renderSettingsPanel(hass, cfg, n, true);
     expect(html).toContain('<option value="auto">Automatisch</option>');
-    expect(html).toContain('<option value="one_pass" selected>Ein Durchgang</option>');
+    expect(html).toContain('<option value="one_pass" selected="">Ein Durchgang</option>');
     expect(html).toContain('<option value="two_passes">Zwei Durchgänge</option>');
     expect(html).not.toContain('value="One pass"');
   });

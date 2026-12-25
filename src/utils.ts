@@ -1,13 +1,6 @@
 import type { HomeAssistant, HAState } from './types.js';
 import { t, resolveLang } from './i18n/index.js';
 
-/** HTML-escape a string before inserting into innerHTML */
-export function esc(s: unknown): string {
-  return String(s ?? '').replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c)
-  );
-}
-
 /** A link the card may open from an attribute: https only, so a value
  *  cannot put a `javascript:` or other scheme into an `href` (lit does not
  *  filter them). */
@@ -77,7 +70,7 @@ export function humanizeSlug(slug: string): string {
 }
 
 /** Display text for an entity's state, via HA's formatter when present.
- *  NOT escaped — callers pass the result through esc() like any other text. */
+ *  Plain text; lit escapes it where it is shown. */
 export function formatState(hass: HomeAssistant, entityId: string, state?: string): string {
   const obj = hass.states[entityId];
   const raw = state ?? obj?.state ?? '';

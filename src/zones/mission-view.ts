@@ -37,7 +37,13 @@ export interface MissionViewContext {
   /** Room name → `mdi:` icon (the zone select's `region_icons`). */
   icons: Record<string, string>;
   panels: OpenPanels;
+  /** v3.5 (V2): the left-out rooms can be cleaned now — the robot rests; what
+   *  stops or warns (as in the clean dialog), and whether it is being sent.
+   *  Null: not now. */
+  retry?: RetryState | null;
 }
+
+export interface RetryState { block: string | null; warn: string[]; pending: boolean; busy: boolean }
 
 /**
  * Three tiers, not success or failure (v2.0.2): "did it end" and "was it a
@@ -263,6 +269,10 @@ export interface LastRun {
   evacuations: number | null;
   dirtEvents: number | null;
   initiator: string | null;
+  /** v3.5 (I35): the id `retry_missed_rooms` takes and the rooms it would
+   *  clean, in the order asked for; null where Roomba+ does not say. */
+  missionId: string | null;
+  leftOut: string[] | null;
   /** The history's record — with it Why?, Route and Map. */
   record: MissionRecord | null;
 }
@@ -310,6 +320,8 @@ export function lastRun(hass: HomeAssistant, n: string, days: DaySummary[] | nul
     evacuations: num(pick('evacuations')),
     dirtEvents: num(pick('dirt_events')),
     initiator: text(pick('initiator')),
+    missionId: text(a.mission_id),
+    leftOut: Array.isArray(a.rooms_to_retry) ? (a.rooms_to_retry as unknown[]).map(String).filter(Boolean) : null,
     record,
   };
 }
@@ -331,6 +343,20 @@ export function lastRunSentence(r: LastRun, lang: string): string {
   return `${plain} · ${min} min`;
 }
 
+/** v3.5 (V2): what the run left out, with the way to do it now. */
+function renderLeftOut(r: LastRun, c: MissionViewContext): Part {
+  const { lang, retry } = c;
+  if (!r.leftOut?.length) return nothing;
+  const why = retry ? (retry.block ? [retry.block] : retry.warn) : [];
+  return html`<div class="rpc-left-out">
+    <div>${t(lang, 'history.leftOut', { rooms: r.leftOut.join(', ') })}</div>
+    ${retry && r.missionId ? html`<button class="rpc-btn${retry.busy ? ' rpc-btn-loading' : ''}" data-retry-rooms=${r.missionId}
+        ?disabled=${retry.pending || !!retry.block} aria-busy=${retry.busy ? 'true' : 'false'}>${r.leftOut.length === 1
+          ? t(lang, 'history.retryRoom', { room: r.leftOut[0] }) : t(lang, 'history.retryRooms', { count: r.leftOut.length })}</button>
+      ${why.map(w => html`<div class="rpc-mission-facts" role="status">${w}</div>`)}` : nothing}
+  </div>`;
+}
+
 export function renderLastRun(r: LastRun, c: MissionViewContext, now = Date.now()): TemplateResult {
   const { lang, hass } = c;
   const tier = missionTier(r.result);
@@ -350,6 +376,7 @@ export function renderLastRun(r: LastRun, c: MissionViewContext, now = Date.now(
       ${r.requested && r.rooms.every(x => x.pct === null)
         ? r.rooms.length ? html`<div class="rpc-mission-facts">${t(lang, 'history.sentTo', { rooms: r.rooms.map(x => x.name).join(', ') })}</div>` : nothing
         : renderRooms(r.rooms, r.ordered, c)}
+      ${renderLeftOut(r, c)}
       ${r.record ? renderActions(r.record, 'last', c) : nothing}
       ${r.record ? renderDetails(r.record, lang) : nothing}
     </section>`;

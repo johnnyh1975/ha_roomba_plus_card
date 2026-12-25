@@ -16,13 +16,13 @@
  * "Mission progress — only with Smart Map robot and iRobot account" is
  * expected, while "Readiness — missing" is a real gap.
  */
+import { html, nothing, TemplateResult } from 'lit-html';
 import type { HomeAssistant } from './types.js';
 import { robot, RobotEntities } from './registry.js';
 import { roomsRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
 import { primePartsRole } from './robot-model.js';
 import { roomsMapUsable } from './zones/map-zone.js';
-import { esc } from './utils.js';
 import { CARD_VERSION } from './const.js';
 import { KNOWN_API_VERSION } from './version-check.js';
 import { t } from './i18n/index.js';
@@ -183,34 +183,34 @@ export function diagnosticsMarkdown(d: DiagData): string {
   return lines.join('\n');
 }
 
-export function renderDiagnostics(d: DiagData | null, open: boolean, copied: boolean, lang: string): string {
-  const toggle = `<button class="rpc-settings-row" data-diag-toggle aria-expanded="${open}">
+export function renderDiagnostics(d: DiagData | null, open: boolean, copied: boolean, lang: string): TemplateResult {
+  const toggle = html`<button class="rpc-settings-row" data-diag-toggle aria-expanded="${open}">
       <span class="rpc-settings-icon">🩺</span>
       <span class="rpc-settings-label">${t(lang, 'diag.title')}</span>
       <span class="rpc-settings-arrow">${open ? '▲' : '▼'}</span>
     </button>`;
-  if (!open || !d) return `<div class="rpc-settings-divider"></div>${toggle}`;
+  if (!open || !d) return html`<div class="rpc-settings-divider"></div>${toggle}`;
   const viaLabel = (via: string) => t(lang, `diag.via_${via}` as Parameters<typeof t>[1]);
   type K = Parameters<typeof t>[1];
-  const rows = d.rows.map(r => `<tr class="${r.entityId ? '' : 'rpc-diag-missing'}">
-      <td>${esc(t(lang, `diag.role_${r.id}` as K))}</td>
-      <td>${r.entityId ? `<code>${esc(r.entityId)}</code>`
-        : (r.need ? `<span class="rpc-diag-need">${esc(t(lang, 'diag.onlyFor', { what: t(lang, `diag.need_${r.need}` as K) }))}</span>` : '—')}</td>
-      <td>${esc(viaLabel(r.via))}</td></tr>`).join('');
-  const derivedText = d.derived.map(x => {
+  const rows = d.rows.map(r => html`<tr class="${r.entityId ? '' : 'rpc-diag-missing'}">
+      <td>${t(lang, `diag.role_${r.id}` as K)}</td>
+      <td>${r.entityId ? html`<code>${r.entityId}</code>`
+        : (r.need ? html`<span class="rpc-diag-need">${t(lang, 'diag.onlyFor', { what: t(lang, `diag.need_${r.need}` as K) })}</span>` : '—')}</td>
+      <td>${viaLabel(r.via)}</td></tr>`);
+  const derivedText = d.derived.map((x, i) => {
     const v = x.id === 'mapTab' ? t(lang, `diag.mapTab_${x.value}` as K) : x.value;
-    return `${esc(t(lang, `diag.derived_${x.id}` as K))}: ${esc(v)}${x.extra ? ` <code>${esc(x.extra)}</code>` : ''}`;
-  }).join(' · ');
-  return `
+    return html`${i ? ' · ' : ''}${t(lang, `diag.derived_${x.id}` as K)}: ${v}${x.extra ? html` <code>${x.extra}</code>` : ''}`;
+  });
+  return html`
     <div class="rpc-settings-divider"></div>
     ${toggle}
     <div class="rpc-diag">
       <div class="rpc-diag-head">
-        ${esc(t(lang, 'diag.versions', { card: d.cardVersion, ha: d.haVersion ?? '?', integration: d.integrationVersion ?? '?' }))}
-        · ${esc(t(lang, 'diag.apiVersion', { version: d.apiVersion ?? '?' }))}<br>
-        <code>${esc(d.vacuumId)}</code> · ${esc(d.generation)} · ${esc(d.source === 'registry' ? t(lang, 'diag.sourceRegistry') : t(lang, 'diag.sourceStates'))} · ${d.entityCount}
+        ${t(lang, 'diag.versions', { card: d.cardVersion, ha: d.haVersion ?? '?', integration: d.integrationVersion ?? '?' })}
+        · ${t(lang, 'diag.apiVersion', { version: d.apiVersion ?? '?' })}<br>
+        <code>${d.vacuumId}</code> · ${d.generation} · ${d.source === 'registry' ? t(lang, 'diag.sourceRegistry') : t(lang, 'diag.sourceStates')} · ${d.entityCount}
       </div>
-      ${apiNewer(d) ? `<div class="rpc-diag-warn" role="status">⚠ ${esc(t(lang, 'diag.apiNewer', { have: String(d.apiVersion), known: KNOWN_API_VERSION }))}</div>` : ''}
+      ${apiNewer(d) ? html`<div class="rpc-diag-warn" role="status">⚠ ${t(lang, 'diag.apiNewer', { have: String(d.apiVersion), known: KNOWN_API_VERSION })}</div>` : nothing}
       <table class="rpc-diag-table"><tbody>${rows}</tbody></table>
       <div class="rpc-diag-derived">${derivedText}</div>
       <button class="rpc-btn rpc-btn-secondary" data-diag-copy>${copied ? '✓ ' + t(lang, 'diag.copied') : t(lang, 'diag.copy')}</button>

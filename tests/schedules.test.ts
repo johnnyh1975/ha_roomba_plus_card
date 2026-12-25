@@ -5,8 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { makeHass, st } from './helpers';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, dayAndTime, plansOn, hasSchedule, comingWeek, schedulePause, slug,
-  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, planRoomOptions, sameRooms,
-} from '../src/schedules';
+  canEditPlans, planRows, rowKey, draftFor, draftReady, dayConflicts, saveCalls, deleteCalls, compareSaved, planRoomOptions, sameRooms, sameDay, PlanDraft } from '../src/schedules';
 import type { Plan, PlanLimits, PlanSet, Weekday } from '../src/schedules';
 
 const n = 'robo';
@@ -160,7 +159,7 @@ describe('b3: what the format can store', () => {
   const limits = { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: false };
   it('/schedules limits are read; none in an answer means none known', () => {
     expect(parseSchedules({ format: 'classic_legacy', limits, schedules: [] })!.limits)
-      .toEqual({ onePerDay: true, enabled: false, rooms: false, frequency: ['weekly'], name: false, padWetness: false });
+      .toEqual({ onePerDay: true, sameDayGapH: null, enabled: false, rooms: false, frequency: ['weekly'], name: false, padWetness: false });
     expect(parseSchedules({ schedules: [] })!.limits).toBeNull();
   });
   it('only plans the integration sent as data, in a format it writes, can be changed', () => {
@@ -401,5 +400,63 @@ describe('b4: Prime plans — rooms, frequency, wetness, name', () => {
       segment_id: { 'Hall (Ground)': 'g1/4', 'Hall (Upstairs)': 'u2/4', Rug: 'g1/zid_7' } });
     const hass = makeHass({ [`vacuum.${n}`]: st('docked'), [`select.${n}_prime_zone_select`]: zones });
     expect(planRoomOptions(hass, n).options.map(o => o.id)).toEqual(['g1/4', 'u2/4', 'g1/zid_7']);
+  });
+});
+
+// ── v3.5 (P2, I36): two cleanings on one day ──────────────────────────────
+describe('two cleanings on a day (3.5)', () => {
+  const V = `vacuum.${n}`;
+  const p = (id: string, days: Weekday[], time: string, over: Partial<Plan> = {}): Plan => ({
+    id, enabled: true, name: null, days, time, frequency: 'weekly', rooms: [], mode: null, padWetness: null, switchId: null, nextRun: null, ...over });
+  const S = (plans: Plan[], sameDayGapH: number | null = 3): PlanSet => ({ source: 'integration', format: 'classic_rooms', canCreate: true, cannotCreateReason: null,
+    limits: { onePerDay: true, sameDayGapH, enabled: true, rooms: false, frequency: ['weekly'], name: false, padWetness: false }, plans, quietHours: [] });
+  const fresh = (time: string, days: Weekday[], over: Partial<PlanDraft> = {}): PlanDraft => ({ ...draftFor(null), time, days, ...over });
+  const edit = (s: PlanSet, id: string, over: Partial<PlanDraft>): PlanDraft => ({ ...draftFor(planRows(s).find(r => rowKey(r) === id)!), ...over });
+  const mon = S([p('mon', ['mon'], '08:00'), p('sat', ['sat'], '10:00')]);
+
+  it('/schedules says how far apart; without it, one a day as before', () => {
+    const parse = (limits: object) => parseSchedules({ format: 'classic_rooms', schedules: [], limits })!.limits!.sameDayGapH;
+    expect(parse({ one_per_day: true, same_day_gap_h: 3 })).toBe(3);
+    expect(parse({ one_per_day: true, same_day_gap_h: null })).toBeNull();
+    expect(parse({ one_per_day: true })).toBeNull();
+    const old = S(mon.plans, null);
+    expect(sameDay(old, fresh('14:00', ['mon']))).toMatchObject({ choice: false, keep: false });
+    expect(saveCalls(old, fresh('14:00', ['mon']), V)[0].data).toEqual({ entity_id: V, days: ['mon'], time: '14:00:00', replace_day: true });
+  });
+
+  it('far enough: both stay unless replaced; three hours exactly are enough', () => {
+    expect(sameDay(mon, fresh('11:00', ['mon']))).toMatchObject({ choice: true, keep: true, close: [], blocked: false });
+    expect(saveCalls(mon, fresh('11:00', ['mon']), V)[0].data).toEqual({ entity_id: V, days: ['mon'], time: '11:00:00', replace_day: false, allow_same_day: true });
+    expect(saveCalls(mon, fresh('11:00', ['mon'], { sameDay: 'replace' }), V)[0].data).toEqual({ entity_id: V, days: ['mon'], time: '11:00:00', replace_day: true });
+  });
+
+  it('too close: only replacing, whatever was picked before the time changed', () => {
+    const d = fresh('10:59', ['mon'], { sameDay: 'keep' });
+    expect(sameDay(mon, d)).toMatchObject({ choice: false, keep: false, blocked: false, close: [{ day: 'mon', time: '08:00', off: false }] });
+    expect(saveCalls(mon, d, V)[0].data).toMatchObject({ replace_day: true });
+    expect(saveCalls(mon, d, V)[0].data).not.toHaveProperty('allow_same_day');
+  });
+
+  it('a free day needs neither', () => {
+    expect(saveCalls(mon, fresh('11:00', ['tue']), V)[0].data).toEqual({ entity_id: V, days: ['tue'], time: '11:00:00', replace_day: false });
+  });
+
+  it('all other cleanings of the day count, also one that is off', () => {
+    const s = S([p('mon', ['mon'], '08:00'), p('mon~2', ['mon'], '14:00', { enabled: false })]);
+    expect(dayConflicts(s, fresh('19:00', ['mon'])).map(c => c.time)).toEqual(['08:00', '14:00']);
+    expect(sameDay(s, fresh('16:00', ['mon'])).close.map(c => c.time)).toEqual(['14:00']);
+  });
+
+  it('moving one of two on the same day: allowed far apart, blocked too close — replacing would not help', () => {
+    const s = S([p('mon', ['mon'], '08:00'), p('mon~2', ['mon'], '14:00')]);
+    expect(saveCalls(s, edit(s, 'mon~2', { time: '15:00' }), V)[0].data).toEqual({ entity_id: V, schedule_id: 'mon~2', time: '15:00:00', allow_same_day: true });
+    expect(sameDay(s, edit(s, 'mon~2', { time: '09:00' }))).toMatchObject({ blocked: true, taken: [] });
+  });
+
+  it('two the app put closer together: switching one off is no business of the gap', () => {
+    const s = S([p('mon', ['mon'], '08:00'), p('mon~2', ['mon'], '09:00')]);
+    const d = edit(s, 'mon~2', { enabled: false });
+    expect(sameDay(s, d).blocked).toBe(false);
+    expect(saveCalls(s, d, V)[0].data).toEqual({ entity_id: V, schedule_id: 'mon~2', enabled: false });
   });
 });

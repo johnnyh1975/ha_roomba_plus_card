@@ -1144,6 +1144,15 @@ describe('renderHeader() — Skip (3.5)', () => {
     expect(render(at(two), { skipArmed: 'Bath' })).toContain('Skip Hall');      // armed for another room
   });
 
+  it('a Prime robot without the button: the same, but no claim about the way home', () => {
+    const prime = at([{ room: 'Bath', state: 'operating' }], { [`binary_sensor.${n}_prime_start_blocked`]: st('off') });
+    delete (prime as Record<string, unknown>)[`button.${n}_skip_room`];
+    expect(render(prime)).toContain('Skip Bath');
+    const armed = render(prime, { skipArmed: 'Bath' });
+    expect(armed).toContain('the last room of this run');
+    expect(armed).not.toContain('drives home');
+  });
+
   it('Pause and the others wait while a skip is on its way', () => {
     const d = document.createElement('div');
     d.innerHTML = render(at(two), { ops: fakeOps({ busy: ['skip-room'] }) });

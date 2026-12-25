@@ -55,6 +55,11 @@ export interface Scenario {
   history?: boolean;
   /** v3.5: cleaning rooms, with Roomba+'s skip button. */
   skip?: boolean;
+  /** v3.5: the last run left rooms out, and a carpet boost menu. */
+  leftOut?: boolean;
+  boost?: boolean;
+  /** v3.5: a Prime robot. */
+  prime?: boolean;
 }
 
 export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]> {
@@ -85,6 +90,13 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     ...(sc.skip ? [
       ['sensor.i7_current_room', 'current_room', 'Kitchen', { room_states: [{ room: 'Living', state: 'completed' }, { room: 'Kitchen', state: 'operating' }] }],
       ['button.i7_skip_room', 'skip_room', 'unknown', {}],
+    ] as [string, string | null, string, Record<string, unknown>][] : []),
+    ...(sc.leftOut ? [['sensor.i7_last_mission_summary', 'last_mission_summary', 'completed', { result: 'completed', started_at: new Date(Date.now() - 3600e3).toISOString(),
+      duration_min: 40, area_sqft: 400, mission_id: 'c_1', rooms_to_retry: ['Bedroom', 'Office with the long name'], cleaned_rooms: ['Kitchen', 'Living'], cleaned_rooms_source: 'timeline' }]] as [string, string | null, string, Record<string, unknown>][] : []),
+    ...(sc.boost ? [['select.i7_carpet_boost_select', 'carpet_boost_select', 'Auto', { options: ['Auto', 'Eco', 'Performance'] }]] as [string, string | null, string, Record<string, unknown>][] : []),
+    ...(sc.prime ? [
+      ['binary_sensor.i7_prime_start_blocked', 'prime_start_blocked', 'off', {}],
+      ['switch.i7_prime_quiet_hours_active', 'prime_quiet_hours_active', 'unknown', {}],
     ] as [string, string | null, string, Record<string, unknown>][] : []),
     ...(sc.history ? [['vacuum.upstairs_bedroom', null, 'docked', { friendly_name: 'Upstairs bedroom' }]] as [string, string | null, string, Record<string, unknown>][] : []),
   ];

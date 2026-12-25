@@ -103,3 +103,42 @@ describe('renderLastRun()', () => {
     expect(toHtml(renderLastRun(lastRun(summary(full), n, days(rec()))!, ctx()))).toContain('data-place="last"');
   });
 });
+
+describe('rooms left out (3.5, V2 / I35)', () => {
+  const left = (rooms: unknown, id: unknown = 'c_9') => lastRun(summary({ ...full, mission_id: id, rooms_to_retry: rooms }), n, null)!;
+  const show = (r: LastRun, retry: MissionViewContext['retry']) => {
+    const d = document.createElement('div'); d.innerHTML = toHtml(renderLastRun(r, ctx({ retry }))); return d;
+  };
+  const now = { block: null, warn: [], pending: false, busy: false };
+
+  it('says which, and offers them by name', () => {
+    const d = show(left(['Bedroom']), now);
+    expect(d.textContent).toContain('Left out: Bedroom');
+    expect(d.querySelector('[data-retry-rooms="c_9"]')!.textContent).toBe('Clean Bedroom now');
+    expect(show(left(['Bedroom', 'Bath']), now).querySelector('[data-retry-rooms]')!.textContent).toBe('Clean these 2 rooms now');
+  });
+
+  it('nothing left out, or Roomba+ does not say: not a word', () => {
+    for (const r of [left([]), left(null), left(undefined)]) expect(show(r, now).querySelector('.rpc-left-out')).toBeNull();
+  });
+
+  it('not at rest: which rooms, but no button; without an id neither', () => {
+    expect(show(left(['Bedroom']), null).querySelector('button')).toBeNull();
+    expect(show(left(['Bedroom']), null).textContent).toContain('Left out: Bedroom');
+    expect(show(left(['Bedroom'], null), now).querySelector('[data-retry-rooms]')).toBeNull();
+  });
+
+  it('what stops a start turns it off and says why; what warns only says so', () => {
+    let d = show(left(['Bedroom']), { ...now, block: 'No contact with robot' });
+    expect(d.querySelector<HTMLButtonElement>('[data-retry-rooms]')!.disabled).toBe(true);
+    expect(d.textContent).toContain('No contact with robot');
+    d = show(left(['Bedroom']), { ...now, warn: ['Bin full'] });
+    expect(d.querySelector<HTMLButtonElement>('[data-retry-rooms]')!.disabled).toBe(false);
+    expect(d.textContent).toContain('Bin full');
+  });
+
+  it('a newer run in the history: the rooms of the older one are not offered', () => {
+    const r = lastRun(summary({ ...full, mission_id: 'c_9', rooms_to_retry: ['Bedroom'] }), n, days(rec({ id: 'm2', started_at: '2026-12-24T18:00:00+00:00' })))!;
+    expect(r.leftOut).toBeNull();
+  });
+});

@@ -1932,3 +1932,100 @@ describe('skip a room (3.5, S1)', () => {
     expect(el.skipArmed).toBeNull();
   });
 });
+
+describe('3.5 — rooms left out, skip on Prime, quiet hours, two cleans a day', () => {
+  const recording = async (hass: HomeAssistant, config: Record<string, unknown> = {}) => {
+    const calls: unknown[][] = [];
+    let refuse = false;
+    hass.callService = (async (...a: unknown[]) => { calls.push(a.slice(0, 3)); if (refuse) throw new Error('No household'); }) as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a', ...config }, hass);
+    await flush(30);
+    return { el, calls, refuse: () => { refuse = true; }, q: (s: string) => el.shadowRoot!.querySelector<HTMLElement>(s) };
+  };
+  const left = (state: string, more: Record<string, ReturnType<typeof st>> = {}) => makeHass({
+    'vacuum.a': st(state, { friendly_name: 'A' }),
+    'sensor.a_last_mission_summary': st('completed', { result: 'completed', started_at: '2026-12-24T08:00:00+00:00', duration_min: 20,
+      mission_id: 'c_7', rooms_to_retry: ['Bedroom'] }), ...more });
+
+  it('V2: the button names the mission; held, so a second tap does not send them again', async () => {
+    const { calls, q } = await recording(left('docked'), { default_tab: 'history' });
+    q('[data-retry-rooms]')!.click(); await flush();
+    expect(calls).toEqual([['roomba_plus', 'retry_missed_rooms', { entity_id: 'vacuum.a', mission_id: 'c_7' }]]);
+    expect((q('[data-retry-rooms]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('V2: not while the robot cleans; a full bin is said beside the button', async () => {
+    expect((await recording(left('cleaning'), { default_tab: 'history' })).q('[data-retry-rooms]')).toBeNull();
+    const { q } = await recording(left('docked', { 'binary_sensor.a_bin_full': st('on') }), { default_tab: 'history' });
+    expect(q('.rpc-left-out')!.textContent).toContain('Bin full');
+  });
+
+  it('S1: a Prime robot without the button gets the command itself, after the second tap', async () => {
+    const { calls, q } = await recording(makeHass({ 'vacuum.a': st('cleaning'), 'binary_sensor.a_prime_start_blocked': st('off'),
+      'sensor.a_current_room': st('Hall', { room_states: [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }] }) }));
+    q('[data-skip-room]')!.click(); await flush();
+    expect(calls).toEqual([]);
+    q('[data-skip-room]')!.click(); await flush();
+    expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip' }]]);
+  });
+
+  const primePlan = () => {
+    const hass = makeHass({ 'vacuum.a': st('docked'), 'binary_sensor.a_prime_start_blocked': st('off'), 'calendar.a_schedule': st('off') });
+    hass.callWS = (async () => ({ config_entry_id: 'entry_a' })) as HomeAssistant['callWS'];
+    hass.fetchWithAuth = (async (url: string) => jsonResponse(url.includes('/schedules')
+      ? { format: 'prime', can_create: false, limits: { one_per_day: false, frequency: ['weekly'] }, schedules: [], quiet_hours: [{ start: '22:00', end: '07:00', enabled: null }] } : [])) as HomeAssistant['fetchWithAuth'];
+    return hass;
+  };
+  const setTime = async (input: HTMLInputElement, v: string) => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true, composed: true })); await flush(); };
+
+  it('P1: quiet hours start from what is set, go out as one window, and the line says what was sent', async () => {
+    const { calls, q } = await recording(primePlan(), { default_tab: 'plan' });
+    q('[data-quiet-edit]')!.click(); await flush();
+    expect((q('[data-quiet-time="start"]') as HTMLInputElement).value).toBe('22:00');
+    await setTime(q('[data-quiet-time="start"]') as HTMLInputElement, '23:30');
+    await setTime(q('[data-quiet-time="end"]') as HTMLInputElement, '06:15');
+    q('[data-quiet-save]')!.click(); await flush(40);
+    expect(calls).toEqual([['roomba_plus', 'set_quiet_hours', { entity_id: 'vacuum.a', start: '23:30:00', end: '06:15:00' }]]);
+    expect(q('[data-quiet-time]')).toBeNull();
+    expect(q('.rpc-plan-result')!.textContent).toContain('Quiet hours sent: 11:30 PM–6:15 AM');
+  });
+
+  it('P1: refused: the editor stays, with the reason and what was typed', async () => {
+    const { q, refuse } = await recording(primePlan(), { default_tab: 'plan' });
+    refuse();
+    q('[data-quiet-edit]')!.click(); await flush();
+    await setTime(q('[data-quiet-time="end"]') as HTMLInputElement, '05:00');
+    q('[data-quiet-save]')!.click(); await flush(40);
+    expect((q('[data-quiet-time="end"]') as HTMLInputElement).value).toBe('05:00');
+    expect(q('.rpc-send-error')!.textContent).toContain('No household');
+    expect(q('.rpc-plan-result')).toBeNull();
+  });
+
+  it('P1: Esc closes it without reaching the page', async () => {
+    const { el, q } = await recording(primePlan(), { default_tab: 'plan' });
+    q('[data-quiet-edit]')!.click(); await flush();
+    const seen = vi.fn(); window.addEventListener('keydown', seen);
+    q('[data-quiet-time="start"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true })); await flush();
+    window.removeEventListener('keydown', seen);
+    expect(el.quietDraft).toBeNull();
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('P2: Replace instead of Keep both is what goes out', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const hass = makeHass({ 'vacuum.a': st('docked'), 'calendar.a_schedule': st('off') });
+    hass.callWS = (async (m: Record<string, unknown>) => { if (m.type === 'call_service') { calls.push(m.service_data as Record<string, unknown>); return { response: { confirmed: true } }; } return { config_entry_id: 'entry_a' }; }) as HomeAssistant['callWS'];
+    hass.fetchWithAuth = (async (url: string) => jsonResponse(url.includes('/schedules')
+      ? { format: 'classic_rooms', can_create: true, limits: { one_per_day: true, same_day_gap_h: 3, enabled: true, frequency: ['weekly'] },
+          schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '18:00', rooms: [] }], quiet_hours: [] } : [])) as HomeAssistant['fetchWithAuth'];
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
+    await flush(40);
+    const q = (s: string) => el.shadowRoot!.querySelector<HTMLElement>(s)!;
+    q('[data-plan-new]').click(); await flush();
+    q('[data-plan-day="mon"]').click(); await flush();          // 09:00, nine hours before
+    expect(q('[data-plan-same-day="keep"]').getAttribute('aria-pressed')).toBe('true');
+    q('[data-plan-same-day="replace"]').click(); await flush();
+    q('[data-plan-save]').click(); await flush(40);
+    expect(calls).toEqual([{ entity_id: 'vacuum.a', days: ['mon'], time: '09:00:00', replace_day: true }]);
+  });
+});

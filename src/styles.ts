@@ -606,6 +606,12 @@ export const STYLES = `
   .rpc-plan-result { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 4px; }
   .rpc-plan-result--warn { color: var(--rpc-orange-text); }
   .rpc-plan-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; font-size: var(--rpc-fs-m); }
+  .rpc-plan-quiet-block { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .rpc-plan-quiet-block .rpc-plan-quiet { align-items: center; margin-top: 0; }
+  .rpc-plan-quiet-edit { margin-left: auto; }
+  .rpc-plan-quiet-times { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+  .rpc-plan-same-day { font-size: var(--rpc-fs-m); }
+  .rpc-left-out { font-size: var(--rpc-fs-m); margin-top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .rpc-plan-quiet-window.rpc-plan-off { text-decoration: line-through; color: var(--secondary-text-color); }
   .rpc-plan-note { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rpc-plan-good { margin-top: 4px; font-size: var(--rpc-fs-m); }

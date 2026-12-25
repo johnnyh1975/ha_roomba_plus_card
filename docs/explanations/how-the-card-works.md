@@ -35,7 +35,9 @@ Only what you tap, as normal Home Assistant actions:
 | The estimate in the clean dialog | `roomba_plus.plan_clean` — asks, starts nothing |
 | A favorite | `roomba_plus.run_favorite` |
 | A suggestion | `roomba_plus.clean_overdue_rooms`, `roomba_plus.auto_clean_dirty_rooms` |
-| Repeat last, Skip room, station actions | `button.press` on the integration's button |
+| Repeat last, station actions, Skip room | `button.press` on the integration's button; Skip room on a Prime robot without one: `vacuum.send_command` with `skip` |
+| Clean the rooms a run left out | `roomba_plus.retry_missed_rooms` |
+| Quiet hours | `roomba_plus.set_quiet_hours`; *Do not disturb*: `switch.turn_on` / `turn_off` |
 | A setting in ⚙ | `switch.turn_on` / `turn_off`, `select.select_option` |
 | A part cleaned or replaced in Care | `roomba_plus.reset_…` |
 | Switching robots, with `robot_selector_helper` | `input_select.select_option` or `input_text.set_value` on your helper |
@@ -48,4 +50,4 @@ Two things, in your browser's local storage: which map layers you switched off, 
 
 ## Under the hood
 
-The card is one JavaScript module built from TypeScript and rendered with [lit-html](https://lit.dev). Parts of the map — the run's life cycle after a start, the colours of picked rooms, the store for map layers — come from [Better Xiaomi Vacuum Map Card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) (MIT); see [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES).
+The card is one JavaScript module built from TypeScript and rendered with [lit-html](https://lit.dev), which escapes every name and state it shows; nothing is put into the page as HTML text. Parts of the map — the run's life cycle after a start, the colours of picked rooms, the store for map layers — come from [Better Xiaomi Vacuum Map Card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) (MIT); see [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES).

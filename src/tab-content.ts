@@ -1,22 +1,19 @@
 /**
  * tab-content.ts — R1 (refactor)
  *
- * Pure composition of each tab's HTML, extracted verbatim from render()'s
- * `switch (this.activeTab)`. No effects, no timers, no `this` — a context
+ * Pure composition of each tab. No effects, no timers, no `this` — a context
  * object carries the 26 state fields the switch read. The two class-method
- * dependencies (maintenance links, alert zone) are passed in already-rendered
- * as strings, keeping this function pure and unit-testable.
+ * dependencies (maintenance links, alert zone) are passed in as templates, keeping this function pure and unit-testable.
  *
  * This also creates the seam the planned A1–A3 sensor features (navigation
  * health, dirt detection, dock health) slot into, instead of growing render().
  */
 import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, RobotCapabilities } from './types.js';
 import { html, nothing, TemplateResult } from 'lit-html';
-import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { TabId } from './tabs.js';
 import { resolveLang } from './i18n/index.js';
 import { renderHistoryZone } from './zones/history-zone.js';
-import type { OpenPanels } from './zones/mission-view.js';
+import type { OpenPanels, RetryState } from './zones/mission-view.js';
 import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones/health-zone.js';
 import { renderCareTodo, renderCareParts, renderCareTasks, renderCareStation, renderCareMissing, renderObstacleReview } from './zones/care-zone.js';
 import type { MaintItem } from './maintenance.js';
@@ -40,6 +37,8 @@ export interface TabContentContext {
   historyError: string | null;
   /** v3.5: loading again can help. */
   historyCanRetry?: boolean;
+  /** v3.5 (V2): cleaning the rooms the last run left out; null: not now. */
+  retryRooms?: RetryState | null;
   openDay: string | null;
   dayMissions: MissionRecord[] | null;
   openDaySummary: DaySummary | null;
@@ -77,25 +76,25 @@ export interface TabContentContext {
     /** v3.4 b3: the editor. */
     slow?: (key: string) => boolean; draft?: PlanDraft | null; deleteArmed?: boolean; note?: PlanNote | null; writeError?: string | null;
     severalPrime?: boolean;
+    /** v3.5 (P1): the quiet hours being changed. */
+    quietDraft?: { start: string; end: string } | null;
     planRooms?: PlanRoomOption[]; mapCount?: number | null; wetnessLevels?: number;
   };
 
   // settings state
   settingsPanelOpen: boolean;
 
-  // injected pre-rendered strings (depend on class internals)
   /** v3.0 A5: rendering the map column of a wide card (not the Map tab). */
   mapColumn?: boolean;
   /** v3.0 A4: card diagnostics (⚙ tab), rendered by the card. */
-  diagnosticsHtml?: string;
-  alertZoneHtml: string;
+  diagnostics?: TemplateResult | typeof nothing;
+  alertZone: TemplateResult | null;
 }
 
 /**
- * Compose the HTML for the given tab. Returns '' for an unknown/null tab.
- * Verbatim relocation of render()'s tab switch — behaviour identical.
+ * Compose the HTML for the given tab. Nothing for an unknown tab.
  */
-export function renderTabContent(tab: TabId | null, ctx: TabContentContext): string | TemplateResult {
+export function renderTabContent(tab: TabId | null, ctx: TabContentContext): TemplateResult | typeof nothing {
   const { hass, config, caps, robotName, isMetric } = ctx;
 
   switch (tab) {
@@ -118,7 +117,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
       return renderHistoryZone(hass, config, caps, robotName,
         { data: ctx.missionData, loading: ctx.historyLoading, error: ctx.historyError, canRetry: ctx.historyCanRetry,
           openDay: ctx.openDay, dayMissions: ctx.dayMissions, openDaySummary: ctx.openDaySummary,
-          openExplain: ctx.openExplain, openReplay: ctx.openReplay, openMissionMap: ctx.openMissionMap,
+          retry: ctx.retryRooms, openExplain: ctx.openExplain, openReplay: ctx.openReplay, openMissionMap: ctx.openMissionMap,
           lifetimeExpanded: ctx.lifetimeExpanded,
           // Companion mode keeps the Calendar/Coverage sub-tab toggle — it's the
           // only mode where this History tab needs to reach the coverage view,
@@ -132,7 +131,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
     case 'health': {
       // v3.3: the Care tab on the integration's maintenance model — to do,
       // health score, parts, care tasks, station, rooms, details.
-      if (config.show_health === false) return ctx.alertZoneHtml ? html`${unsafeHTML(ctx.alertZoneHtml)}` : '';
+      if (config.show_health === false) return ctx.alertZone ? html`${ctx.alertZone}` : nothing;
       const hs = { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, confirmPending: ctx.confirmPending, legendShown: ctx.legendShown,
         healthDetailsExpanded: ctx.healthDetailsExpanded, openMaintPopover: ctx.openMaintPopover, navDetailsExpanded: ctx.navDetailsExpanded };
       const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
@@ -141,16 +140,16 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
         areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric),
         hoursAsDays: config.care_time_unit === 'days' };
       return html`<div class="rpc-zone rpc-zone3 rpc-care">
-        ${unsafeHTML(ctx.alertZoneHtml)}
+        ${ctx.alertZone ?? nothing}
         ${renderCareMissing(cp)}
         ${config.show_alerts === false ? nothing : renderObstacleReview(cp)}
         ${renderCareTodo(cp)}
-        ${unsafeHTML(renderHealthTop(hass, config, caps, robotName, hs))}
+        ${renderHealthTop(hass, config, caps, robotName, hs)}
         ${renderCareParts(cp)}
         ${renderCareTasks(cp)}
         ${renderCareStation(cp)}
-        ${unsafeHTML(renderHealthRooms(hass, config, caps, robotName, hs))}
-        ${unsafeHTML(renderHealthDetails(hass, config, caps, robotName, hs))}
+        ${renderHealthRooms(hass, config, caps, robotName, hs)}
+        ${renderHealthDetails(hass, config, caps, robotName, hs)}
       </div>`;
     }
 
@@ -163,17 +162,15 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): str
         robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
         slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
         note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false,
+        quietDraft: ctx.plan?.quietDraft ?? null,
         planRooms: ctx.plan?.planRooms ?? [], mapCount: ctx.plan?.mapCount ?? null, wetnessLevels: ctx.plan?.wetnessLevels ?? 0 });
     }
 
     case 'settings':
-      return `
-          ${renderSettingsPanel(hass, config, robotName, ctx.settingsPanelOpen)}
-          ${ctx.diagnosticsHtml ?? ''}
-        `;
+      return html`${renderSettingsPanel(hass, config, robotName, ctx.settingsPanelOpen)}${ctx.diagnostics ?? nothing}`;
 
     default:
-      return '';
+      return nothing;
   }
 }
 

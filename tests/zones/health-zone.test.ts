@@ -1,7 +1,11 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderHealthZone, HealthZoneState } from '../../src/zones/health-zone';
+import { renderHealthZone as template, HealthZoneState } from '../../src/zones/health-zone';
 import { makeHass, defaultCaps, baseConfig, st } from '../helpers';
 import type { RobotCapabilities } from '../../src/types';
+import { toHtml } from '../lit-string';
+
+const renderHealthZone = (...a: Parameters<typeof template>): string => toHtml(template(...a));
 
 const n = 'roomba';
 

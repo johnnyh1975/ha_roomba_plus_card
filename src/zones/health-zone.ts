@@ -10,12 +10,15 @@
  * with its Developer Tools hint, and the battery charge bar (the header shows
  * the charge).
  */
+import { html, nothing, TemplateResult } from 'lit-html';
 import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { robot } from '../registry.js';
-import { esc, timeSince, formatState } from '../utils.js';
+import { timeSince, formatState } from '../utils.js';
 import { roomsOverdueId } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { errorRole } from '../robot-model.js';
+
+type Part = TemplateResult | typeof nothing;
 
 export interface HealthZoneState {
   openPopover: string | null;
@@ -65,16 +68,16 @@ function renderHealthScore(
   caps: RobotCapabilities,
   n: string,
   expanded: boolean,
-): string {
-  if (!caps.hasRobotHealthScore) return '';
+): Part {
+  if (!caps.hasRobotHealthScore) return nothing;
 
   const entity = robot(hass, n).st('sensor', 'robot_health_score');
-  if (!entity) return '';
+  if (!entity) return nothing;
 
   const lang = resolveLang(hass.language);
   const isCalibrating = entity.state === 'unknown' || entity.state === 'unavailable';
   if (isCalibrating) {
-    return `
+    return html`
       <div class="rpc-health-score rpc-health-score--calibrating">
         <span class="rpc-health-score-label">${t(lang, 'health.robotHealthLabel')}</span>
         <span class="rpc-health-score-calibrating">${t(lang, 'health.calibrating')}</span>
@@ -86,7 +89,7 @@ function renderHealthScore(
   }
 
   const score = Math.round(parseFloat(entity.state));
-  if (isNaN(score)) return '';
+  if (isNaN(score)) return nothing;
   const colour = healthScoreColour(score);
   const band   = healthScoreBand(score, lang);
 
@@ -98,12 +101,12 @@ function renderHealthScore(
   const statusText = entity.attributes?.status_text as string | undefined;
   const recommendation = entity.attributes?.recommendation as string | null | undefined;
   const plainStatusHtml = statusText
-    ? `<div class="rpc-health-plain-status">${esc(statusText)}${
-        recommendation ? `<div class="rpc-health-recommendation">${esc(recommendation)}</div>` : ''
+    ? html`<div class="rpc-health-plain-status">${statusText}${
+        recommendation ? html`<div class="rpc-health-recommendation">${recommendation}</div>` : nothing
       }</div>`
-    : '';
+    : nothing;
 
-  return `
+  return html`
     <div class="rpc-health-score" aria-label="${t(lang, 'health.robotHealthAriaLabel', { score, band })}">
       <span class="rpc-health-score-label">${t(lang, 'health.robotHealthLabel')}</span>
       <span class="rpc-health-score-value" style="color:${colour}">${score}</span>
@@ -131,9 +134,9 @@ function renderHealthScore(
 // was deliberately NOT given an always-visible line here — a permanent
 // "learning…" row for a feature most users never triggered is noise. Layout
 // change surfaces as an alert when it actually fires (alert-zone.ts).
-function renderHealthTrend(hass: HomeAssistant, n: string): string {
+function renderHealthTrend(hass: HomeAssistant, n: string): Part {
   const trend = robot(hass, n).st('sensor', 'health_score_trend');
-  if (!trend) return '';
+  if (!trend) return nothing;
   const lang = resolveLang(hass.language);
 
   if (trend.state === 'improving' || trend.state === 'stable' || trend.state === 'declining') {
@@ -143,7 +146,7 @@ function renderHealthTrend(hass: HomeAssistant, n: string): string {
       declining: { icon: '↘', colour: '#d97706', label: t(lang, 'health.trendDeclining') },
     } as const;
     const tr = map[trend.state];
-    return `<span class="rpc-health-trend" style="color:${tr.colour}" aria-label="${t(lang, 'health.trendAriaLabel', { label: tr.label })}">${tr.icon} ${tr.label}</span>`;
+    return html`<span class="rpc-health-trend" style="color:${tr.colour}" aria-label="${t(lang, 'health.trendAriaLabel', { label: tr.label })}">${tr.icon} ${tr.label}</span>`;
   }
 
   // Calibrating — show the countdown the integration exposes for exactly
@@ -152,9 +155,9 @@ function renderHealthTrend(hass: HomeAssistant, n: string): string {
   // attached to the trend, never mixed into the score's calibrating text.
   const daysLeft = trend.attributes?.days_until_ready;
   if (typeof daysLeft === 'number' && daysLeft > 0) {
-    return `<span class="rpc-health-trend rpc-health-trend--calibrating">${t(lang, 'health.trendCalibrating', { days: daysLeft })}</span>`;
+    return html`<span class="rpc-health-trend rpc-health-trend--calibrating">${t(lang, 'health.trendCalibrating', { days: daysLeft })}</span>`;
   }
-  return '';
+  return nothing;
 }
 
 // ── v2.0 C5-ANOMALY — mission anomaly banner ─────────────────────────────────
@@ -171,14 +174,14 @@ function renderHealthTrend(hass: HomeAssistant, n: string): string {
 // Caveat: the sensor is entity_registry_enabled_default=False — disabled until
 // the user enables it. When disabled the entity is absent and this returns ''
 // (no banner), which is the correct graceful behaviour.
-function renderAnomalyBanner(hass: HomeAssistant, n: string): string {
+function renderAnomalyBanner(hass: HomeAssistant, n: string): Part {
   const entity = robot(hass, n).st('sensor', 'consecutive_mission_anomalies');
-  if (!entity) return '';
+  if (!entity) return nothing;
   const consecutive = Number(entity.state);
-  if (!Number.isFinite(consecutive) || consecutive < 3) return '';
+  if (!Number.isFinite(consecutive) || consecutive < 3) return nothing;
   const lang = resolveLang(hass.language);
 
-  return `
+  return html`
     <div class="rpc-anomaly-banner" role="status">
       ${t(lang, 'health.anomalyBanner', { count: consecutive })}
     </div>
@@ -202,8 +205,8 @@ function renderNavHealth(
   caps: RobotCapabilities,
   n: string,
   expanded: boolean,
-): string {
-  if (!caps.hasNavStats) return '';
+): Part {
+  if (!caps.hasNavStats) return nothing;
   const lang = resolveLang(hass.language);
 
   const numOrNull = (key: string): number | null => {
@@ -219,33 +222,33 @@ function renderNavHealth(
   const goodLmks  = numOrNull('nav_good_landmarks');
 
   // If nothing resolved (all unavailable), render nothing.
-  if (score === null && panics === null && landmarkQ === null && goodLmks === null) return '';
+  if (score === null && panics === null && landmarkQ === null && goodLmks === null) return nothing;
 
   const scoreHtml = score !== null
-    ? `<span class="rpc-nav-score-value" style="color:${healthScoreColour(score)}">${Math.round(score)}</span><span class="rpc-nav-score-max">/100</span>`
-    : `<span class="rpc-nav-score-value rpc-nav-score--na">—</span>`;
+    ? html`<span class="rpc-nav-score-value" style="color:${healthScoreColour(score)}">${Math.round(score)}</span><span class="rpc-nav-score-max">/100</span>`
+    : html`<span class="rpc-nav-score-value rpc-nav-score--na">—</span>`;
 
-  const factors: string[] = [];
+  const factors: TemplateResult[] = [];
   if (panics !== null) {
-    factors.push(`<div class="rpc-nav-factor" title="${t(lang, 'health.navPanicsTitle')}">
+    factors.push(html`<div class="rpc-nav-factor" title="${t(lang, 'health.navPanicsTitle')}">
         <span class="rpc-nav-factor-label">${t(lang, 'health.navPanicsLabel')}</span>
         <span class="rpc-nav-factor-value">${panics}</span>
       </div>`);
   }
   if (landmarkQ !== null) {
-    factors.push(`<div class="rpc-nav-factor" title="${t(lang, 'health.navLandmarkTitle')}">
+    factors.push(html`<div class="rpc-nav-factor" title="${t(lang, 'health.navLandmarkTitle')}">
         <span class="rpc-nav-factor-label">${t(lang, 'health.navLandmarkLabel')}</span>
         <span class="rpc-nav-factor-value">${landmarkQ}</span>
       </div>`);
   }
   if (goodLmks !== null) {
-    factors.push(`<div class="rpc-nav-factor" title="${t(lang, 'health.navGoodLandmarksTitle')}">
+    factors.push(html`<div class="rpc-nav-factor" title="${t(lang, 'health.navGoodLandmarksTitle')}">
         <span class="rpc-nav-factor-label">${t(lang, 'health.navGoodLandmarksLabel')}</span>
         <span class="rpc-nav-factor-value">${goodLmks}</span>
       </div>`);
   }
 
-  return `
+  return html`
     <div class="rpc-nav-health">
       <div class="rpc-nav-header">
         <span class="rpc-nav-label">${t(lang, 'health.navHeader')}</span>
@@ -254,7 +257,7 @@ function renderNavHealth(
           ${expanded ? t(lang, 'health.navHide') : t(lang, 'health.navDetails')}
         </button>
       </div>
-      ${expanded && factors.length > 0 ? `<div class="rpc-nav-factors">${factors.join('')}</div>` : ''}
+      ${expanded && factors.length > 0 ? html`<div class="rpc-nav-factors">${factors}</div>` : nothing}
     </div>
   `;
 }
@@ -265,7 +268,7 @@ function renderNavHealth(
 // integration DOCK-HEALTH v2.8.0); whatever subset exists is shown, nothing
 // when none does. v3.3: the tank level and the Prime station moved to the
 // Station block (care-zone.ts).
-function renderDockHealth(hass: HomeAssistant, n: string): string {
+function renderDockHealth(hass: HomeAssistant, n: string): Part {
   const lang = resolveLang(hass.language);
   const read = (id: string): number | null => {
     const e = hass.states[id];
@@ -281,8 +284,8 @@ function renderDockHealth(hass: HomeAssistant, n: string): string {
     aborts    !== null ? t(lang, 'health.dockChargeAborts', { count: aborts.toLocaleString() }) : '',
     chatters  !== null ? t(lang, 'health.dockContactChatters', { count: chatters.toLocaleString() }) : '',
   ].filter(Boolean);
-  if (counterParts.length === 0) return '';
-  return `
+  if (counterParts.length === 0) return nothing;
+  return html`
     <div class="rpc-health-divider"></div>
     <div class="rpc-dock-health">
       <div class="rpc-dock-label">${t(lang, 'health.dockLabel')}</div>
@@ -309,18 +312,18 @@ function renderDockHealth(hass: HomeAssistant, n: string): string {
 // for roomba_plus.auto_clean_dirty_rooms (SMART-ORDER) — a different signal
 // (dirt index) than Clean overdue's rooms_overdue, hence its own button
 // rather than folding into the existing one.
-function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: string, _state: HealthZoneState): string {
-  if (!caps.hasRoomsOverdue) return '';
+function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: string, _state: HealthZoneState): Part {
+  if (!caps.hasRoomsOverdue) return nothing;
 
   const entity = hass.states[roomsOverdueId(hass, n) ?? ''];
-  if (!entity) return '';
+  if (!entity) return nothing;
   // Bug-hunt round 1: an unavailable/unknown sensor must not read as "0
   // overdue" — HA clears attributes on unavailable entities, and this
   // function has no way to distinguish that from a genuine empty
   // overdue_rooms list without this explicit check. Matches the
   // established unavailable/unknown guard pattern used throughout this
   // file (renderDockHealth, maintenance calendar, health score).
-  if (entity.state === 'unknown' || entity.state === 'unavailable') return '';
+  if (entity.state === 'unknown' || entity.state === 'unavailable') return nothing;
 
   const lang = resolveLang(hass.language);
   const attrs = entity.attributes ?? {};
@@ -331,27 +334,27 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
   const overdueRooms = Array.isArray(attrs['overdue_rooms']) ? attrs['overdue_rooms'] as string[] : [];
   const dailySuggested = Array.isArray(attrs['daily_suggested']) ? attrs['daily_suggested'] as string[] : [];
 
-  let bodyHtml: string;
+  let bodyHtml: Part | Part[];
   if (overdueRooms.length === 0) {
-    bodyHtml = `<div class="rpc-rooms-overdue-row rpc-rooms-overdue-row--muted">${t(lang, 'health.allRoomsInRhythm')}</div>`;
+    bodyHtml = html`<div class="rpc-rooms-overdue-row rpc-rooms-overdue-row--muted">${t(lang, 'health.allRoomsInRhythm')}</div>`;
   } else {
     // overdue_rooms arrives pre-sorted worst-first (overdue_factor desc) —
     // rendered in that order as-is, not re-sorted here.
     bodyHtml = overdueRooms.map(name => {
       const info = rooms[name];
-      if (!info) return '';   // defensive: name in overdue_rooms but missing from rooms dict
+      if (!info) return nothing;   // defensive: name in overdue_rooms but missing from rooms dict
       // v3.0.3 (U29): no number, no row — not "NaN d".
-      if (typeof info.days_since_last !== 'number' || !Number.isFinite(info.days_since_last)) return '';
+      if (typeof info.days_since_last !== 'number' || !Number.isFinite(info.days_since_last)) return nothing;
       const days = Math.round(info.days_since_last);
       const expected = info.expected_interval_days != null ? Math.round(info.expected_interval_days) : null;
       const expectedStr = expected != null ? t(lang, 'health.expectedInterval', { days: expected }) : '';
-      return `<div class="rpc-rooms-overdue-row">${t(lang, 'health.roomOverdueRow', { name: esc(name), days, expected: expectedStr })}</div>`;
-    }).join('');
+      return html`<div class="rpc-rooms-overdue-row">${t(lang, 'health.roomOverdueRow', { name: name, days, expected: expectedStr })}</div>`;
+    });
   }
 
   const dailyHtml = dailySuggested.length > 0
-    ? `<div class="rpc-rooms-overdue-daily">${t(lang, 'health.dailySuggested', { names: dailySuggested.map(esc).join(', ') })}</div>`
-    : '';
+    ? html`<div class="rpc-rooms-overdue-daily">${t(lang, 'health.dailySuggested', { names: dailySuggested.join(', ') })}</div>`
+    : nothing;
 
   // v2.4.0 — Suggested cleaning intervals (RobotProfileStore DIRT-VEL).
   // suggested_interval_days is present only once the integration has
@@ -369,20 +372,20 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
     .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && isFinite(entry[1]))
     .sort((a, b) => a[1] - b[1]);
   const suggestedHtml = suggestedEntries.length > 0
-    ? `<div class="rpc-rooms-suggested">${suggestedEntries.map(([name, days]) =>
-        `<div class="rpc-rooms-suggested-row">${t(lang, 'health.suggestedInterval', { name: esc(name), days: days.toFixed(1) })}</div>`
-      ).join('')}</div>`
-    : '';
+    ? html`<div class="rpc-rooms-suggested">${suggestedEntries.map(([name, days]) =>
+        html`<div class="rpc-rooms-suggested-row">${t(lang, 'health.suggestedInterval', { name: name, days: days.toFixed(1) })}</div>`
+      )}</div>`
+    : nothing;
 
   // v3.2 (R1): the two start buttons ("Clean overdue", "Auto-clean dirty
   // rooms") moved into the clean dialog's suggestions, where the rooms can
   // also be taken over into the selection. One way in from here.
-  const suggestionsHtml = `
+  const suggestionsHtml = html`
     <button class="rpc-btn rpc-btn-secondary rpc-rooms-overdue-btn" data-clean-open="suggestions" aria-haspopup="dialog">
       ${t(lang, 'clean.careOpen')}
     </button>`;
 
-  return `
+  return html`
     <div class="rpc-health-divider"></div>
     <div class="rpc-rooms-overdue">
       <div class="rpc-dock-label">${t(lang, 'health.roomsLabel')}</div>
@@ -404,11 +407,11 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
 // language ("collects more dirt when X is high") it can't fully justify
 // from a bare correlation coefficient alone. That framing is deliberately
 // left to the integration's own Repair Issue, a separate HA-native surface.
-function renderDirtCorrelation(hass: HomeAssistant, caps: RobotCapabilities, n: string): string {
-  if (!caps.hasDirtCorrelation) return '';
+function renderDirtCorrelation(hass: HomeAssistant, caps: RobotCapabilities, n: string): Part {
+  if (!caps.hasDirtCorrelation) return nothing;
 
   const entity = robot(hass, n).st('sensor', 'dirt_weather_correlation');
-  if (!entity) return '';
+  if (!entity) return nothing;
   // Bug-hunt round 1 (self-correction): unlike rooms_overdue, this
   // sensor's native_value legitimately returns None — HA state "unknown"
   // — whenever nothing passes the correlation threshold yet. That's the
@@ -417,7 +420,7 @@ function renderDirtCorrelation(hass: HomeAssistant, caps: RobotCapabilities, n: 
   // 'unavailable' (verified against source: RoombaDirtCorrelationSensor
   // always returns a real int/float or None, never anything HA would
   // report as unavailable except a genuinely dead entity) means hide.
-  if (entity.state === 'unavailable') return '';
+  if (entity.state === 'unavailable') return nothing;
 
   const lang = resolveLang(hass.language);
   const attrs = entity.attributes ?? {};
@@ -427,26 +430,26 @@ function renderDirtCorrelation(hass: HomeAssistant, caps: RobotCapabilities, n: 
   const friendlyName = (eid: string): string =>
     (hass.states[eid]?.attributes?.friendly_name as string | undefined) ?? eid;
 
-  let bodyHtml: string;
+  let bodyHtml: Part | Part[];
   const strongestInfo = strongestEntity ? byEntity[strongestEntity] : undefined;
   if (strongestEntity && strongestInfo?.r != null) {
-    bodyHtml = `<div class="rpc-dirt-corr-row">${t(lang, 'health.strongestLink', { name: esc(friendlyName(strongestEntity)), r: strongestInfo.r.toFixed(2) })}</div>`;
+    bodyHtml = html`<div class="rpc-dirt-corr-row">${t(lang, 'health.strongestLink', { name: friendlyName(strongestEntity), r: strongestInfo.r.toFixed(2) })}</div>`;
   } else {
     const entries = Object.entries(byEntity);
     if (entries.length === 0) {
-      bodyHtml = `<div class="rpc-dirt-corr-row rpc-dirt-corr-row--muted">${t(lang, 'health.collectingData')}</div>`;
+      bodyHtml = html`<div class="rpc-dirt-corr-row rpc-dirt-corr-row--muted">${t(lang, 'health.collectingData')}</div>`;
     } else {
       // v3.3.0 CROSS-CORR — _CORR_MIN_SAMPLES threshold (verified against
       // source): correlation is only computed from 30 samples onwards;
       // below that, show progress toward it rather than nothing.
       bodyHtml = entries.map(([eid, info]) => {
         const nCount = typeof info?.n === 'number' ? info.n : 0;
-        return `<div class="rpc-dirt-corr-row rpc-dirt-corr-row--muted">${t(lang, 'health.corrProgress', { name: esc(friendlyName(eid)), count: nCount })}</div>`;
-      }).join('');
+        return html`<div class="rpc-dirt-corr-row rpc-dirt-corr-row--muted">${t(lang, 'health.corrProgress', { name: friendlyName(eid), count: nCount })}</div>`;
+      });
     }
   }
 
-  return `
+  return html`
     <div class="rpc-health-divider"></div>
     <div class="rpc-dirt-corr">
       <div class="rpc-dock-label">${t(lang, 'health.dirtCorrelationLabel')}</div>
@@ -459,11 +462,11 @@ function renderDirtCorrelation(hass: HomeAssistant, caps: RobotCapabilities, n: 
  *  with its details toggle — the top of the Care tab. */
 export function renderHealthTop(
   hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
-): string {
-  if (config.show_health === false) return '';
+): Part {
+  if (config.show_health === false) return nothing;
   const n = robotName;
   const lang = resolveLang(hass.language);
-  let lastErrorHtml = '';
+  let lastErrorHtml: Part = nothing;
   {
     // v3.0: live-error test shared with header and alert (robot-model.ts).
     const activeError = errorRole(hass, n).active;
@@ -480,25 +483,25 @@ export function renderHealthTop(
       const { label: lbl, description: desc } = errSensor.attributes;
       const name = typeof lbl === 'string' && lbl.trim() ? lbl
         : typeof desc === 'string' && desc ? desc : t(lang, 'alert.errorFallback', { code: errSensor.state });
-      const label = esc(name);
+      const label = name;
       const atState = robot(hass, n).st('sensor', 'last_error_at')?.state;
       const ago = (atState && atState !== 'unknown' && atState !== 'unavailable')
         ? timeSince(atState, hass.language)
         : '';
-      const agoSuffix = ago ? t(lang, 'health.lastErrorAgoSuffix', { ago: esc(ago) }) : '';
-      lastErrorHtml = `
+      const agoSuffix = ago ? t(lang, 'health.lastErrorAgoSuffix', { ago: ago }) : '';
+      lastErrorHtml = html`
         <div class="rpc-last-error-info">${t(lang, 'health.lastError', { label, agoSuffix })}</div>
       `;
     }
   }
-  return `${renderAnomalyBanner(hass, n)}${lastErrorHtml}${renderHealthScore(hass, caps, n, state.healthDetailsExpanded)}`;
+  return html`${renderAnomalyBanner(hass, n)}${lastErrorHtml}${renderHealthScore(hass, caps, n, state.healthDetailsExpanded)}`;
 }
 
 /** Overdue rooms, with the way into the clean dialog. */
 export function renderHealthRooms(
   hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
-): string {
-  if (config.show_health === false) return '';
+): Part {
+  if (config.show_health === false) return nothing;
   return renderRoomsOverdue(hass, caps, robotName, state);
 }
 
@@ -510,15 +513,15 @@ export function renderHealthRooms(
  */
 export function renderHealthDetails(
   hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
-): string {
-  if (config.show_health === false) return '';
-  if (caps.hasRobotHealthScore && robot(hass, robotName).st('sensor', 'robot_health_score') && !state.healthDetailsExpanded) return '';
+): Part {
+  if (config.show_health === false) return nothing;
+  if (caps.hasRobotHealthScore && robot(hass, robotName).st('sensor', 'robot_health_score') && !state.healthDetailsExpanded) return nothing;
   const n = robotName;
   const lang = resolveLang(hass.language);
   // F6a — Battery capacity retention bar (v2.1+, no reset button — it's a health indicator)
   // Separated from the consumable/battery bars above by a thin divider.
   // Separator is only emitted if at least one of the two new bars actually renders.
-  let retentionBarHtml = '';
+  let retentionBarHtml: Part = nothing;
   if (caps.hasBatteryRetention) {
     const retEntity = robot(hass, n).st('sensor', 'battery_capacity_retention');
     if (retEntity && retEntity.state !== 'unavailable' && retEntity.state !== 'unknown') {
@@ -529,21 +532,21 @@ export function renderHealthDetails(
         const cyclesVal    = cyclesEntity ? parseInt(cyclesEntity.state, 10) : NaN;
         const cycleText    = !isNaN(cyclesVal) ? t(lang, 'health.chargeCycles', { count: cyclesVal }) : '';
 
-        let eolHtml = '';
+        let eolHtml: Part = nothing;
         if (caps.hasBatteryEol) {
           const eolEntity = robot(hass, n).st('sensor', 'estimated_battery_eol');
           if (eolEntity && eolEntity.state !== 'unavailable' && eolEntity.state !== 'unknown') {
             const eolDays = parseInt(eolEntity.state, 10);
             if (!isNaN(eolDays)) {
               eolHtml = eolDays > 0
-                ? `<div class="rpc-retention-eol">${t(lang, 'health.batteryLifeRemaining', { days: eolDays })}</div>`
-                : `<div class="rpc-retention-eol rpc-retention-eol--warn">${t(lang, 'health.batteryEol')}</div>`;
+                ? html`<div class="rpc-retention-eol">${t(lang, 'health.batteryLifeRemaining', { days: eolDays })}</div>`
+                : html`<div class="rpc-retention-eol rpc-retention-eol--warn">${t(lang, 'health.batteryEol')}</div>`;
             }
           }
         }
 
         const isOpen = state.openPopover === 'retention';
-        const popover = isOpen ? `
+        const popover = isOpen ? html`
           <div class="rpc-popover">
             <div class="rpc-popover-header">
               <span>${t(lang, 'health.batteryHealthTitle')}</span>
@@ -552,11 +555,11 @@ export function renderHealthDetails(
             <div class="rpc-popover-divider"></div>
             <div class="rpc-popover-body">
               <div>${t(lang, 'health.originalCapacity', { pct: retPct })}</div>
-              ${cycleText ? `<div class="rpc-popover-sub">${cycleText}</div>` : ''}
+              ${cycleText ? html`<div class="rpc-popover-sub">${cycleText}</div>` : nothing}
               ${eolHtml}
             </div>
             <div class="rpc-popover-sub">${t(lang, 'health.batteryReplacedInParts')}</div>
-          </div>` : '';
+          </div>` : nothing;
 
         // v2.0.2 bug fix (UX report): this row previously omitted the
         // rpc-bar-hours placeholder that Filter/Brush always include
@@ -566,7 +569,7 @@ export function renderHealthDetails(
         // correctly computed. An empty span with the same class reserves
         // the identical 30px slot regardless of content, aligning the
         // track width and percent column with every other bar in this tab.
-        retentionBarHtml = `
+        retentionBarHtml = html`
           <div class="rpc-bar-row" data-bar="retention" role="button" aria-expanded="${isOpen}" tabindex="0"
                aria-label="${t(lang, 'health.batHealthAriaLabel', { pct: retPct })}">
             <span class="rpc-bar-label">${t(lang, 'health.batHealthLabel')}</span>
@@ -580,7 +583,7 @@ export function renderHealthDetails(
   }
 
   // F6a — Coverage percentage bar (v2.1+)
-  let coverageBarHtml = '';
+  let coverageBarHtml: Part = nothing;
   if (caps.hasCoveragePct) {
     // v2.5.0 F5: `coverage_pct` attribute on cleaning_performance (the
     // standalone recent_coverage_pct sensor was removed in integration v3.0).
@@ -592,7 +595,7 @@ export function renderHealthDetails(
       const missionCountEntity = robot(hass, n).st('sensor', 'missions_last_30d');
       const missionCount       = missionCountEntity ? parseInt(missionCountEntity.state, 10) : NaN;
       if (isNaN(missionCount) || missionCount < 10) {
-        coverageBarHtml = `
+        coverageBarHtml = html`
           <div class="rpc-bar-row rpc-bar-row--static">
             <span class="rpc-bar-label">${t(lang, 'health.coverageLabel')}</span>
             <span class="rpc-coverage-building">${t(lang, 'health.buildingHistory')}</span>
@@ -606,7 +609,7 @@ export function renderHealthDetails(
           const missionText = !isNaN(missionCount)
             ? t(lang, 'health.basedOnMissions', { count: missionCount })
             : '';
-          const popover = isOpen ? `
+          const popover = isOpen ? html`
             <div class="rpc-popover">
               <div class="rpc-popover-header">
                 <span>${t(lang, 'health.floorCoverageTitle')}</span>
@@ -615,11 +618,11 @@ export function renderHealthDetails(
               <div class="rpc-popover-divider"></div>
               <div class="rpc-popover-body">
                 <div>${t(lang, 'health.floorAreaCovered', { pct: covPct })}</div>
-                ${missionText ? `<div class="rpc-popover-sub">${missionText}</div>` : ''}
+                ${missionText ? html`<div class="rpc-popover-sub">${missionText}</div>` : nothing}
                 <div class="rpc-popover-sub">${t(lang, 'health.lowCoverageNote')}</div>
               </div>
-            </div>` : '';
-          coverageBarHtml = `
+            </div>` : nothing;
+          coverageBarHtml = html`
             <div class="rpc-bar-row" data-bar="coverage" role="button" aria-expanded="${isOpen}" tabindex="0"
                  aria-label="${t(lang, 'health.coverageAriaLabel', { pct: covPct })}">
               <span class="rpc-bar-label">${t(lang, 'health.coverageLabel')}</span>
@@ -634,12 +637,12 @@ export function renderHealthDetails(
   }
 
   // Only emit the separator when at least one new bar rendered
-  const retentionHtml = (retentionBarHtml || coverageBarHtml)
-    ? `<div class="rpc-health-battery-sep"></div>${retentionBarHtml}${coverageBarHtml}`
-    : '';
+  const retentionHtml = (retentionBarHtml !== nothing || coverageBarHtml !== nothing)
+    ? html`<div class="rpc-health-battery-sep"></div>${retentionBarHtml}${coverageBarHtml}`
+    : nothing;
 
   // F14 — Lifetime energy consumption (integration v2.4 F12e)
-  let energyHtml = '';
+  let energyHtml: Part = nothing;
   if (caps.hasEnergyConsumption) {
     const energyEntity = robot(hass, n).st('sensor', 'total_energy_consumed');
     if (energyEntity && energyEntity.state !== 'unavailable' && energyEntity.state !== 'unknown') {
@@ -649,7 +652,7 @@ export function renderHealthDetails(
         const cyclesVal    = cyclesEntity ? parseInt(cyclesEntity.state, 10) : NaN;
         const isOpen = state.openPopover === 'energy';
         const cyclesSuffix = !isNaN(cyclesVal) ? t(lang, 'health.energyCyclesSuffix', { cycles: cyclesVal }) : '';
-        const popover = isOpen ? `
+        const popover = isOpen ? html`
           <div class="rpc-popover">
             <div class="rpc-popover-header">
               <span>${t(lang, 'health.energyTitle')}</span>
@@ -661,8 +664,8 @@ export function renderHealthDetails(
               <div class="rpc-popover-sub">${t(lang, 'health.energyEstimateNote')}</div>
               <div class="rpc-popover-sub">${t(lang, 'health.energyDashboardNote')}</div>
             </div>
-          </div>` : '';
-        energyHtml = `
+          </div>` : nothing;
+        energyHtml = html`
           <div class="rpc-bar-row" data-bar="energy" role="button" aria-expanded="${isOpen}" tabindex="0"
                aria-label="${t(lang, 'health.energyAriaLabel', { kwh: kwh.toFixed(1) })}">
             <span class="rpc-bar-label">${t(lang, 'health.energyLabel')}</span>
@@ -674,16 +677,16 @@ export function renderHealthDetails(
   }
 
   // Wave A4 — Braava pad type + intensity row
-  let mopConfigHtml = '';
+  let mopConfigHtml: Part = nothing;
   if (caps.isMop) {
     const padType   = robot(hass, n).st('sensor', 'mop_pad');
     const mopBehav  = caps.hasMopBehavior ? robot(hass, n).st('sensor', 'mop_behavior') : null;
     const parts: string[] = [];
     // v2.5.0 F6: slugs (`reusable_wet`, `standard`) — integration's text.
-    if (padType  && padType.state  !== 'unknown' && padType.state  !== 'unavailable') parts.push(esc(formatState(hass, (robot(hass, n).id('sensor', 'mop_pad') ?? ''))));
-    if (mopBehav && mopBehav.state !== 'unknown' && mopBehav.state !== 'unavailable') parts.push(t(lang, 'health.mopIntensity', { state: esc(formatState(hass, (robot(hass, n).id('sensor', 'mop_behavior') ?? ''))) }));
+    if (padType  && padType.state  !== 'unknown' && padType.state  !== 'unavailable') parts.push(formatState(hass, (robot(hass, n).id('sensor', 'mop_pad') ?? '')));
+    if (mopBehav && mopBehav.state !== 'unknown' && mopBehav.state !== 'unavailable') parts.push(t(lang, 'health.mopIntensity', { state: formatState(hass, (robot(hass, n).id('sensor', 'mop_behavior') ?? '')) }));
     if (parts.length) {
-      mopConfigHtml = `
+      mopConfigHtml = html`
         <div class="rpc-health-divider"></div>
         <div class="rpc-mop-config">${parts.join(' · ')}</div>
       `;
@@ -691,16 +694,14 @@ export function renderHealthDetails(
   }
 
   const parts = [retentionHtml, energyHtml, mopConfigHtml, renderDockHealth(hass, n),
-    renderDirtCorrelation(hass, caps, n), renderNavHealth(hass, caps, n, state.navDetailsExpanded)].filter(Boolean);
-  return parts.length ? `<div class="rpc-care-details">${parts.join('')}</div>` : '';
+    renderDirtCorrelation(hass, caps, n), renderNavHealth(hass, caps, n, state.navDetailsExpanded)].filter(x => x !== nothing);
+  return parts.length ? html`<div class="rpc-care-details">${parts}</div>` : nothing;
 }
 
-/** Everything of this file in the Care tab's order, as one string — for
- *  tests and for a reader that wants the non-maintenance part at once. */
+/** Everything of this file in the Care tab's order — for tests and for a
+ *  reader that wants the non-maintenance part at once. */
 export function renderHealthZone(
   hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string, state: HealthZoneState,
-): string {
-  return renderHealthTop(hass, config, caps, robotName, state)
-    + renderHealthRooms(hass, config, caps, robotName, state)
-    + renderHealthDetails(hass, config, caps, robotName, state);
+): TemplateResult {
+  return html`${renderHealthTop(hass, config, caps, robotName, state)}${renderHealthRooms(hass, config, caps, robotName, state)}${renderHealthDetails(hass, config, caps, robotName, state)}`;
 }

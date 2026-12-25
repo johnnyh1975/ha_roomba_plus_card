@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 /** v2.5.0 — minimum versions checked at runtime (version-check.ts). */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { toHtml } from './lit-string';
 import {
   parseVersion, compareVersions, checkMinimums, renderVersionNotice,
   fetchIntegrationVersion, _resetIntegrationVersionCache,
@@ -54,15 +56,15 @@ describe('checkMinimums()', () => {
 });
 
 describe('renderVersionNotice()', () => {
-  it('empty when nothing is below minimum', () => expect(renderVersionNotice([], 'en')).toBe(''));
+  it('empty when nothing is below minimum', () => expect(toHtml(renderVersionNotice([], 'en'))).toBe(''));
   it('names the needed and installed versions, localized', () => {
     const p = [{ component: 'integration' as const, have: '4.1.7', need: '4.2.0' }];
-    expect(renderVersionNotice(p, 'en')).toContain('Roomba+ integration 4.2 or newer (installed: 4.1.7)');
-    expect(renderVersionNotice(p, 'de')).toContain('Roomba+-Integration 4.2 oder neuer (installiert: 4.1.7)');
+    expect(toHtml(renderVersionNotice(p, 'en'))).toContain('Roomba+ integration 4.2 or newer (installed: 4.1.7)');
+    expect(toHtml(renderVersionNotice(p, 'de'))).toContain('Roomba+-Integration 4.2 oder neuer (installiert: 4.1.7)');
   });
   it('escapes the reported version', () => {
     const p = [{ component: 'ha' as const, have: '<b>x', need: '2025.5.0' }];
-    expect(renderVersionNotice(p, 'en')).toContain('&lt;b&gt;x');
+    expect(toHtml(renderVersionNotice(p, 'en'))).toContain('&lt;b&gt;x');
   });
 });
 
