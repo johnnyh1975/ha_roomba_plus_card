@@ -1940,10 +1940,13 @@ describe('skip a room (3.5, S1)', () => {
     'select.a_smart_zone_select': st('Hall', { options: rooms.map(r => r[0]) }),
     'button.a_skip_room': st(button),
   });
-  const mount = async (hass: HomeAssistant) => {
+  const mount = async (hass: HomeAssistant, version = '4.9.1b7') => {
     const calls: unknown[][] = [];
+    (await import('../src/version-check'))._resetIntegrationVersionCache();
+    hass.callWS = entryWS({ 'manifest/get': { version } }) as HomeAssistant['callWS'];
     hass.callService = (async (...a: unknown[]) => { calls.push(a.slice(0, 3)); }) as HomeAssistant['callService'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.integrationVersion = version; el.requestUpdate(); await flush();
     return { el, calls, btn: () => el.shadowRoot!.querySelector<HTMLElement>('[data-skip-room]') };
   };
 
@@ -1961,22 +1964,18 @@ describe('skip a room (3.5, S1)', () => {
     expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip', params: { room: 'Hall' } }]]);
   });
 
-  it('a room the robot was seen in goes by Roomba+\'s button', async () => {
+  it('a room the robot was seen in goes by name too: the button takes the room of the press (review 3, 1)', async () => {
     const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']], 'unknown', 'position'));
     btn()!.click(); await flush(); later(el); btn()!.click(); await flush();
-    expect(calls).toEqual([['button', 'press', { entity_id: 'button.a_skip_room' }]]);
+    expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip', params: { room: 'Hall' } }]]);
   });
 
-  it('a run on another map than the active one: an estimated room from Roomba+ 4.9.1b7 on (I38)', async () => {
-    const hass = hassAt([['Hall', 'operating'], ['Bath', 'pending']]);
-    hass.states['select.a_smart_zone_select'].attributes.options = ['Garage'];
-    const { el, btn, calls } = await mount(hass);
-    for (const [version, offered] of [[null, false], ['4.9.1b6', false], ['4.9.1b7', true], ['4.9.1', true]] as const) {
+  it('Classic: no Skip before Roomba+ 4.9.1b7, nor while its version is unknown (I38)', async () => {
+    const { el, btn } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']], 'unknown', 'position'));
+    for (const [version, offered] of [[null, false], ['4.9.0', false], ['4.9.1b6', false], ['4.9.1b7', true], ['4.9.1', true]] as const) {
       el.integrationVersion = version; el.requestUpdate(); await flush();
       expect(!!btn(), String(version)).toBe(offered);
     }
-    btn()!.click(); await flush(); later(el); btn()!.click(); await flush();
-    expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip', params: { room: 'Hall' } }]]);
   });
 
   it('a double click asks and sends nothing', async () => {

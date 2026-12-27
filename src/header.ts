@@ -37,7 +37,7 @@ import { statusRole, errorRole, readinessRole, connectivityRole, batteryRole } f
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './types.js';
 import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, whenText } from './utils.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
-import { trackerId, zoneSelectId } from './entity-ids.js';
+import { trackerId } from './entity-ids.js';
 import { schedulePause } from './schedules.js';
 import { t, resolveLang } from './i18n/index.js';
 
@@ -81,8 +81,9 @@ export interface HeaderProps {
   /** v3.5: a Prime robot without the skip button takes the command itself —
    *  only with a Roomba+ that did not have the button for Prime yet. */
   skipByCommand?: boolean;
-  /** v3.5 (I38): Roomba+ finds a room to skip by name on the run's own map. */
-  skipNameOnRunMap?: boolean;
+  /** v3.5 (I38): this Roomba+ skips the room it is told, and shows the one a
+   *  Prime robot reports (version-check.ts SKIP_ROOM_CERTAIN_FROM). */
+  skipRoomCertain?: boolean;
   /** v3.5: a skip was just sent; the robot needs a moment to move on. */
   skipLocked?: boolean;
 }
@@ -506,34 +507,28 @@ export function headerModel(props: HeaderProps): HeaderModel {
   // `current_room` is the integration's estimate from the clock unless the
   // robot's position gave it.
   // - Prime skips the room it is really in: named only where it was seen.
-  // - Classic, seen: the button skips the room Roomba+ tracks, the one shown.
-  // - Classic, estimated: by name, so that the room confirmed is the one left
-  //   out: Roomba+ works the estimate out anew at the press, and the button
-  //   could mean the next room already (before 4.9.1b7 also an earlier one).
-  //   Two rooms of one name in the run: a name would not say which.
-  //   Before 4.9.1b7 the name was looked up on the active map first, and ids
-  //   repeat across maps — so only when that map has every room of the run.
+  // - Classic always by name, so that the room confirmed is the one left out.
+  //   The button takes the room Roomba+ tracks at the press, and the sensor
+  //   shown here can be up to 30 s behind that: the next room, or in the last
+  //   one the way home. Two rooms of one name in the run: a name would not say
+  //   which.
   // Not on Classic in the last room, where Roomba+ sends the robot home
   // instead (Return to dock does that), nor without a next room: a run that
   // only collects the rooms it passes has none, and refuses.
   const cr = R.st('sensor', 'current_room')?.attributes;
   const seen = cr?.current_room_source === 'position';
   const last = here === steps.length - 1;
-  const oneOfItsName = steps.filter(s => s.room === steps[here]?.room).length === 1;
-  const onActiveMap = () => {
-    const sel = zoneSelectId(hass, n);
-    const names = sel ? hass.states[sel]?.attributes?.options : null;
-    return Array.isArray(names) && steps.every(s => names.includes(s.room));
-  };
   let skip: HeaderModel['skip'] = null;
   if (rank === 'active' && vacState === 'cleaning' && here >= 0 && skipState !== 'unavailable') {
     const room = steps[here].room;
     if (R.generation === 'prime') {
       if (skipState !== undefined || props.skipByCommand) {
-        skip = { room, by: skipState !== undefined ? 'button' : 'command', named: seen, note: seen && last ? 'last' : null };
+        const named = seen && !!props.skipRoomCertain;
+        skip = { room, by: skipState !== undefined ? 'button' : 'command', named, note: named && last ? 'last' : null };
       }
-    } else if (skipState !== undefined && !last && typeof cr?.next_room === 'string' && cr.next_room !== '' && (seen || (oneOfItsName && (props.skipNameOnRunMap || onActiveMap())))) {
-      skip = { room, by: seen ? 'button' : 'name', named: true, note: seen ? null : 'estimate' };
+    } else if (skipState !== undefined && props.skipRoomCertain && !last && typeof cr?.next_room === 'string' && cr.next_room !== ''
+        && steps.filter(s => s.room === room).length === 1) {
+      skip = { room, by: 'name', named: true, note: seen ? null : 'estimate' };
     }
   }
 

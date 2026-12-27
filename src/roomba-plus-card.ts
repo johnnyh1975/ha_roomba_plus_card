@@ -50,7 +50,7 @@ import { getMapView, setMapView } from './map-view-store.js';
 import { rememberedView, rememberView, HOUSEHOLD_VIEW } from './view-memory.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SKIP_NAME_ON_RUN_MAP_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SKIP_ROOM_CERTAIN_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -1007,7 +1007,7 @@ class RoombaPlusCard extends HTMLElement {
       sentRun: this.runs.get(this.activeRobot)?.names ?? null,
       skipArmed: this.skipArmed,
       skipByCommand: this.primeSkipByCommand(),
-      skipNameOnRunMap: (compareVersions(this.integrationVersion, SKIP_NAME_ON_RUN_MAP_FROM) ?? -1) >= 0,
+      skipRoomCertain: (compareVersions(this.integrationVersion, SKIP_ROOM_CERTAIN_FROM) ?? -1) >= 0,
       skipLocked: this.justSent('skip'),
     });
 

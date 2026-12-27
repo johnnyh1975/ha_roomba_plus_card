@@ -40,10 +40,12 @@ export const SUCTION_WITH_START_FROM = '4.9.0b5';
  *  `skip_room` button, and one without it cannot skip. Before, the card
  *  sends the command itself. */
 export const PRIME_SKIP_BUTTON_FROM = '4.9.1b6';
-/** v3.5 (I38): from 4.9.1b7 `skip` looks a room's name up on the map of the
- *  run, by its type. Before, the active map came first, where the same name
- *  can be another room. */
-export const SKIP_NAME_ON_RUN_MAP_FROM = '4.9.1b7';
+/** v3.5 (I38): from 4.9.1b7 `skip` with a room's name leaves out that room of
+ *  the run. Before, Roomba+ looked the name up on the active map, where the
+ *  same name can be another room, and its button took the room it tracked,
+ *  which can be another than the one shown: no Skip on Classic there. On
+ *  Prime the room shown is the one the robot reports only from here on. */
+export const SKIP_ROOM_CERTAIN_FROM = '4.9.1b7';
 /** v3.3 (M7): the newest Roomba+ REST API version this card reads
  *  (integration api_views.py `ROOMBA_PLUS_API_VERSION`; 2 since 4.2.19).
  *  A higher one changed something a reader can trip over. */

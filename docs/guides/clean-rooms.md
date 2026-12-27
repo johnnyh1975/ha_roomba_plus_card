@@ -88,13 +88,13 @@ The header shows the order right away — "Sent: ① Kitchen → ② Hallway" �
 
 ## Skip a room
 
-**Applies to:** a run of rooms in a known order, with Roomba+ 4.6 or later (Prime: 4.7) — on Classic Smart Map robots that offer skipping (Roomba+ then has the button *Skip current room*) and on Prime robots (confirmed on a Roomba Mini).
+**Applies to:** a run of rooms in a known order — on Classic Smart Map robots that offer skipping (Roomba+ then has the button *Skip current room*) with Roomba+ 4.9.1b7 or later, and on Prime robots with Roomba+ 4.7 or later (confirmed on a Roomba Mini).
 
 While the robot cleans, **Skip Kitchen** stands under the order. It asks for a second tap, because a skipped room can't be put back into the run. A skipped room is struck through in the order, and for 20 seconds the button waits for the robot to move on.
 
 Unless the robot reports its position, Roomba+ works out the room from the time each one usually takes, and that can be ahead of the robot or behind it.
 
-- A Classic robot is told to leave out the room on the button, and the card says before the second tap when that room is an estimate. Before Roomba+ 4.9.1b7 there is a **Skip** for an estimated room only when the active map has every room of the run under the same name. Two rooms of the same name in one run can't be told apart by an estimate, so there is none for them.
-- A Prime robot skips the room it is really in. The button names the room only when the robot was seen there; otherwise it says **Skip this room**.
+- A Classic robot is told to leave out the room on the button, and the card says before the second tap when that room is an estimate. Two rooms of the same name in one run have no **Skip**, because the name does not say which one is meant. Older Roomba+ versions could leave out another room than the one named, so the card has no **Skip** there.
+- A Prime robot skips the room it is really in. The button names the room only when the robot was seen there, with Roomba+ 4.9.1b7 or later; otherwise it says **Skip this room**.
 
 A Classic robot has no **Skip** in the last room of the run: use **Return to dock**. On Prime the card says that it is the last room, where that is known.

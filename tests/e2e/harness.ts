@@ -141,7 +141,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   }
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
-  await page.evaluate(({ rows, lang, cardMod, look, schedules, history }) => {
+  await page.evaluate(({ rows, lang, cardMod, look, schedules, history, version }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
       states[id] = { entity_id: id, state, attributes, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() };
@@ -152,7 +152,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
       language: lang, states, entities, devices: { d1: { id: 'd1', name: 'i7' } },
       config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
       callService: async (...a: unknown[]) => { ((window as any).__calls ??= []).push(a); },
-      callWS: async (m: { type: string }) => (m.type === 'manifest/get' ? { version: '4.6.13' } : { config_entry_id: 'e1' }),
+      callWS: async (m: { type: string }) => (m.type === 'manifest/get' ? { version } : { config_entry_id: 'e1' }),
       fetchWithAuth: async (url: string) => (schedules && url.includes('/schedules') ? json(schedules)
         : history && url.includes('format=summary') ? json(history.days) : history && url.includes('format=records') ? json(history.records) : json([])),
     };
@@ -171,7 +171,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
     }
     el.hass = hass;
     (window as any).__hass = hass;
-  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look, schedules: sc.schedules ?? null, history });
+  }, { rows, lang: sc.lang ?? 'en', cardMod: sc.cardMod, look: sc.look, schedules: sc.schedules ?? null, history, version: sc.skip ? '4.9.1b7' : '4.6.13' });
   await page.locator('roomba-plus-card .rpc-room-label').first().waitFor();
   return errors;
 }

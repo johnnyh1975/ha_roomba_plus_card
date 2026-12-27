@@ -99,7 +99,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
       config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
       callService: async () => undefined,
       callWS: async (m: { type: string; service?: string; entity_id?: string }) => {
-        if (m.type === 'manifest/get') return { version: '4.7.0' };
+        if (m.type === 'manifest/get') return { version: '4.9.1b7' };
         if (m.type === 'call_service' && m.service === 'plan_clean') {
           return { context: {}, response: { total_sec: 1680, end: new Date(Date.now() + 1680e3).toISOString(), rooms_without_estimate: [] } };
         }
