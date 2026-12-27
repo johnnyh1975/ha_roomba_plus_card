@@ -257,6 +257,13 @@ describe('renderMapZone — Classic, aligned', () => {
   const html = renderMapZone(hass, baseConfig, caps, 'i7', state({ hazards, mapOrder: new Map([['Hall', 1]]) }));
 
   it('rooms map is the base picture', () => expect(html).toContain('image.i7_rooms_map'));
+  it('a redrawn picture is asked for anew, the heatmap too: the address stays the same (Roomba+ #321)', () => {
+    const drawn = { ...hass, states: { ...hass.states } };
+    for (const id of ['image.i7_rooms_map', 'image.i7_coverage_map']) drawn.states[id] = { ...drawn.states[id], state: '2026-12-27T16:00:00+00:00' };
+    const out = renderMapZone(drawn, baseConfig, caps, 'i7', state({ hazards }));
+    expect(out).toMatch(/image\.i7_rooms_map\?token=x&(amp;)?state=2026-12-27T16/);
+    expect(out).toMatch(/image\.i7_coverage_map\?state=2026-12-27T16/);
+  });
   it('rooms are selectable polygons, the selected one marked', () => {
     expect(html).toContain('data-room-poly="Kitchen"');
     expect(html).toMatch(/rpc-room-poly--selected" points="[^"]+" data-room-poly="Hall"/);

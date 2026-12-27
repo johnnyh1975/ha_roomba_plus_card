@@ -1,7 +1,22 @@
 import { describe, it, expect } from 'vitest';
 
 // ── timeSince ─────────────────────────────────────────────────────────────────
-import { timeSince } from '../src/utils';
+import { imageUrl, timeSince } from '../src/utils';
+import type { HAState } from '../src/types';
+
+describe('imageUrl() — a redrawn picture has another address (Roomba+ #321)', () => {
+  const at = (state: string, entity_picture: unknown) => imageUrl({ state, attributes: { entity_picture } } as unknown as HAState);
+  it('carries the time the picture was drawn', () => {
+    expect(at('2026-12-27T16:00:00+00:00', '/api/image_proxy/image.a?token=x')).toBe('/api/image_proxy/image.a?token=x&state=2026-12-27T16%3A00%3A00%2B00%3A00');
+    expect(at('2026-12-27T16:00:00+00:00', '/pic.png')).toBe('/pic.png?state=2026-12-27T16%3A00%3A00%2B00%3A00');
+  });
+  it('leaves an address alone without such a time, and one that holds the picture itself', () => {
+    expect(at('unknown', '/a?token=x')).toBe('/a?token=x');
+    expect(at('2026-12-27T16:00:00+00:00', 'data:image/svg+xml,x')).toBe('data:image/svg+xml,x');
+    expect(at('unknown', undefined)).toBeNull();
+    expect(imageUrl(undefined)).toBeNull();
+  });
+});
 
 describe('timeSince()', () => {
   it('returns locale-aware "just now" for <1 min', () => {

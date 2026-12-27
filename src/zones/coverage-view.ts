@@ -10,7 +10,7 @@ import { html, svg, nothing, TemplateResult } from 'lit-html';
 import { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord } from '../types.js';
 import { robot } from '../registry.js';
 import { coverageExtentFromAttrs, coverageToImagePct, coverageToImagePctNum, coverageFrameStyles, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW, CoverageExtent } from '../heatmap.js';
-import { timeSince, roomLabelText } from '../utils.js';
+import { imageUrl, timeSince, roomLabelText } from '../utils.js';
 import { mapImageId, zoneSelectMapAttr } from '../entity-ids.js';
 import { roomIcon } from '../icons.js';
 import { t, WEEKDAY_LABELS } from '../i18n/index.js';
@@ -72,7 +72,7 @@ export function renderCoverageView(p: CoverageViewProps): TemplateResult {
   const { hass, caps, n, lang } = p;
   const imageEntity = robot(hass, n).st('image', 'coverage_map');
   const attrs       = imageEntity?.attributes ?? {};
-  const entityPic   = attrs['entity_picture'] as string | undefined;
+  const entityPic   = imageUrl(imageEntity);
   if (!entityPic) return html`<div class="rpc-history-error">${t(lang, 'history.coverageMapUnavailable')}</div>`;
   const lastEnd     = attrs['last_mission_end'] as string | undefined;
   // v2.5.0 F11: the picture's exact frame (heatmap.ts coverageToImagePct),

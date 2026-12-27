@@ -8,6 +8,18 @@ export function httpsUrl(v: unknown): string | null {
   return typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null;
 }
 
+/** An image entity's picture, with the time it was drawn in the address.
+ *  `entity_picture` stays the same when the picture is redrawn, so the
+ *  browser kept the old one: another floor's rooms stood over it until the
+ *  token changed (Roomba+ #321, @arielgr). The state is that time; Home
+ *  Assistant's own picture cards add it the same way. */
+export function imageUrl(s: HAState | undefined): string | null {
+  const url = s?.attributes?.entity_picture;
+  if (typeof url !== 'string' || !url) return null;
+  if (/^(data|blob):/i.test(url) || Number.isNaN(Date.parse(s!.state))) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}state=${encodeURIComponent(s!.state)}`;
+}
+
 /** A care guide link: iRobot's (https) or the integration's own signed
  *  page under `/api/roomba_plus/` (care_guides.py GUIDE_URL). */
 export function careLinkUrl(v: unknown): string | null {

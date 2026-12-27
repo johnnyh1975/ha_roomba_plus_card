@@ -658,6 +658,12 @@ describe('renderHistoryZone() — F7 tab toggle', () => {
       expect(html).not.toContain('rpc-history-tabs');
       expect(html).toContain('rpc-coverage-img');
     });
+
+    it('a redrawn coverage picture is asked for anew (Roomba+ #321)', () => {
+      const html = renderWithCoverage(
+        { [`image.${n}_coverage_map`]: st('2026-12-27T16:00:00+00:00', { entity_picture: '/cov?token=x' }) }, { historyTab: 'coverage' });
+      expect(html).toMatch(/\/cov\?token=x&(amp;)?state=2026-12-27T16/);
+    });
   });
 
   // ── v2.0.2: isMapContext — suppresses history-specific sections in Map tab ──

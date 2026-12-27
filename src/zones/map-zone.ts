@@ -38,7 +38,7 @@ import { roomsRole } from '../robot-model.js';
 import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX, Affine, affineFrom3, invertAffine, composeAffine } from '../calibration.js';
 import { coverageExtentFromAttrs, coverageUnit, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../heatmap.js';
 import { html, svg, nothing, TemplateResult } from 'lit-html';
-import { timeSince, roomLabelText, isMetricSystem } from '../utils.js';
+import { imageUrl, timeSince, roomLabelText, isMetricSystem } from '../utils.js';
 import { roomIcon } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { pinIcon, buildPinTip, roomAccessTips } from './coverage-view.js';
@@ -97,7 +97,7 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
   const s = entityId ? hass.states[entityId] : undefined;
   if (!entityId || !s || s.state === 'unavailable') return null;
   const attrs = s.attributes ?? {};
-  const picture = typeof attrs.entity_picture === 'string' ? attrs.entity_picture : null;
+  const picture = imageUrl(s);
   const cal = buildCalibrationTransform(attrs.calibration_points as CalibrationPoint[]);
   if (!picture || !cal) return null;
   const rawRooms = attrs.rooms && typeof attrs.rooms === 'object' ? attrs.rooms as Record<string, unknown> : {};
@@ -352,8 +352,8 @@ export function renderMapZone(
   const covFrame = covState?.attributes?.frame;
   const gridInPoseFrame = typeof covFrame === 'string' ? covFrame === 'pose' : (!tracker || ownPose);
   const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? covState : undefined;
-  const covPic = cov?.attributes?.entity_picture;
-  if (cov && typeof covPic === 'string') {
+  const covPic = imageUrl(cov);
+  if (cov && covPic) {
     const m = coverageLayerMatrix(cal, box, cov.attributes);
     if (m) {
       available.add('coverage');
