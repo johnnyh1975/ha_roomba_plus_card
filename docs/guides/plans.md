@@ -59,7 +59,7 @@ A **new** Prime plan is made by Roomba+ from one of your plans and runs as often
 
 ### Two cleanings on one day (Classic i, s and j series)
 
-**Applies to:** i, s and j series, with a Roomba+ that offers it. Roomba+ 4.9 does not yet; there a day keeps one cleaning, as above.
+**Applies to:** i, s and j series, with Roomba+ 4.9.1b10 or later. With an older one a day keeps one cleaning, as above.
 
 When a day you pick already has a cleaning, the editor names it and asks: **Keep both** or **Replace**. The two need at least three hours between them. Closer than that, the editor says to which cleaning, and only replacing it is left; a cleaning moved too close to another one of the same day can't be saved until its time changes.
 
