@@ -1187,6 +1187,8 @@ describe('renderHeader() — Skip (3.5)', () => {
   it('Prime in the last room: says so where it is known, and claims nothing about the way home', () => {
     const lastRoom = [{ room: 'Bath', state: 'operating' }];
     expect(render(at(lastRoom, prime), { skipArmed: 'Bath' })).toContain('the last room of this run');
+    // The robot chose its own order: the plan's last room, and others to come.
+    expect(render(at([{ room: 'Hall', state: 'pending' }, ...lastRoom], prime), { skipArmed: 'Bath' })).not.toContain('last room');
     expect(render(at(lastRoom, prime, { current_room_source: 'estimate' }), { skipArmed: 'Bath' })).not.toContain('last room');
   });
 

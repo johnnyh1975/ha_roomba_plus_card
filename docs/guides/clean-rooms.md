@@ -95,6 +95,6 @@ While the robot cleans, **Skip Kitchen** stands under the order. It asks for a s
 Unless the robot reports its position, Roomba+ works out the room from the time each one usually takes, and that can be ahead of the robot or behind it.
 
 - A Classic robot is told to leave out the room on the button, and the card says before the second tap when that room is an estimate. Two rooms of the same name in one run have no **Skip**, because the name does not say which one is meant. Older Roomba+ versions could leave out another room than the one named, so the card has no **Skip** there.
-- A Prime robot skips the room it is really in. The button names the room only when the robot was seen there, with Roomba+ 4.9.1b7 or later; otherwise it says **Skip this room**.
+- A Prime robot skips the room it is really in. The button names the room only when the robot was seen there, with Roomba+ 4.9.1b7 or later; otherwise it says **Skip this room**. If the robot drives on in the moment you confirm, it skips the room it has just entered.
 
 A Classic robot has no **Skip** in the last room of the run: use **Return to dock**. On Prime the card says that it is the last room, where that is known.
