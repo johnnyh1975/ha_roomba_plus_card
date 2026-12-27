@@ -1162,6 +1162,12 @@ describe('renderHeader() — Skip (3.5)', () => {
     expect(by(render(at(two, {}, guess)))).toBe('name');
     expect(by(render(at(two, otherMap, guess)))).toBeUndefined();
     expect(by(render(at(two, prime, guess)))).toBe('button');
+    // From 4.9.1b7 the name is found on the run's own map (I38).
+    expect(by(render(at(two, otherMap, guess), { skipNameOnRunMap: true }))).toBe('name');
+    // Two rooms of one name: an estimate does not say which.
+    const twins = [{ room: 'Bath', state: 'operating' }, { room: 'Hall', state: 'pending' }, { room: 'Bath', state: 'pending' }];
+    expect(by(render(at(twins, {}, guess), { skipNameOnRunMap: true }))).toBeUndefined();
+    expect(by(render(at(twins), { skipNameOnRunMap: true }))).toBe('button');
   });
 
   it('Prime skips where it really is: a room is named only when the robot was seen there', () => {

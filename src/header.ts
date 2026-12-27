@@ -81,6 +81,8 @@ export interface HeaderProps {
   /** v3.5: a Prime robot without the skip button takes the command itself —
    *  only with a Roomba+ that did not have the button for Prime yet. */
   skipByCommand?: boolean;
+  /** v3.5 (I38): Roomba+ finds a room to skip by name on the run's own map. */
+  skipNameOnRunMap?: boolean;
   /** v3.5: a skip was just sent; the robot needs a moment to move on. */
   skipLocked?: boolean;
 }
@@ -505,8 +507,11 @@ export function headerModel(props: HeaderProps): HeaderModel {
   // robot's position gave it.
   // - Prime skips the room it is really in: named only where it was seen.
   // - Classic, seen: the button skips the room Roomba+ tracks, the one shown.
-  // - Classic, estimated: the button could skip another one, so the room goes
-  //   by name. Roomba+ looks the name up on the active map first, and ids
+  // - Classic, estimated: by name, so that the room confirmed is the one left
+  //   out: Roomba+ works the estimate out anew at the press, and the button
+  //   could mean the next room already (before 4.9.1b7 also an earlier one).
+  //   Two rooms of one name in the run: a name would not say which.
+  //   Before 4.9.1b7 the name was looked up on the active map first, and ids
   //   repeat across maps — so only when that map has every room of the run.
   // Not on Classic in the last room, where Roomba+ sends the robot home
   // instead (Return to dock does that), nor without a next room: a run that
@@ -514,6 +519,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
   const cr = R.st('sensor', 'current_room')?.attributes;
   const seen = cr?.current_room_source === 'position';
   const last = here === steps.length - 1;
+  const oneOfItsName = steps.filter(s => s.room === steps[here]?.room).length === 1;
   const onActiveMap = () => {
     const sel = zoneSelectId(hass, n);
     const names = sel ? hass.states[sel]?.attributes?.options : null;
@@ -526,7 +532,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
       if (skipState !== undefined || props.skipByCommand) {
         skip = { room, by: skipState !== undefined ? 'button' : 'command', named: seen, note: seen && last ? 'last' : null };
       }
-    } else if (skipState !== undefined && !last && typeof cr?.next_room === 'string' && cr.next_room !== '' && (seen || onActiveMap())) {
+    } else if (skipState !== undefined && !last && typeof cr?.next_room === 'string' && cr.next_room !== '' && (seen || (oneOfItsName && (props.skipNameOnRunMap || onActiveMap())))) {
       skip = { room, by: seen ? 'button' : 'name', named: true, note: seen ? null : 'estimate' };
     }
   }

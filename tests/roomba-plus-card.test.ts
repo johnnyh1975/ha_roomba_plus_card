@@ -1967,6 +1967,18 @@ describe('skip a room (3.5, S1)', () => {
     expect(calls).toEqual([['button', 'press', { entity_id: 'button.a_skip_room' }]]);
   });
 
+  it('a run on another map than the active one: an estimated room from Roomba+ 4.9.1b7 on (I38)', async () => {
+    const hass = hassAt([['Hall', 'operating'], ['Bath', 'pending']]);
+    hass.states['select.a_smart_zone_select'].attributes.options = ['Garage'];
+    const { el, btn, calls } = await mount(hass);
+    for (const [version, offered] of [[null, false], ['4.9.1b6', false], ['4.9.1b7', true], ['4.9.1', true]] as const) {
+      el.integrationVersion = version; el.requestUpdate(); await flush();
+      expect(!!btn(), String(version)).toBe(offered);
+    }
+    btn()!.click(); await flush(); later(el); btn()!.click(); await flush();
+    expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip', params: { room: 'Hall' } }]]);
+  });
+
   it('a double click asks and sends nothing', async () => {
     const { btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
     btn()!.click(); btn()!.click(); await flush();
