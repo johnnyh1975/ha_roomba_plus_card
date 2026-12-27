@@ -7,6 +7,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "exactOptionalPropertyTypes": false,
+    "types": ["node"],
     "skipLibCheck": true,
     "outDir": "dist"
   },
