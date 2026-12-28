@@ -457,11 +457,19 @@ test('Ctrl + wheel zooms where the pointer is; the wheel alone scrolls the page'
 /** Shift + Tab from the zoom buttons back to a room, with the real key: only
  *  that makes :focus-visible in every browser. */
 async function tabBackTo(page: Page, room: string): Promise<void> {
-  const label = page.locator(`roomba-plus-card [data-room-label="${room}"]`);
-  const focused = () => label.evaluate(b => (b.getRootNode() as ShadowRoot).activeElement === b);
-  if (!await page.locator('roomba-plus-card [data-room-label]:focus').count()) await page.locator('roomba-plus-card [data-map-zoom="in"]').focus();
-  for (let i = 0; i < 15 && !await focused(); i++) await page.keyboard.press('Shift+Tab');
-  await expect(label).toBeFocused();
+  const card = page.locator('roomba-plus-card');
+  const at = () => card.evaluate(el => {
+    const a = el.shadowRoot!.activeElement;
+    return a && (a.getAttribute('data-room-label') ?? a.getAttribute('data-map-zoom') ?? a.className);
+  });
+  if (!await card.locator('[data-room-label]:focus').count()) await card.locator('[data-map-zoom="in"]').focus();
+  const way = [await at()];
+  while (way[way.length - 1] !== room && way.length < 15) {
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForTimeout(50);       // the focus may follow the key a moment later
+    way.push(await at());
+  }
+  expect(way[way.length - 1], `the way back: ${way.join(' < ')}`).toBe(room);
 }
 
 test('keyboard: a room outside the excerpt comes into view with the focus, without shifting the map in its frame', async ({ page }) => {
