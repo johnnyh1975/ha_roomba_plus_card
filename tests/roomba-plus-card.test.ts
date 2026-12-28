@@ -36,8 +36,8 @@ function twoRobots(over: Partial<HomeAssistant> = {}): HomeAssistant {
 }
 
 afterEach(() => {
+  document.body.innerHTML = '';     // first: a card that goes keeps its zoom
   localStorage.clear();
-  document.body.innerHTML = '';
   vi.useRealTimers();
 });
 
@@ -919,6 +919,9 @@ describe('map zoom (v3.6, L12)', () => {
     return hass;
   }
   const btn = (el: CardEl, what: string) => el.shadowRoot!.querySelector<HTMLElement>(`[data-map-zoom="${what}"]`);
+  const ctrlWheel = (el: CardEl) => el.shadowRoot!.querySelector('[data-map-frame]')!
+    // happy-dom's WheelEvent has no ctrlKey and no place
+    .dispatchEvent(Object.assign(new Event('wheel', { bubbles: true, cancelable: true }), { deltaMode: 0, deltaY: -40, ctrlKey: true, clientX: 0, clientY: 0 }));
   const content = (el: CardEl) => el.shadowRoot!.querySelector('.rpc-map-content')!.getAttribute('style')!;
 
   it('the buttons zoom, the excerpt is kept for that robot, "whole map" hands the focus to "+"', async () => {
@@ -939,14 +942,16 @@ describe('map zoom (v3.6, L12)', () => {
 
   it('the arrow keys move a zoomed map and leave a whole one to the page', async () => {
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
-    const press = () => {
-      const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    const press = (mod: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, ...mod });
       btn(el, 'in')!.dispatchEvent(e);
       return e.defaultPrevented;
     };
     expect(press()).toBe(false);
     btn(el, 'in')!.click(); await flush();
     const before = content(el);
+    // Alt + → is the browser's.
+    for (const mod of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }]) expect(press(mod)).toBe(false);
     expect(press()).toBe(true);
     await flush();
     expect(content(el)).not.toBe(before);
@@ -959,6 +964,25 @@ describe('map zoom (v3.6, L12)', () => {
     expect(el.zoomFrames.size).toBe(0);
     document.body.appendChild(el); await flush();
     expect(el.zoomFrames.size).toBe(1);
+    ctrlWheel(el);
+    expect(content(el)).not.toContain('width:100.000%');
+  });
+
+  it('a gesture cut short is kept: the card removed, or another robot shown, before it ended', async () => {
+    const config = { entities: ['vacuum.a', 'vacuum.b'], default_tab: 'map' as const };
+    const el = await mountCard(config, withMaps());
+    ctrlWheel(el);
+    const width = (c: CardEl) => parseFloat(/width:([\d.]+)/.exec(content(c))![1]);
+    const a = width(el);
+    await el.switchRobot('vacuum.b'); await flush();
+    ctrlWheel(el); ctrlWheel(el);
+    const b = width(el);
+    expect(b).toBeGreaterThan(a + 10);
+    el.remove();
+    const again = await mountCard(config, withMaps());
+    expect(width(again)).toBeCloseTo(a, 1);
+    await again.switchRobot('vacuum.b'); await flush();
+    expect(width(again)).toBeCloseTo(b, 1);
   });
 });
 

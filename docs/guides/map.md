@@ -31,7 +31,7 @@ Room labels are buttons: with a keyboard, Tab reaches them and Enter picks them.
 
 One finger scrolls the page, also on a zoomed map. Labels keep their size, so a room that only had its icon shows its name, then its area, once they fit. The map goes up to four times its size; the picture has 600 × 600 pixels and does not get sharper beyond that.
 
-The card remembers the part you looked at in this browser, for each robot and each of its floors.
+The card remembers the part you looked at in this browser, for each robot and each of its floors. It tells floors apart by their rooms: two floors that have the same number of rooms and no room names share one part.
 
 ## Layers
 

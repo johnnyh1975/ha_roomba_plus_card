@@ -226,6 +226,8 @@ class RoombaPlusCard extends HTMLElement {
   }
   /** The map frames in the card that listen for gestures. */
   private zoomFrames = new Map<HTMLElement, () => void>();
+  /** What a running gesture shows, not yet kept in this browser. */
+  private zoomUnkept: { robot: string; map: string; view: ZoomView } | null = null;
   /** v3.2 (U15): map frame width as last drawn, px (0: not yet known). */
   private mapWidthPx = 0;
   private historyTab: 'calendar' | 'coverage' = 'calendar'; // F7: active tab in history zone
@@ -343,6 +345,7 @@ class RoombaPlusCard extends HTMLElement {
     this.themeObserver = null;
     for (const off of this.zoomFrames.values()) off();
     this.zoomFrames.clear();
+    this.keepZoom();
     this.subs.clear();
     this.clearAllTimers();
     if (this.entriesTimer !== null) { clearTimeout(this.entriesTimer); this.entriesTimer = null; }
@@ -1296,7 +1299,8 @@ class RoombaPlusCard extends HTMLElement {
     // zoom buttons.
     const at = (e.target as Element | null)?.closest?.('[data-map-frame], [data-zoom-map]') as HTMLElement | null;
     const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[ke.key];
-    if (at && step) {
+    // With a modifier they are the browser's (Alt + ←: back).
+    if (at && step && !ke.altKey && !ke.ctrlKey && !ke.metaKey) {
       const map = (at.dataset.mapFrame ?? at.dataset.zoomMap)!, view = this.zoomOf(map);
       if (view.z <= 1) return;
       e.preventDefault();
@@ -1941,9 +1945,20 @@ class RoombaPlusCard extends HTMLElement {
     for (const frame of this.zoomFrames.keys()) {
       if (frame.dataset.mapFrame === map) frame.querySelector('.rpc-map-content')?.setAttribute('style', zoomStyle(view));
     }
+    const { robot: r, map: m } = this.zoomUnkept ?? {};
+    if (this.zoomUnkept && (r !== this.activeRobot || m !== map)) this.keepZoom();
+    this.zoomUnkept = { robot: this.activeRobot, map, view };
     if (!done) return;
-    setMapZoom(this.activeRobot, map, view);
+    this.keepZoom();
     this.requestUpdate();
+  }
+
+  /** Also when the map goes in the middle of a gesture (another tab, the card
+   *  removed). */
+  private keepZoom(): void {
+    const u = this.zoomUnkept;
+    this.zoomUnkept = null;
+    if (u) setMapZoom(u.robot, u.map, u.view);
   }
 
   /** Gestures on the maps drawn now. A frame that shows another map after an
@@ -1951,7 +1966,7 @@ class RoombaPlusCard extends HTMLElement {
   private syncZoom(): void {
     const frames = new Set(this.root.querySelectorAll<HTMLElement>('[data-map-frame]'));
     for (const [frame, off] of this.zoomFrames) {
-      if (!frames.has(frame)) { off(); this.zoomFrames.delete(frame); }
+      if (!frames.has(frame)) { off(); this.zoomFrames.delete(frame); this.keepZoom(); }
     }
     for (const frame of frames) {
       if (this.zoomFrames.has(frame)) continue;

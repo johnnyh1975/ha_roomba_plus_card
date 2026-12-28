@@ -82,6 +82,7 @@ export interface ZoomHost {
 const DRAG_PX = 4;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 30;
+const AFTER_RESET_MS = 500;
 
 /** Listen for gestures on a map frame. Returns what takes them off again. */
 export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
@@ -90,8 +91,12 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
     return { fx: (x - r.left) / (r.width || 1), fy: (y - r.top) / (r.height || 1) };
   };
   // A gesture ends in a click where the finger or the button went up; that
-  // click picks no room.
-  let swallowUntil = 0;
+  // click picks no room. Until the next press, not for a time: the card draws
+  // again before the click arrives, and a slow tablet may take long for it.
+  let gestured = false;
+  // After a double tap every room lies elsewhere: one tap more would pick
+  // what has just moved under the finger.
+  let quietUntil = 0;
 
   // ── two fingers ──────────────────────────────────────────────────────
   let pinch: { point: { x: number; y: number }; dist: number; z: number } | null = null;
@@ -118,7 +123,7 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
   };
   const touchEnd = (e: TouchEvent): void => {
     if (!pinch) return;
-    swallowUntil = Date.now() + 400;
+    gestured = true;
     if (fingers(e).length >= 2) { touchStart(e); return; }
     pinch = null;
     host.set(host.view(), true);
@@ -152,7 +157,7 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
     drag = null;
     frame.classList.remove('rpc-map-dragging');
     if (!moved) return;
-    swallowUntil = Date.now() + 50;
+    gestured = true;
     host.set(host.view(), true);
   };
   const noDrag = (e: Event): void => e.preventDefault();
@@ -170,8 +175,11 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
   };
 
   // ── clicks ───────────────────────────────────────────────────────────
-  const swallow = (e: Event): void => {
-    if (Date.now() >= swallowUntil) return;
+  const press = (): void => { gestured = false; };
+  const swallow = (e: MouseEvent): void => {
+    // detail 0: no pointer — a screen reader pressing a label.
+    if (e.detail === 0 || (!gestured && Date.now() >= quietUntil)) return;
+    gestured = false;
     e.stopImmediatePropagation();
     e.preventDefault();
   };
@@ -181,7 +189,10 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
     const now = Date.now();
     if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_TAP_PX) {
       lastTap = null;
-      if (host.view().z > 1) host.set({ ...WHOLE_MAP }, true);
+      if (host.view().z > 1) {
+        quietUntil = now + AFTER_RESET_MS;
+        host.set({ ...WHOLE_MAP }, true);
+      }
       return;
     }
     lastTap = { t: now, x: e.clientX, y: e.clientY };
@@ -190,16 +201,23 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
   // ── keyboard focus on a label outside the excerpt ────────────────────
   // The browser scrolls a cut-off box to what gets the focus (where
   // `overflow: clip` is unknown), which would move the map past its frame.
-  // Only for the keyboard: a press on a label that is half cut off focuses it
-  // too, and a map that moves under the pointer turns that press into none.
-  let pressedAt = 0;
-  const press = (): void => { pressedAt = Date.now(); };
+  // Only for the keyboard (:focus-visible): a press on a label that is half
+  // cut off focuses it too, and a map that moves under the pointer turns that
+  // press into none. Nor when the focus only comes back with the window: the
+  // user may have moved the map since, and may be pressing on it right now.
+  let kept: EventTarget | null = null;
+  const focusOut = (e: FocusEvent): void => {
+    // The window lost the focus, not the label: it is still the active element.
+    kept = (frame.getRootNode() as Document | ShadowRoot).activeElement === e.target ? e.target : null;
+  };
   const unscroll = (): void => { frame.scrollLeft = 0; frame.scrollTop = 0; };
   const focusIn = (e: FocusEvent): void => {
     unscroll();
     const label = (e.target as Element | null)?.closest?.('[data-room-label]');
     const v = host.view();
-    if (!label || v.z <= 1 || Date.now() - pressedAt < 700) return;
+    const back = kept === e.target;
+    kept = null;
+    if (!label || v.z <= 1 || back || !label.matches(':focus-visible')) return;
     const r = label.getBoundingClientRect();
     const { fx, fy } = at(r.left + r.width / 2, r.top + r.height / 2);
     if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) return;
@@ -212,17 +230,17 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
     ['touchmove', touchMove as EventListener, { passive: false }],
     ['touchend', touchEnd as EventListener],
     ['touchcancel', touchEnd as EventListener],
-    ['pointerdown', press],
-    ['pointerup', press],
+    ['pointerdown', press, { capture: true }],
     ['pointerdown', pointerDown as EventListener],
     ['pointermove', pointerMove as EventListener],
     ['pointerup', endDrag],
     ['pointercancel', endDrag],
     ['dragstart', noDrag],
     ['wheel', wheel as EventListener, { passive: false }],
-    ['click', swallow, { capture: true }],
+    ['click', swallow as EventListener, { capture: true }],
     ['click', click as EventListener],
     ['focusin', focusIn as EventListener],
+    ['focusout', focusOut as EventListener],
     ['scroll', unscroll],
   ];
   for (const [type, fn, opts] of on) frame.addEventListener(type, fn, opts);

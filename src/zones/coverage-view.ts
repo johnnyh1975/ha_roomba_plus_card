@@ -182,13 +182,20 @@ function renderOverlays(p: CoverageViewProps, extent: CoverageExtent): TemplateR
   const areas = zoneSelectMapAttr<number>(hass, n, 'region_areas_m2');
   const accessTips = roomAccessTips(hass, caps, n, lang);
 
+  // As on the rooms map: beside a separate map card no room is picked here —
+  // the pick would show nowhere on this view and be in the clean dialog.
+  const selectable = config.mode !== 'companion' && config.show_rooms !== false;
   const roomLayer: Part = rooms.length === 0 ? nothing : html`
     <svg class="rpc-room-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">
-      ${rooms.filter(r => r.outline && r.outline.length >= 3).map(r => svg`<polygon class="rpc-room-poly${selected?.has(r.name) ? ' rpc-room-poly--selected' : ''}" points=${points(r.outline)} data-room-poly=${r.name}><title>${r.name}</title></polygon>`)}
+      ${rooms.filter(r => r.outline && r.outline.length >= 3).map(r => !selectable
+        ? svg`<polygon class="rpc-room-poly rpc-room-poly--static" points=${points(r.outline)}><title>${r.name}</title></polygon>`
+        : svg`<polygon class="rpc-room-poly${selected?.has(r.name) ? ' rpc-room-poly--selected' : ''}" points=${points(r.outline)} data-room-poly=${r.name}><title>${r.name}</title></polygon>`)}
     </svg>
     ${(config.map_room_labels ?? 'full') === 'none' ? nothing : rooms.filter(r => inFrame(r.x, r.y)).map(r => {
       const pos = pct(r.x, r.y);
       const tip = accessTips[r.name] || nothing;
+      if (!selectable) return html`<div class="rpc-room-label rpc-room-label--static" style="left:${pos.left};top:${pos.top}"
+        title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric)}</div>`;
       return html`<div class="rpc-room-label${selected?.has(r.name) ? ' rpc-room-label--selected' : ''}" style="left:${pos.left};top:${pos.top}"
         data-room-label=${r.name} title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric)}</div>`;
     })}`;
