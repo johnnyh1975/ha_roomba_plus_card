@@ -46,7 +46,8 @@ import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, batter
 import { favoriteList } from './favorites.js';
 import { callServiceWithResponse } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
-import { getMapView, setMapView } from './map-view-store.js';
+import { getMapView, setHiddenLayers, setMapZoom } from './map-view-store.js';
+import { attachZoom, panBy, zoomBy, zoomStyle, PAN_STEP, WHOLE_MAP, ZoomView, ZOOM_STEP } from './map-zoom.js';
 import { rememberedView, rememberView, HOUSEHOLD_VIEW } from './view-memory.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
@@ -63,7 +64,7 @@ import { STYLES } from './styles.js';
 const FOCUS_KEYS = [
   'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-maint-done', 'data-maint-later', 'data-maint-snooze', 'data-reset',
   'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
-  'data-map-layer', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
+  'data-map-layer', 'data-map-zoom', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
   'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry',
   'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time',
@@ -213,6 +214,18 @@ class RoombaPlusCard extends HTMLElement {
     }
     return s;
   }
+  /** v3.6: the excerpt of each map, per robot, kept across reloads. */
+  private zoomByRobot = new Map<string, Map<string, ZoomView>>();
+  private zoomOf(map: string): ZoomView {
+    let views = this.zoomByRobot.get(this.activeRobot);
+    if (!views) {
+      views = new Map(Object.entries(getMapView(this.activeRobot)?.zoom ?? {}));
+      this.zoomByRobot.set(this.activeRobot, views);
+    }
+    return views.get(map) ?? WHOLE_MAP;
+  }
+  /** The map frames in the card that listen for gestures. */
+  private zoomFrames = new Map<HTMLElement, () => void>();
   /** v3.2 (U15): map frame width as last drawn, px (0: not yet known). */
   private mapWidthPx = 0;
   private historyTab: 'calendar' | 'coverage' = 'calendar'; // F7: active tab in history zone
@@ -328,6 +341,8 @@ class RoombaPlusCard extends HTMLElement {
     this.resizeObserver = null;
     this.themeObserver?.disconnect();
     this.themeObserver = null;
+    for (const off of this.zoomFrames.values()) off();
+    this.zoomFrames.clear();
     this.subs.clear();
     this.clearAllTimers();
     if (this.entriesTimer !== null) { clearTimeout(this.entriesTimer); this.entriesTimer = null; }
@@ -1037,7 +1052,7 @@ class RoombaPlusCard extends HTMLElement {
       openDay: this.openDay, dayMissions: this.dayMissions, openDaySummary: this.openDaySummary,
       openExplain: this.openExplain, openReplay: this.openReplay, openMissionMap: this.openMissionMap,
       lifetimeExpanded: this.lifetimeExpanded, historyTab: this.historyTab, hazards: hs.hazards,
-      mapOrder, hiddenMapLayers: this.hiddenMapLayers, mapWidthPx: this.mapWidthPx,
+      mapOrder, hiddenMapLayers: this.hiddenMapLayers, mapWidthPx: this.mapWidthPx, zoomOf: map => this.zoomOf(map),
       openPopover: this.openPopover,
       resetting: this.resettingKey && this.ops.pending(`reset:${this.resettingKey}`) ? this.resettingKey : null,
       resetError: err && err.key.startsWith('reset:') ? err.key.slice('reset:'.length) : null,
@@ -1109,6 +1124,7 @@ class RoombaPlusCard extends HTMLElement {
     `, this.mount);
     this.syncDialog();
     this.measureMap();
+    this.syncZoom();
     // v3.1 (U30): the header and the tab bar keep their elements across
     // renders. The zones still built as strings are replaced when their
     // markup changes; the control that had focus there gets it back.
@@ -1274,6 +1290,17 @@ class RoombaPlusCard extends HTMLElement {
       const key = chip.dataset.cleanFocus!;
       const dir = ke.key === 'ArrowLeft' || ke.key === 'ArrowUp' ? -1 : 1;
       this.updateDraft(d => draftMove(setFocus(d, key), dir));
+      return;
+    }
+    // v3.6: the arrow keys move a zoomed map, from one of its rooms or its
+    // zoom buttons.
+    const at = (e.target as Element | null)?.closest?.('[data-map-frame], [data-zoom-map]') as HTMLElement | null;
+    const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[ke.key];
+    if (at && step) {
+      const map = (at.dataset.mapFrame ?? at.dataset.zoomMap)!, view = this.zoomOf(map);
+      if (view.z <= 1) return;
+      e.preventDefault();
+      this.setZoom(map, panBy(view, step[0] * PAN_STEP, step[1] * PAN_STEP), true);
       return;
     }
     // v3.1 (U31): WAI-ARIA tabs — arrows, Home and End move and select.
@@ -1734,8 +1761,18 @@ class RoombaPlusCard extends HTMLElement {
         const hidden = this.hiddenMapLayers;
         if (hidden.has(layer)) hidden.delete(layer);
         else hidden.add(layer);
-        setMapView(this.activeRobot, { hidden: [...hidden] });
+        setHiddenLayers(this.activeRobot, [...hidden]);
         this.requestUpdate();
+        return;
+      }
+
+      case 'map-zoom': {
+        // v3.6: the buttons go by the middle of the excerpt.
+        if (el.getAttribute('aria-disabled') === 'true') return;
+        const map = ds.zoomMap!, view = this.zoomOf(map);
+        this.setZoom(map, ds.mapZoom === 'reset' ? { ...WHOLE_MAP } : zoomBy(view, ds.mapZoom === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP), true);
+        // "Whole map" goes with the zoom: the focus moves on to "+".
+        if (ds.mapZoom === 'reset') queueMicrotask(() => this.zoomButton(map)?.focus());
         return;
       }
 
@@ -1888,6 +1925,40 @@ class RoombaPlusCard extends HTMLElement {
     if (w > 0 && Math.abs(w - this.mapWidthPx) > 8) {
       this.mapWidthPx = w;
       this.requestUpdate();
+    }
+  }
+
+  private zoomButton(map: string): HTMLElement | undefined {
+    return [...this.root.querySelectorAll<HTMLElement>('[data-map-zoom="in"]')].find(b => b.dataset.zoomMap === map);
+  }
+
+  /** v3.6: show another excerpt of a map. While a gesture runs (`done`
+   *  false) only the content moves; then the card draws again, for the
+   *  labels that fit now, and keeps the excerpt in this browser. */
+  private setZoom(map: string, view: ZoomView, done: boolean): void {
+    this.zoomOf(map);
+    this.zoomByRobot.get(this.activeRobot)!.set(map, view);
+    for (const frame of this.zoomFrames.keys()) {
+      if (frame.dataset.mapFrame === map) frame.querySelector('.rpc-map-content')?.setAttribute('style', zoomStyle(view));
+    }
+    if (!done) return;
+    setMapZoom(this.activeRobot, map, view);
+    this.requestUpdate();
+  }
+
+  /** Gestures on the maps drawn now. A frame that shows another map after an
+   *  update keeps its listeners: they ask which map it is. */
+  private syncZoom(): void {
+    const frames = new Set(this.root.querySelectorAll<HTMLElement>('[data-map-frame]'));
+    for (const [frame, off] of this.zoomFrames) {
+      if (!frames.has(frame)) { off(); this.zoomFrames.delete(frame); }
+    }
+    for (const frame of frames) {
+      if (this.zoomFrames.has(frame)) continue;
+      this.zoomFrames.set(frame, attachZoom(frame, {
+        view: () => this.zoomOf(frame.dataset.mapFrame!),
+        set: (v, done) => this.setZoom(frame.dataset.mapFrame!, v, done),
+      }));
     }
   }
 

@@ -906,6 +906,62 @@ describe('map layers are kept per robot (v3.2, X9)', () => {
   });
 });
 
+describe('map zoom (v3.6, L12)', () => {
+  const SQUARE = [[0, 0], [4000, 0], [4000, 3000], [0, 3000]];
+  function withMaps(): HomeAssistant {
+    const hass = twoRobots();
+    for (const r of ['a', 'b']) {
+      const id = `image.${r}_rooms_map`;
+      hass.states[id] = { ...st('idle', { entity_picture: `/${r}`, alignment_pending: false,
+        calibration_points: [[0, 0], [600, 0], [600, 600]].map(([x, y]) => ({ vacuum: { x: x * 10, y: y * 10 }, map: { x, y: 600 - y } })),
+        rooms: { Kitchen: { outline: SQUARE, name: 'Kitchen', x: 2000, y: 1500 } } }), entity_id: id };
+    }
+    return hass;
+  }
+  const btn = (el: CardEl, what: string) => el.shadowRoot!.querySelector<HTMLElement>(`[data-map-zoom="${what}"]`);
+  const content = (el: CardEl) => el.shadowRoot!.querySelector('.rpc-map-content')!.getAttribute('style')!;
+
+  it('the buttons zoom, the excerpt is kept for that robot, "whole map" hands the focus to "+"', async () => {
+    const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b'], default_tab: 'map' }, withMaps());
+    btn(el, 'in')!.click(); await flush();
+    btn(el, 'in')!.click(); await flush();
+    expect(content(el)).toContain('width:225.000%');
+    const again = await mountCard({ entities: ['vacuum.a', 'vacuum.b'], default_tab: 'map' }, withMaps());
+    expect(content(again)).toContain('width:225.000%');
+    await again.switchRobot('vacuum.b'); await flush();
+    expect(content(again)).toContain('width:100.000%');
+    await again.switchRobot('vacuum.a'); await flush();
+    btn(again, 'reset')!.click(); await flush();
+    expect(content(again)).toContain('width:100.000%');
+    expect(btn(again, 'reset')).toBeNull();
+    expect(again.shadowRoot!.activeElement).toBe(btn(again, 'in'));
+  });
+
+  it('the arrow keys move a zoomed map and leave a whole one to the page', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
+    const press = () => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+      btn(el, 'in')!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(press()).toBe(false);
+    btn(el, 'in')!.click(); await flush();
+    const before = content(el);
+    expect(press()).toBe(true);
+    await flush();
+    expect(content(el)).not.toBe(before);
+  });
+
+  it('a card taken off the page and put back still zooms', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
+    expect(el.zoomFrames.size).toBe(1);
+    el.remove();
+    expect(el.zoomFrames.size).toBe(0);
+    document.body.appendChild(el); await flush();
+    expect(el.zoomFrames.size).toBe(1);
+  });
+});
+
 describe('secondary text that reads (3.2.1)', () => {
   it('a theme with too light secondary text gets a readable one inside the card, the host keeps the theme', async () => {
     const hass = twoRobots();

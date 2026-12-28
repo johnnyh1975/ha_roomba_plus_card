@@ -31,6 +31,10 @@
  * keep their elements across updates (no reload of the picture, focus stays
  * on a room). Labels take the form that fits (label-layout.ts, U15), the
  * floor is a real menu (U16), the robot a ringed marker (U17).
+ *
+ * v3.6 (L12): the map zooms (map-zoom.ts). Everything placed in % lies in one
+ * content element inside the frame; labels are laid out for its size, so a
+ * larger room gets the name and the area that did not fit before.
  */
 import type { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord, HAState } from '../types.js';
 import { robot, Generation } from '../registry.js';
@@ -45,6 +49,7 @@ import { t, resolveLang } from '../i18n/index.js';
 import { pinIcon, buildPinTip, roomAccessTips } from './coverage-view.js';
 import { entitySelect } from '../entity-select.js';
 import { layoutLabels, LabelInput } from '../label-layout.js';
+import { ZoomOf, noZoom, roomsMapKey, zoomButtons, zoomContent, zoomHint } from './zoom-frame.js';
 
 export type MapLayer = 'coverage' | 'stuck' | 'details' | 'robot';
 
@@ -57,9 +62,13 @@ export interface MapZoneState {
   /** Width of the map frame in px as last drawn (0 or absent: unknown —
    *  every label as configured). */
   widthPx?: number;
+  /** v3.6: the excerpt shown of a map (absent: the whole map). */
+  zoomOf?: ZoomOf;
 }
 
 interface RoomGeom {
+  /** The integration's number for it; with the name it tells maps apart. */
+  id: string;
   name: string;
   outline: [number, number][];
   /** Label anchor in map coordinates. */
@@ -103,8 +112,8 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
   if (!picture || !cal) return null;
   const rawRooms = attrs.rooms && typeof attrs.rooms === 'object' ? attrs.rooms as Record<string, unknown> : {};
   const rooms: RoomGeom[] = [];
-  for (const v of Object.values(rawRooms)) {
-    const r = v as { outline?: unknown; name?: unknown; x?: unknown; y?: unknown; icon?: unknown; area_m2?: unknown };
+  for (const [key, v] of Object.entries(rawRooms)) {
+    const r = v as { room_id?: unknown; outline?: unknown; name?: unknown; x?: unknown; y?: unknown; icon?: unknown; area_m2?: unknown };
     if (!Array.isArray(r.outline) || r.outline.length < 3 || typeof r.name !== 'string') continue;
     const outline = (r.outline as unknown[]).filter((p): p is [number, number] =>
       Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -113,7 +122,7 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
     // what the Classic integration computes too (image.py rooms[...]).
     const cx = typeof r.x === 'number' ? r.x : outline.reduce((a, p) => a + p[0], 0) / outline.length;
     const cy = typeof r.y === 'number' ? r.y : outline.reduce((a, p) => a + p[1], 0) / outline.length;
-    rooms.push({ name: r.name, outline, cx, cy, icon: typeof r.icon === 'string' ? r.icon : null,
+    rooms.push({ id: String(r.room_id ?? key), name: r.name, outline, cx, cy, icon: typeof r.icon === 'string' ? r.icon : null,
       areaM2: typeof r.area_m2 === 'number' && Number.isFinite(r.area_m2) ? r.area_m2 : null });
   }
   if (rooms.length === 0) return null;
@@ -277,6 +286,8 @@ export function renderMapZone(
   const on = (l: MapLayer) => !state.hiddenLayers.has(l);
   const available = new Set<MapLayer>();
   const picking = state.mapOrder.size > 0;
+  const mapKey = roomsMapKey(model.rooms);
+  const view = (state.zoomOf ?? noZoom)(mapKey);
 
   // ── rooms ────────────────────────────────────────────────────────────
   // Only rooms the robot can be sent to are selectable (robot-model rooms
@@ -297,7 +308,8 @@ export function renderMapZone(
   const labelMode = config.map_room_labels ?? 'full';
   const isMetric = isMetricSystem(hass);
   // v3.2 (U15): each label in the form that fits its room and the others.
-  const frameW = state.widthPx ?? 0;
+  // v3.6: at the size the map is drawn at, not the frame's.
+  const frameW = (state.widthPx ?? 0) * view.z;
   const frameH = frameW > 0 ? frameW * box.h / box.w : 0;
   const inputs: LabelInput[] = labelMode === 'none' ? [] : model.rooms.flatMap(room => {
     const p = pct(room.cx, room.cy);
@@ -471,17 +483,21 @@ export function renderMapZone(
     <div class="rpc-zone rpc-map-zone">
       ${floor}
       <div class="rpc-coverage-panel">
-        <div class="rpc-coverage-image-wrap rpc-map-wrap${picking ? ' rpc-map-wrap--picking' : ''}" style=${frame.wrap}>
+        <div class="rpc-coverage-image-wrap rpc-map-wrap${picking ? ' rpc-map-wrap--picking' : ''}${view.z > 1 ? ' rpc-map-zoomed' : ''}" style=${frame.wrap} data-map-frame=${mapKey}>${zoomContent(view, html`
           <img class="rpc-map-base" style=${frame.img} ${imageSrc(model.picture)} alt=${t(lang, 'map.alt')} />
           ${coverage}
           <svg class="rpc-room-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">${polys}</svg>
           ${stuck}
           ${details}
           ${robotMark}
-          ${labels}
+          ${labels}`)}
         </div>
         ${bar}
-        ${chips.length ? html`<div class="rpc-map-layers">${chips}</div>` : nothing}
+        <div class="rpc-map-controls">
+          ${zoomButtons(mapKey, view, lang)}
+          ${chips.length ? html`<div class="rpc-map-layers">${chips}</div>` : nothing}
+        </div>
+        ${zoomHint(view, lang)}
         ${hasLegend ? html`<div class="rpc-coverage-legend">${legend}</div>` : nothing}
         ${notAligned ? html`<div class="rpc-coverage-note">${t(lang, 'map.notAligned')}</div>` : nothing}
         ${hint ? html`<div class="rpc-coverage-updated">${t(lang, 'map.tapHint')}</div>` : nothing}

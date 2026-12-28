@@ -656,8 +656,9 @@ function headerActions(a: {
   // vacuum.stop and return_to_base leave it waiting.
   if (a.waiting) out.unshift(act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕', true));
   // v3.2 (E1): "Choose…" opens the clean dialog (rooms, favorites,
-  // suggestions) — not in companion mode, where XVMC owns rooms.
-  if (config.mode !== 'companion' && props.canChoose) {
+  // suggestions). v3.6: also beside a separate map card (`mode: companion`),
+  // which has no favorites, options for one run or checks before a start.
+  if (props.canChoose) {
     out.push({ ...act('open-clean', 'clean.choose', 'mdi:format-list-checks', '☰'), haspopup: true });
   }
   return out;

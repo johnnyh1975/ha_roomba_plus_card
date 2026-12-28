@@ -10,6 +10,8 @@ The **picture** is the integration's room map (`image.<robot>_rooms_map`): a squ
 
 The **card's layer** lies on top: the rooms you can tap, their labels, and on Classic robots the coverage, stuck spots, doors, furniture and the robot. Everything in this layer is placed with one transform, from calibration points the integration publishes with the picture. That way a label sits in its room and the robot on the floor it stands on, however the card is sized.
 
+When you zoom, picture and layer are made larger together, so everything stays where it belongs. The labels are placed anew for the larger map and keep their size.
+
 The square is cut to the rooms with a small margin, so a long, narrow home is not a strip in a large square. The map takes at most 70 % of the screen's height.
 
 ## Whose coordinates

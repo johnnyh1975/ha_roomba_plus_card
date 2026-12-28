@@ -47,7 +47,7 @@ A refused action shows the integration's reason in the card, in your language. T
 
 ## What it keeps
 
-Two things, in your browser's local storage: which map layers you switched off, per robot, for the last 50 robots; and, on a card with several robots, which one you looked at last. Nothing else is stored, nothing leaves your Home Assistant, and a private window just forgets both.
+Three things, in your browser's local storage: which map layers you switched off, per robot, for the last 50 robots; the part of the map you zoomed to, for up to eight maps of each of them; and, on a card with several robots, which one you looked at last. Nothing else is stored, nothing leaves your Home Assistant, and a private window just forgets them.
 
 ## Under the hood
 

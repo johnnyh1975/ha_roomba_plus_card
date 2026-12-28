@@ -6,7 +6,7 @@ What the card does not do yet, or cannot do, and why. Each item says which robot
 
 ## The map
 
-**No zoom or pan.** **Applies to:** all robots with a room map. The map scales with the card and takes at most 70 % of the screen's height. On a large home and a small phone the labels shorten to icons. → [Labels](../guides/map.md#labels)
+**Zoomed in, the picture gets soft.** **Applies to:** all robots with a map. The integration's picture has 600 × 600 pixels, so the map stops at four times its size. The rooms' outlines and labels stay sharp. → [Zoom](../guides/map.md#zoom)
 
 **Keep-out zones and learned obstacles are not on the room map.** **Applies to:** Classic robots. The integration publishes them in coordinates the card cannot yet place safely on the room map. Stuck spots are on the map; a keep-out zone shows as a 🚫 pin at its centre in the coverage view, not as its outline.
 

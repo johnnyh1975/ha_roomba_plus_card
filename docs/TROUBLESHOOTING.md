@@ -35,7 +35,7 @@ That is fine. The card finds entities by device and key, not by their id. If dia
 
 ## "Choose …" is missing
 
-It is shown when the robot has rooms or favorites, and not with `mode: companion`. Rooms on Classic robots need the iRobot cloud set up in the integration.
+It is shown when the robot has rooms or favorites. With `mode: companion` it needs version 3.6 of the card. Rooms on Classic robots need the iRobot cloud set up in the integration.
 
 ## The map is a dark square on a light theme
 

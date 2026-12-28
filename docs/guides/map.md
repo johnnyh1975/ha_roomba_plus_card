@@ -17,6 +17,22 @@ Tap the rooms in the order they should be cleaned. A picked room becomes a pill 
 
 Room labels are buttons: with a keyboard, Tab reaches them and Enter picks them.
 
+## Zoom
+
+**Applies to:** all robots with a map.
+
+<img src="../images/map-zoomed-dark.png" alt="The map of a 320 px phone at a good twice its size: the bathroom, only an icon before, now has its name; below it the buttons for the whole map, − and +" width="320">
+
+| | Zoom | Move | Back to the whole map |
+|---|---|---|---|
+| Phone, tablet | two fingers, or **−** and **+** below the map | two fingers | the button beside **−**, or a double tap beside the rooms |
+| Mouse, trackpad | **−** and **+**, or Ctrl + wheel (in most browsers also a pinch on the trackpad) | drag | the button beside **−**, or a double click beside the rooms |
+| Keyboard | **−** and **+** | the arrow keys, from a zoom button or a room | the button beside **−** |
+
+One finger scrolls the page, also on a zoomed map. Labels keep their size, so a room that only had its icon shows its name, then its area, once they fit. The map goes up to four times its size; the picture has 600 × 600 pixels and does not get sharper beyond that.
+
+The card remembers the part you looked at in this browser, for each robot and each of its floors.
+
 ## Layers
 
 **Applies to:** Classic robots whose map the integration has matched to the robot's own position data. Prime robots draw their live layers into the picture itself.

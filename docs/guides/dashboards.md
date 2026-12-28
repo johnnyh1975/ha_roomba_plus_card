@@ -12,6 +12,16 @@ The card fits its width. On a phone the buttons stack and labels on the map shor
 
 Tap the open tab to fold the tab area away (header and tab bar stay); `default_tab: none` starts folded. → [Options](../reference/options.md)
 
+**A small card**, for a dashboard that only needs the state and the buttons:
+
+```yaml
+type: custom:roomba-plus-card
+entity: vacuum.downstairs
+default_tab: none
+```
+
+It shows the header and the tab bar; a tap on a tab opens it.
+
 The card takes its colours from your theme: buttons and picked rooms from the primary colour (darkened where white text would not read on it), the map’s background from the card colour. Only the green of the health bars is fixed, so no theme can turn a healthy part amber.
 
 ## In a pop-up
@@ -83,7 +93,10 @@ In a sections view the card takes the full width (12 columns, at least 6).
 
 **Applies to:** Classic Smart Map robots with the iRobot cloud, and Prime robots.
 
-[xiaomi-vacuum-map-card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card) (2.4.1 or later) knows Roomba+ and can show the map with live editing features of its own. Next to it, set this card to `mode: companion`: the Map tab and **Choose …** go, the rest stays.
+[xiaomi-vacuum-map-card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card) (2.4.1 or later) knows Roomba+ and can show the map with live editing features of its own. Use one of the two, or both side by side:
+
+- **Only this card.** It shows the same room map, picks rooms in order, zooms and shows the robot's position and the coverage where the integration has them. Take the map card off the dashboard; nothing needs to be moved over, because the rooms come from the integration.
+- **Both.** The map card shows the map with its own tools. Set this card to `mode: companion`: its Map tab goes, the rest stays. **Choose …** opens the clean dialog with what the map card does not have: favorites, suggestions, options for one run, the checks before a start and the estimate. The two do not share a choice of rooms: what you tap on the map card is started there. **Choose …** in this mode needs version 3.6 of the card.
 
 ```yaml
 type: horizontal-stack

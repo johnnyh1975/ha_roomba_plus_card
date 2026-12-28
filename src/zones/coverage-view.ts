@@ -14,6 +14,7 @@ import { imageUrl, timeSince, roomLabelText } from '../utils.js';
 import { mapImageId, zoneSelectMapAttr } from '../entity-ids.js';
 import { roomIcon } from '../icons.js';
 import { t, WEEKDAY_LABELS } from '../i18n/index.js';
+import { ZoomOf, noZoom, zoomButtons, zoomContent, zoomHint } from './zoom-frame.js';
 
 type Part = TemplateResult | typeof nothing;
 
@@ -66,7 +67,12 @@ export interface CoverageViewProps {
   hazards: HazardRecord[];
   /** Rooms in the clean draft → their place in the run. */
   selected?: ReadonlyMap<string, number>;
+  /** v3.6: the excerpt shown (absent: the whole map). */
+  zoomOf?: ZoomOf;
 }
+
+/** The coverage picture is one map, whatever rooms lie on it. */
+const COVERAGE_MAP = 'coverage';
 
 export function renderCoverageView(p: CoverageViewProps): TemplateResult {
   const { hass, caps, n, lang } = p;
@@ -112,17 +118,20 @@ export function renderCoverageView(p: CoverageViewProps): TemplateResult {
   const f22Gap = p.hazards.some(h => h.source === 'stuck_events' && h.stuck_count != null
     && h.stuck_count >= 3 && h.stuck_count < 8 && h.dominant_weekday == null);
 
+  const view = (p.zoomOf ?? noZoom)(COVERAGE_MAP);
   return html`
     <div class="rpc-coverage-panel">
-      <div class="rpc-coverage-image-wrap" style=${frame.wrap}>
+      <div class="rpc-coverage-image-wrap${view.z > 1 ? ' rpc-map-zoomed' : ''}" style=${frame.wrap} data-map-frame=${COVERAGE_MAP}>${zoomContent(view, html`
         <img class="rpc-coverage-img" style=${frame.img} src=${entityPic} alt=${t(lang, 'history.coverageMapAlt')} />
         ${caps.hasAlignment && extent ? renderOverlays(p, extent) : nothing}
         ${pins.map(h => {
           const pos = coverageToImagePct(extent!, h.x_mm, h.y_mm);
           const tip = buildPinTip(h, lang);
           return html`<div class="rpc-hazard-pin rpc-pin-${String(h.source)}" style="left:${pos.left};top:${pos.top}" title=${tip} aria-label=${tip}>${pinIcon(h.source)}</div>`;
-        })}
+        })}`)}
       </div>
+      <div class="rpc-map-controls">${zoomButtons(COVERAGE_MAP, view, lang)}</div>
+      ${zoomHint(view, lang)}
       ${extent === null ? html`<div class="rpc-coverage-note">${t(lang, 'history.spatialOverlayUnavailable')}</div>` : nothing}
       <div class="rpc-coverage-legend">
         <span style="color:${COVERAGE_LEGEND_HIGH}">●</span> ${t(lang, 'history.highCoverage')}
