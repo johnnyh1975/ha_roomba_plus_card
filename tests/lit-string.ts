@@ -3,10 +3,11 @@
  * file runs in happy-dom (`// @vitest-environment happy-dom`). lit's comment
  * markers are removed so the markup reads as before.
  */
-import { render, TemplateResult } from 'lit-html';
+import { nothing, render, TemplateResult } from 'lit-html';
 import type { OpsView } from '../src/header';
 
-export function toHtml(t: TemplateResult): string {
+/** Also for a view that has nothing to show: ''. */
+export function toHtml(t: TemplateResult | typeof nothing | null): string {
   const d = document.createElement('div');
   render(t, d);
   // Remove lit's marker comments as DOM nodes (not by pattern on the markup).

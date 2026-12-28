@@ -454,6 +454,49 @@ describe('segmentsRole', () => {
     expect(old.segments.find(s => s.name === 'Carpet')?.parent).toBeNull();
   });
 
+  // Two floors: both have a room 1, and both have a Hall.
+  const twoFloors = (floor: string | null, withIds: boolean, mapRooms: Record<string, { name: string }>) => {
+    const floors = { Kitchen: 'Ground', 'Hall (Ground)': 'Ground', Bath: 'Upstairs', 'Hall (Upstairs)': 'Upstairs' };
+    return segmentsRole(primeCombo([
+      ['select.combo_prime_zone_select', 'prime_zone_select', 'Kitchen', {
+        options: Object.keys(floors), segment_type: Object.fromEntries(Object.keys(floors).map(x => [x, 'room'])),
+        segment_map: floors, robot_on_map: floor,
+        ...(withIds ? { segment_id: { Kitchen: 'g/1', 'Hall (Ground)': 'g/2', Bath: 'u/1', 'Hall (Upstairs)': 'u/2' } } : {}) }],
+      ['image.combo_rooms_map', 'rooms_map', 'idle', { rooms: mapRooms }],
+    ]), 'combo');
+  };
+
+  it.each([true, false])('a room picked on one floor is not the room of that number on the next (segment_id: %s)', (withIds) => {
+    const ground = twoFloors('Ground', withIds, { 1: { name: 'Kitchen' }, 2: { name: 'Hall' } });
+    const up = twoFloors('Upstairs', withIds, { 1: { name: 'Bath' }, 2: { name: 'Hall' } });
+    const keys = new Set(ground.segments.map(s => s.key));
+    expect(ground.segments).toHaveLength(2);
+    expect(up.segments.filter(s => keys.has(s.key))).toEqual([]);
+  });
+
+  it('with segment_id the key does not wait for the rooms map', () => {
+    expect(twoFloors('Ground', true, {}).segments.map(s => s.key))
+      .toEqual(twoFloors('Ground', true, { 1: { name: 'Kitchen' } }).segments.map(s => s.key));
+  });
+
+  it('a floor chosen in Roomba+ while the robot was last seen on another: its rooms are offered', () => {
+    const r = segmentsRole(primeCombo([['select.combo_prime_zone_select', 'prime_zone_select', 'Bath', {
+      // The rug: a zone whose floor Roomba+ does not know.
+      options: ['Bath', 'Rug'], segment_type: { Bath: 'room', Rug: 'zone' }, segment_map: { Bath: 'Upstairs' }, robot_on_map: 'Ground', segment_id: { Bath: 'u/1', Rug: 'zid_7' } }]]), 'combo');
+    expect(r.segments.map(s => s.name)).toEqual(['Bath', 'Rug']);
+  });
+
+  it('a room really called "Hall (Ground)" keeps its name', () => {
+    expect(twoFloors('Ground', true, { 2: { name: 'Hall (Ground)' } }).segments.map(s => s.name)).toContain('Hall (Ground)');
+  });
+
+  it('a name both floors have: the map\'s name here, sent by its id; its label where both are offered', () => {
+    const here = twoFloors('Ground', true, {}).segments;
+    expect(here.map(s => [s.name, s.send])).toEqual([['Kitchen', undefined], ['Hall', 'g/2']]);
+    expect(twoFloors(null, true, {}).segments.map(s => [s.name, s.send])).toEqual([
+      ['Kitchen', undefined], ['Hall (Ground)', 'g/2'], ['Bath', undefined], ['Hall (Upstairs)', 'u/2']]);
+  });
+
   it('nothing without a room select', () => {
     expect(segmentsRole(makeHass({ 'vacuum.roomba': st('docked') }), 'roomba').segments).toEqual([]);
   });

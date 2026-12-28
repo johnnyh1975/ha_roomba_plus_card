@@ -198,6 +198,13 @@ describe('clean dialog — favourites and suggestions', () => {
     expect(h).not.toContain('data-clean-start');
   });
 
+  it.each(['favorite', 'repeat-last', 'press:button.x'])('while one start is on its way (%s), no other: a double click starts once', (key) => {
+    const at = (ops: ReturnType<typeof fakeOps>) => html(props({ draft: setTab(emptyDraft(), 'favorites'), canRepeat: true,
+      favorites: [{ favoriteId: '42', name: 'After dinner' }, { entityId: 'button.x', name: 'Evening' }], ops })).match(/<button class="rpc-clean-seg"[^>]* disabled/g)?.length ?? 0;
+    expect(at(fakeOps({ pending: [key] }))).toBe(3);
+    expect(at(fakeOps())).toBe(0);
+  });
+
   it('suggestions: the integration chooses; overdue rooms can be taken over', () => {
     const h = html(props({ draft: setTab(emptyDraft(), 'suggestions'), hasSuggestions: true, overdue: ['Bath', 'Kitchen'] }));
     expect(h).toContain('data-service="clean_overdue_rooms"');

@@ -38,12 +38,12 @@ import { roomsRole } from '../robot-model.js';
 import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALIBRATION_CANVAS_PX, Affine, affineFrom3, invertAffine, composeAffine } from '../calibration.js';
 import { coverageExtentFromAttrs, coverageUnit, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../heatmap.js';
 import { html, svg, nothing, TemplateResult } from 'lit-html';
-import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
-import { timeSince, roomLabelText, isMetricSystem } from '../utils.js';
-import { roomIconHtml } from '../icons.js';
+import { imageUrl, timeSince, roomLabelText, isMetricSystem } from '../utils.js';
+import { imageSrc } from '../image-src.js';
+import { roomIcon } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
-import { pinIcon, buildPinTip, roomAccessTips } from './history-zone.js';
-import { entitySelectHtml } from '../entity-select.js';
+import { pinIcon, buildPinTip, roomAccessTips } from './coverage-view.js';
+import { entitySelect } from '../entity-select.js';
 import { layoutLabels, LabelInput } from '../label-layout.js';
 
 export type MapLayer = 'coverage' | 'stuck' | 'details' | 'robot';
@@ -98,7 +98,7 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
   const s = entityId ? hass.states[entityId] : undefined;
   if (!entityId || !s || s.state === 'unavailable') return null;
   const attrs = s.attributes ?? {};
-  const picture = typeof attrs.entity_picture === 'string' ? attrs.entity_picture : null;
+  const picture = imageUrl(s);
   const cal = buildCalibrationTransform(attrs.calibration_points as CalibrationPoint[]);
   if (!picture || !cal) return null;
   const rawRooms = attrs.rooms && typeof attrs.rooms === 'object' ? attrs.rooms as Record<string, unknown> : {};
@@ -308,7 +308,7 @@ export function renderMapZone(
       name: room.name, x: p.x, y: p.y,
       roomW: Math.max(...xs) - Math.min(...xs), roomH: Math.max(...ys) - Math.min(...ys),
       full: roomLabelText(room.name, rr.areasM2[room.name] ?? room.areaM2 ?? undefined, config, isMetric), short: room.name,
-      hasIcon: !!roomIconHtml(room.icon ?? rr.icons[room.name]), picked: state.mapOrder.has(room.name),
+      hasIcon: roomIcon(room.icon ?? rr.icons[room.name]) !== nothing, picked: state.mapOrder.has(room.name),
     }];
   });
   const layout = layoutLabels(inputs, frameW, frameH, { startLevel: labelMode === 'name' ? 'name' : 'full' });
@@ -317,12 +317,12 @@ export function renderMapZone(
     const place = layout.get(it.name) ?? { level: 'full' as const, x: it.x };
     const num = state.mapOrder.get(it.name);
     const sel = num !== undefined;
-    const iconHtml = roomIconHtml(room.icon ?? rr.icons[room.name]);
+    const roomMark = roomIcon(room.icon ?? rr.icons[room.name]);
     const tip = accessTips[room.name];
     // v3.2 (X2): a picked room carries its place in the run.
     const badge = sel ? html`<span class="rpc-room-num" aria-hidden="true">${num}</span>` : nothing;
     const text = place.level === 'full' ? it.full : place.level === 'name' ? it.short : '';
-    const mark = place.level === 'mark' && !iconHtml ? html`<span class="rpc-room-dot" aria-hidden="true"></span>` : nothing;
+    const mark = place.level === 'mark' && roomMark === nothing ? html`<span class="rpc-room-dot" aria-hidden="true"></span>` : nothing;
     const style = `left:${fmt(place.x)}%;top:${fmt(it.y)}%`;
     const cls = `rpc-room-label${place.level === 'mark' ? ' rpc-room-label--mark' : ''}`;
     // A label shorter than the name says the name to screen readers and on hover.
@@ -333,8 +333,8 @@ export function renderMapZone(
     // target over the whole room.
     return selectable(room.name)
       ? html`<button class="${cls}${sel ? ' rpc-room-label--selected' : ''}" style=${style} data-room-label=${room.name} aria-pressed=${sel ? 'true' : 'false'}
-          title=${title ?? nothing} aria-label=${aria ?? nothing}>${badge}${unsafeHTML(iconHtml)}${mark}${text}</button>`
-      : html`<div class="${cls} rpc-room-label--static" style=${style} title=${title ?? nothing} aria-label=${aria ?? nothing}>${unsafeHTML(iconHtml)}${mark}${text}</div>`;
+          title=${title ?? nothing} aria-label=${aria ?? nothing}>${badge}${roomMark}${roomMark !== nothing && text ? ' ' : ''}${mark}${text}</button>`
+      : html`<div class="${cls} rpc-room-label--static" style=${style} title=${title ?? nothing} aria-label=${aria ?? nothing}>${roomMark}${roomMark !== nothing && text ? ' ' : ''}${mark}${text}</div>`;
   });
 
   // ── coverage heatmap (Classic, aligned) ──────────────────────────────
@@ -353,8 +353,8 @@ export function renderMapZone(
   const covFrame = covState?.attributes?.frame;
   const gridInPoseFrame = typeof covFrame === 'string' ? covFrame === 'pose' : (!tracker || ownPose);
   const cov = model.poseSpace && model.generation === 'classic' && gridInPoseFrame ? covState : undefined;
-  const covPic = cov?.attributes?.entity_picture;
-  if (cov && typeof covPic === 'string') {
+  const covPic = imageUrl(cov);
+  if (cov && covPic) {
     const m = coverageLayerMatrix(cal, box, cov.attributes);
     if (m) {
       available.add('coverage');
@@ -448,7 +448,7 @@ export function renderMapZone(
     if (opts.length > 2) {
       const id = R.id('select', 'prime_map')!;
       floor = html`<div class="rpc-map-floor-row"><span id="rpc-map-floor-label">🗺 ${t(lang, 'map.floor')}</span>${
-        unsafeHTML(entitySelectHtml(hass, id, opts, { labelledBy: 'rpc-map-floor-label', className: 'rpc-map-floor' }))}</div>`;
+        entitySelect(hass, id, opts, { labelledBy: 'rpc-map-floor-label', className: 'rpc-map-floor' })}</div>`;
     }
   }
 
@@ -472,7 +472,7 @@ export function renderMapZone(
       ${floor}
       <div class="rpc-coverage-panel">
         <div class="rpc-coverage-image-wrap rpc-map-wrap${picking ? ' rpc-map-wrap--picking' : ''}" style=${frame.wrap}>
-          <img class="rpc-map-base" style=${frame.img} src=${model.picture} alt=${t(lang, 'map.alt')} />
+          <img class="rpc-map-base" style=${frame.img} ${imageSrc(model.picture)} alt=${t(lang, 'map.alt')} />
           ${coverage}
           <svg class="rpc-room-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">${polys}</svg>
           ${stuck}

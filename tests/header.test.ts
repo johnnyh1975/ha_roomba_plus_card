@@ -21,6 +21,7 @@ function renderHeader(p: OldProps): string {
     ops: fakeOps({ busy, error: sendError ?? null }), ...rest } as HeaderProps));
 }
 
+const renderOld = (...a: Parameters<typeof render>) => render(...a);
 function render(states: Record<string, ReturnType<typeof st>> = {}, overrides: Partial<OldProps> = {}) {
   return renderHeader({
     hass: makeHass(states),
@@ -1115,5 +1116,112 @@ describe('header — v3.2 run line (R4)', () => {
 
   it('no run line without a run', () => {
     expect(render({ 'vacuum.roomba': st('cleaning') })).not.toContain('rpc-run-line');
+  });
+});
+
+// ── v3.5 (S1): skip the room the robot is in ─────────────────────────────
+describe('renderHeader() — Skip (3.5)', () => {
+  // Roomba+ 4.9.1b7 or later unless a test says otherwise.
+  const render = (states: Parameters<typeof renderOld>[0], over: Parameters<typeof renderOld>[1] = {}) => renderOld(states, { skipRoomCertain: true, ...over });
+  const at = (steps: { room: string; state: string }[], over: Record<string, ReturnType<typeof st>> = {}, more: Record<string, unknown> = {}) => ({
+    'vacuum.roomba': st('cleaning'), [`sensor.${n}_current_room`]: st('Hall', { room_states: steps, current_room_source: 'position', next_room: steps.find(s => s.state === 'pending')?.room ?? null, ...more }),
+    [`button.${n}_skip_room`]: st('unknown'), [`select.${n}_smart_zone_select`]: st('Hall', { options: ['Hall', 'Bath', 'Kitchen'] }), ...over });
+  const two = [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }];
+  const prime = { [`binary_sensor.${n}_prime_start_blocked`]: st('off') };
+
+  it('names the room; only where Roomba+ has the button and it can be pressed', () => {
+    expect(render(at(two))).toContain('Skip Hall');
+    expect(render(at(two, { [`button.${n}_skip_room`]: st('unavailable') }))).not.toContain('data-skip-room');
+    const without = at(two); delete (without as Record<string, unknown>)[`button.${n}_skip_room`];
+    expect(render(without)).not.toContain('data-skip-room');
+  });
+
+  it('not on a whole-home run, not at rest', () => {
+    expect(render(at([]))).not.toContain('data-skip-room');
+    expect(render(at(two, { 'vacuum.roomba': st('docked') }))).not.toContain('data-skip-room');
+  });
+
+  it('Classic: not in the last room, nor on a whole-home run that only collects its rooms (next_room null)', () => {
+    const last = [{ room: 'Hall', state: 'completed' }, { room: 'Bath', state: 'operating' }];
+    expect(render(at(last))).not.toContain('data-skip-room');
+    expect(render(at(last, {}, { next_room: 'Kitchen' }))).not.toContain('data-skip-room');   // Roomba+ would send it home
+    expect(render(at(two, {}, { next_room: null }))).not.toContain('data-skip-room');
+  });
+
+  it('an estimated room is said to be one before the second tap', () => {
+    const guess = at(two, {}, { current_room_source: 'estimate' });
+    expect(render(guess)).not.toContain('estimates');
+    expect(render(guess, { skipArmed: 'Hall' })).toContain('Roomba+ estimates from the clock');
+    expect(render(at(two), { skipArmed: 'Hall' })).not.toContain('estimates');
+    expect(render(at(two), { skipArmed: 'Bath' })).toContain('Skip Hall');      // armed for another room
+  });
+
+  it('Classic: the room shown goes by its name, seen or estimated, and only from Roomba+ 4.9.1b7 on (review 3, 1 and 2)', () => {
+    const by = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d.querySelector<HTMLElement>('[data-skip-room]')?.dataset.skipBy; };
+    const guess = { current_room_source: 'estimate' };
+    expect(by(render(at(two)))).toBe('name');
+    expect(by(render(at(two, {}, guess)))).toBe('name');
+    expect(by(render(at(two), { skipRoomCertain: false }))).toBeUndefined();
+    expect(by(render(at(two, {}, guess), { skipRoomCertain: false }))).toBeUndefined();
+    expect(by(render(at(two, prime, guess)))).toBe('button');
+  });
+
+  it('Classic: two rooms of one name in the run: the name does not say which', () => {
+    const twins = [{ room: 'Bath', state: 'operating' }, { room: 'Hall', state: 'pending' }, { room: 'Bath', state: 'pending' }];
+    expect(render(at(twins))).not.toContain('data-skip-room');
+    expect(render(at([{ room: 'Hall', state: 'operating' }, ...twins.filter(t => t.room !== 'Hall').map(t => ({ ...t, state: 'pending' }))]))).toContain('Skip Hall');
+  });
+
+  it('Prime skips where it really is: a room is named only when the robot was seen there', () => {
+    expect(render(at(two, prime))).toContain('Skip Hall');
+    const guess = at(two, prime, { current_room_source: 'estimate' });
+    expect(render(guess)).toContain('Skip this room');
+    expect(render(guess)).not.toContain('Skip Hall');
+    expect(render(guess, { skipArmed: 'Hall' })).toContain('Tap again to skip this room');
+    // Before 4.9.1b7 the room shown could be up to 30 s behind the robot.
+    const before = render(at(two, prime), { skipRoomCertain: false });
+    expect(before).toContain('Skip this room');
+    expect(before).not.toContain('Skip Hall');
+  });
+
+  it('Prime in the last room: says so where it is known, and claims nothing about the way home', () => {
+    const lastRoom = [{ room: 'Bath', state: 'operating' }];
+    expect(render(at(lastRoom, prime), { skipArmed: 'Bath' })).toContain('the last room of this run');
+    // The robot chose its own order: the plan's last room, and others to come.
+    expect(render(at([{ room: 'Hall', state: 'pending' }, ...lastRoom], prime), { skipArmed: 'Bath' })).not.toContain('last room');
+    // And the other way round: the plan's first room is the last one left.
+    expect(render(at([...lastRoom, { room: 'Hall', state: 'completed' }], prime), { skipArmed: 'Bath' })).toContain('the last room of this run');
+    expect(render(at(lastRoom, prime, { current_room_source: 'estimate' }), { skipArmed: 'Bath' })).not.toContain('last room');
+  });
+
+  it('Prime without the button: only with a Roomba+ that did not have it yet', () => {
+    const old = at(two, prime);
+    delete (old as Record<string, unknown>)[`button.${n}_skip_room`];
+    expect(render(old, { skipByCommand: true, skipRoomCertain: false })).toContain('Skip this room');
+    expect(render(old)).not.toContain('data-skip-room');
+  });
+
+  it('just sent: Skip waits, Pause does not', () => {
+    const d = document.createElement('div');
+    d.innerHTML = render(at(two), { skipLocked: true });
+    expect(d.querySelector<HTMLButtonElement>('[data-skip-room]')!.disabled).toBe(true);
+    expect(d.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled).toBe(false);
+  });
+
+  it('the question is announced', () => {
+    const d = document.createElement('div');
+    d.innerHTML = render(at(two));
+    expect(d.querySelector('[data-skip-room]')!.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('Pause and the others wait while a skip is on its way', () => {
+    const d = document.createElement('div');
+    d.innerHTML = render(at(two), { ops: fakeOps({ busy: ['skip-room'] }) });
+    expect(d.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled).toBe(true);
+    expect(d.querySelector('[data-skip-room]')!.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('locked while another command runs', () => {
+    expect(render(at(two), { ops: fakeOps({ pending: ['pause'] }) })).toMatch(/<button[^>]*data-skip-room[^>]*disabled|<button[^>]*disabled[^>]*data-skip-room/);
   });
 });

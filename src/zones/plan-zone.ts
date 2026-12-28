@@ -13,7 +13,8 @@
  *    has its own switch. Classic entries at the same time are one row
  *    ("08:30 · M W F"), so the list is the week — no second grid repeating
  *    it.
- * 3. **Quiet hours** (Prime), shown, not set (decision D6).
+ * 3. **Quiet hours** (Prime): the window, changed here since v3.5, with what
+ *    is known about them said beside it (decision E2).
  * 4. **Good times to clean** — the presence-derived and the best window and
  *    the people at home, quieter, at the end.
  *
@@ -34,7 +35,7 @@ import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
 import {
   Plan, PlanSet, PlanRow, PlanDraft, DraftRoom, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
-  canEditPlans, dayConflicts, draftReady,
+  canEditPlans, sameDay, draftReady, QuietWindow,
 } from '../schedules.js';
 
 /** b4 (Z5): a room or zone a Prime plan can clean. */
@@ -113,7 +114,7 @@ function roomChoicesById(options: PlanRoomOption[], draft: PlanDraft, set: PlanS
 
 /** What the card shows after a write (Z6). */
 export type PlanNote =
-  | { kind: 'saved'; what?: string } | { kind: 'deleted' } | { kind: 'unconfirmed' }
+  | { kind: 'saved'; what?: string } | { kind: 'quiet'; start: string; end: string } | { kind: 'deleted' } | { kind: 'unconfirmed' }
   /** Deleted, but the plans read again still list it. */
   | { kind: 'deleteUnconfirmed' }
   | { kind: 'differs'; time: string | null; days: Weekday[] }
@@ -157,6 +158,8 @@ export interface PlanProps {
    *  for each, and the card cannot tell whose a plan is — it only shows
    *  (review b3 #3, until the integration says, I30). */
   severalPrime?: boolean;
+  /** v3.5 (P1): the quiet hours being changed, if any. */
+  quietDraft?: Pick<QuietWindow, 'start' | 'end'> | null;
 }
 
 /** WEEKDAYS is Monday first; JS (and firstWeekdayIndex) Sunday = 0. */
@@ -416,8 +419,9 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
   const saving = props.pending('plan:save');
   const deleting = props.pending('plan:delete');
   const busy = saving || deleting;
-  const conflicts = dayConflicts(set, draft);
-  const ready = draftReady(draft);
+  const both = sameDay(set, draft);
+  const replacing = both.taken.length > 0 && !both.keep;
+  const ready = draftReady(draft) && !both.blocked;
   const showEnabled = !isNew && !!set.limits?.enabled && !row?.switchId && draft.enabled !== null;
   const slow = props.slow?.('plan:save') || props.slow?.('plan:delete');
   const deleteLabel = t(lang, props.deleteArmed ? 'plan.deleteConfirm' : 'plan.delete');
@@ -447,15 +451,24 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
       </button>
     </div>` : nothing}
     ${moreFields(props, row, draft, isNew, busy)}
-    ${set.limits?.onePerDay ? html`<div class="rpc-plan-hint">${t(lang, 'plan.onePerDay')}</div>` : nothing}
+    ${both.gapH !== null ? html`<div class="rpc-plan-hint">${t(lang, 'plan.sameDayGap', { hours: both.gapH })}</div>`
+      : set.limits?.onePerDay ? html`<div class="rpc-plan-hint">${t(lang, 'plan.onePerDay')}</div>` : nothing}
     ${isNew && set.limits?.rooms && !draft.more.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
     ${isNew && set.hold?.on && set.hold.byPresence ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newWhilePaused')}</div>` : nothing}
-    ${conflicts.length ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.replaces', { days: conflictText(conflicts, locale, lang) })}</div>` : nothing}
+    ${both.close.length ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.tooClose', { hours: both.gapH!, days: conflictText(both.close, locale, lang) })}</div>` : nothing}
+    ${both.choice ? html`<div class="rpc-plan-field">
+      <span class="rpc-plan-same-day" id="rpc-plan-same-day" role="status">${t(lang, 'plan.sameDay', { days: conflictText(both.taken, locale, lang) })}</span>
+      <div class="rpc-plan-chips" role="group" aria-labelledby="rpc-plan-same-day">
+        ${(['keep', 'replace'] as const).map(v => html`<button class="rpc-pass-chip${both.keep === (v === 'keep') ? ' rpc-pass-chip--selected' : ''}" data-plan-same-day=${v}
+          aria-pressed=${both.keep === (v === 'keep') ? 'true' : 'false'} ?disabled=${busy}>${t(lang, v === 'keep' ? 'plan.keepBoth' : 'plan.replace')}</button>`)}
+      </div>
+    </div>` : nothing}
+    ${replacing && !both.blocked ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.replaces', { days: conflictText(both.taken, locale, lang) })}</div>` : nothing}
     ${props.writeError ? html`<div class="rpc-send-error" role="alert">${props.writeError}</div>`
       : slow ? html`<div class="rpc-send-waiting" role="status">${t(lang, 'card.stillWaiting')}</div>` : nothing}
     <div class="rpc-plan-editor-actions">
       <button class="rpc-btn${saving ? ' rpc-btn-loading' : ''}" data-plan-save ?disabled=${!ready || busy}
-        aria-busy=${saving ? 'true' : 'false'}>${t(lang, conflicts.length ? 'plan.replaceSave' : 'plan.save')}</button>
+        aria-busy=${saving ? 'true' : 'false'}>${t(lang, replacing ? 'plan.replaceSave' : 'plan.save')}</button>
       <button class="rpc-btn rpc-btn-quiet" data-plan-cancel ?disabled=${busy}>${t(lang, 'plan.cancel')}</button>
       ${isNew ? nothing : html`<button class="rpc-btn rpc-btn-quiet rpc-plan-delete${props.deleteArmed ? ' rpc-care-done--armed' : ''}${deleting ? ' rpc-btn-loading' : ''}"
         data-plan-delete ?disabled=${busy} aria-live="polite">${deleteLabel}</button>`}
@@ -472,10 +485,11 @@ function noteLine(props: PlanProps): TemplateResult | typeof nothing {
     ? t(lang, 'plan.savedAs', { when: [note.time ? clock(note.time, locale) : '', note.days.length ? daysText(note.days, lang, locale, props.firstWeekday) : '']
         .filter(Boolean).join(' · ') })
     : note.kind === 'error' ? note.message
+    : note.kind === 'quiet' ? t(lang, 'plan.quietSaved', { when: `${clock(note.start, locale)}–${clock(note.end, locale)}` })
     : note.kind === 'saved' && note.what ? t(lang, 'plan.savedWhat', { what: note.what })
     : t(lang, note.kind === 'saved' ? 'plan.saved' : note.kind === 'deleted' ? 'plan.deleted'
         : note.kind === 'deleteUnconfirmed' ? 'plan.deleteUnconfirmed' : 'plan.unconfirmed');
-  const warn = note.kind !== 'saved' && note.kind !== 'deleted';
+  const warn = note.kind !== 'saved' && note.kind !== 'deleted' && note.kind !== 'quiet';
   // Two elements, not one whose role changes (review 2 #13): a refusal is
   // an alert, the rest a status.
   return note.kind === 'error'
@@ -525,9 +539,67 @@ function goodTimes(props: PlanProps): TemplateResult | typeof nothing {
 
 export { clock, whenText };
 
+/** Whether both ends are times and the window is not empty. */
+export const quietReady = (q: Pick<QuietWindow, 'start' | 'end'>): boolean =>
+  /^\d{2}:\d{2}$/.test(q.start) && /^\d{2}:\d{2}$/.test(q.end) && q.start !== q.end;
+
+/**
+ * v3.5 (P1, E2): the quiet hours of a Prime robot — the window, its editor,
+ * and the switch that starts and stops *do not disturb* now. The two things
+ * a user has to know before relying on it stand here always, not only in
+ * the editor: it is the whole account's, and nobody has yet confirmed that
+ * a robot keeps to it.
+ */
+function quietHours(props: PlanProps): TemplateResult | typeof nothing {
+  const { hass, n, lang, set } = props;
+  const R = robot(hass, n);
+  const windows = set?.quietHours ?? [];
+  const prime = R.generation === 'prime' && !!set;
+  if (!windows.length && !prime) return nothing;
+  const locale = hass.language || 'en';
+  const draft = props.quietDraft ?? null;
+  const saving = props.pending('plan:quiet');
+  const nowId = R.id('switch', 'prime_quiet_hours_active');
+  const now = nowId ? hass.states[nowId]?.state : undefined;
+  return html`<div class="rpc-plan-quiet-block">
+    <div class="rpc-plan-quiet">
+      <span class="rpc-schedule-label">${t(lang, 'plan.quietHours')}</span>
+      ${windows.length
+        ? windows.map(q => html`<span class="rpc-plan-quiet-window${q.enabled === false ? ' rpc-plan-off' : ''}">${clock(q.start, locale)}–${clock(q.end, locale)}</span>`)
+        : html`<span>${t(lang, 'plan.quietNone')}</span>`}
+      ${prime ? html`<button class="rpc-btn rpc-btn-quiet rpc-plan-quiet-edit" data-quiet-edit aria-expanded=${draft ? 'true' : 'false'}
+        ?disabled=${saving}>${t(lang, 'plan.quietChange')}</button>` : nothing}
+    </div>
+    ${draft ? html`<div class="rpc-plan-editor" role="group" aria-label=${t(lang, 'plan.quietHours')}>
+      <div class="rpc-plan-quiet-times">
+        ${(['start', 'end'] as const).map(k => html`<label class="rpc-plan-field">
+          <span class="rpc-schedule-label">${t(lang, k === 'start' ? 'plan.quietFrom' : 'plan.quietTo')}</span>
+          <input class="rpc-plan-time-input" type="time" step="60" required data-quiet-time=${k} .value=${draft[k]} ?disabled=${saving}>
+        </label>`)}
+      </div>
+      ${props.writeError ? html`<div class="rpc-send-error" role="alert">${props.writeError}</div>`
+        : props.slow?.('plan:quiet') ? html`<div class="rpc-send-waiting" role="status">${t(lang, 'card.stillWaiting')}</div>` : nothing}
+      <div class="rpc-plan-editor-actions">
+        <button class="rpc-btn${saving ? ' rpc-btn-loading' : ''}" data-quiet-save ?disabled=${saving || !quietReady(draft)}
+          aria-busy=${saving ? 'true' : 'false'}>${t(lang, 'plan.save')}</button>
+        <button class="rpc-btn rpc-btn-quiet" data-quiet-cancel ?disabled=${saving}>${t(lang, 'plan.cancel')}</button>
+      </div>
+    </div>` : nothing}
+    ${nowId && now !== undefined && now !== 'unavailable' ? html`<div class="rpc-plan-field rpc-plan-field--row">
+      <span class="rpc-setting-label" id="rpc-quiet-now">${t(lang, 'plan.quietNow')}</span>
+      ${now === 'on' || now === 'off'
+        ? html`<button class="rpc-setting-toggle${now === 'on' ? ' rpc-setting-on' : ''}" role="switch" aria-checked=${now === 'on' ? 'true' : 'false'}
+            aria-labelledby="rpc-quiet-now" ?disabled=${props.pending(`switch:${nowId}`)} data-switch-entity=${nowId}>
+            <span aria-hidden="true">${now === 'on' ? '●' : '○'}</span> ${t(lang, now === 'on' ? 'settings.on' : 'settings.off')}</button>`
+        // The robot does not report it: before the first tap nobody knows.
+        : html`<button class="rpc-btn rpc-btn-quiet" ?disabled=${props.pending(`switch:${nowId}`)} data-switch-entity=${nowId}>${t(lang, 'plan.quietTurnOn')}</button>`}
+    </div>` : nothing}
+    ${prime ? html`<div class="rpc-plan-hint">${t(lang, 'plan.quietNote')}</div>` : nothing}
+  </div>`;
+}
+
 export function renderPlanZone(props: PlanProps): TemplateResult {
   const { lang, set } = props;
-  const locale = props.hass.language || 'en';
   const retry = html`<div class="rpc-plan-note" role="status">${t(lang, 'plan.loadError')}
     <button class="rpc-btn rpc-btn-quiet" data-plan-retry="1">${t(lang, 'header.retry')}</button></div>`;
   const rows = set ? planRows(set) : [];
@@ -563,10 +635,7 @@ export function renderPlanZone(props: PlanProps): TemplateResult {
     ${creating ? editor(props, null)
       : canCreate ? html`<button class="rpc-btn rpc-btn-quiet rpc-plan-add" data-plan-new
           ?disabled=${props.pending('plan:save') || props.pending('plan:delete')}>+ ${t(lang, 'plan.add')}</button>` : nothing}
-    ${set?.quietHours.length ? html`<div class="rpc-plan-quiet">
-        <span class="rpc-schedule-label">${t(lang, 'plan.quietHours')}</span>
-        ${set.quietHours.map(q => html`<span class="rpc-plan-quiet-window${q.enabled === false ? ' rpc-plan-off' : ''}">${clock(q.start, locale)}–${clock(q.end, locale)}</span>`)}
-      </div>` : nothing}
+    ${quietHours(props)}
     ${set && props.error ? retry : nothing}
     ${goodTimes(props)}
   </div>`;

@@ -53,6 +53,10 @@ export interface QuietWindow { start: string; end: string; enabled: boolean | nu
 export interface PlanLimits {
   /** Classic: one run a weekday; a day that has one is replaced. */
   onePerDay: boolean;
+  /** v3.5 (I36): hours two cleanings on one day must be apart, where the
+   *  robot takes two (`allow_same_day`); null where it does not, or the
+   *  integration does not say. */
+  sameDayGapH?: number | null;
   /** A plan can be off and on (`classic_legacy`: no — a day is there or not). */
   enabled: boolean;
   rooms: boolean;
@@ -139,6 +143,7 @@ function parseLimits(v: unknown): PlanLimits | null {
   const o = v as Record<string, unknown>;
   return {
     onePerDay: o.one_per_day === true,
+    sameDayGapH: typeof o.same_day_gap_h === 'number' && o.same_day_gap_h > 0 ? o.same_day_gap_h : null,
     enabled: o.enabled === true,
     rooms: o.rooms === true,
     frequency: Array.isArray(o.frequency) ? o.frequency.filter((f): f is string => typeof f === 'string') : [],
@@ -360,6 +365,9 @@ export interface PlanDraft {
   days: Weekday[];
   enabled: boolean | null;
   more: PlanMore;
+  /** v3.5 (P2): on a day that has a cleaning — keep both (the default
+   *  where the robot can) or replace it. */
+  sameDay?: 'keep' | 'replace';
   was: { time: string; days: Weekday[]; enabled: boolean | null; more: PlanMore } | null;
 }
 
@@ -397,10 +405,55 @@ export function dayConflicts(set: PlanSet, draft: PlanDraft): { day: Weekday; ti
   const out: { day: Weekday; time: string | null; off: boolean }[] = [];
   for (const day of WEEKDAYS) {
     if (!draft.days.includes(day) || had.includes(day)) continue;
-    const other = set.plans.find(p => !own.has(p.id) && p.days.includes(day));
-    if (other) out.push({ day, time: other.time, off: other.enabled === false });
+    // Every other plan of that day: since 3.5 a day can have two.
+    for (const other of plansOn(set.plans, day)) {
+      if (!own.has(other.id)) out.push({ day, time: other.time, off: other.enabled === false });
+    }
   }
   return out;
+}
+
+const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** What a day that already has a cleaning means for the draft (v3.5, P2). */
+export interface SameDay {
+  /** Hours the robot wants between two cleanings of a day; null: one a day. */
+  gapH: number | null;
+  /** The other cleanings on the days the draft gains. */
+  taken: { day: Weekday; time: string | null; off: boolean }[];
+  /** Cleanings of the draft's days it would come too close to. */
+  close: { day: Weekday; time: string | null; off: boolean }[];
+  /** Both can stay: offer the choice. */
+  choice: boolean;
+  /** Both stay. */
+  keep: boolean;
+  /** Too close to a cleaning on a day the plan already has — neither
+   *  keeping nor replacing helps, only another time. */
+  blocked: boolean;
+}
+
+/**
+ * As the integration counts (`allow_same_day`): the start times, every plan
+ * the robot keeps also one that is off, no wrap over midnight. A plan whose
+ * time and days did not change is left alone — the app may have put two
+ * cleanings closer together, and switching one off must still work.
+ */
+export function sameDay(set: PlanSet, draft: PlanDraft): SameDay {
+  const taken = dayConflicts(set, draft);
+  const gapH = set.limits?.onePerDay ? set.limits.sameDayGapH ?? null : null;
+  if (gapH === null) return { gapH, taken, close: [], choice: false, keep: false, blocked: false };
+  const had = draft.was?.days ?? [];
+  const own = new Set(draft.ids);
+  // With the time as it was, only the days that come in can collide anew:
+  // the app may have put two closer on a day the plan already has.
+  const looked = !draft.was || draft.was.time !== draft.time ? draft.days : draft.days.filter(d => !had.includes(d));
+  const close = !HHMM_ONLY.test(draft.time) ? [] : WEEKDAYS.filter(d => looked.includes(d)).flatMap(day =>
+    plansOn(set.plans, day)
+      .filter(p => !own.has(p.id) && p.time !== null && Math.abs(minutesOf(p.time) - minutesOf(draft.time)) < gapH * 60)
+      .map(p => ({ day, time: p.time, off: p.enabled === false })));
+  const blocked = close.some(c => had.includes(c.day));
+  const choice = taken.length > 0 && close.length === 0;
+  return { gapH, taken, close, choice, keep: choice && draft.sameDay !== 'replace', blocked };
 }
 
 const sameDays = (a: Weekday[], b: Weekday[]) => a.length === b.length && a.every(d => b.includes(d));
@@ -441,7 +494,12 @@ const scheduleCall = (service: ScheduleService, data: Record<string, unknown>): 
  * card says so before saving (`dayConflicts`).
  */
 export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): ScheduleCall[] {
-  const replace = dayConflicts(set, draft).length > 0;
+  const both = sameDay(set, draft);
+  const replace = both.taken.length > 0 && !both.keep;
+  // Also where the plan only moves on a day it shares already.
+  const shares = both.gapH !== null && !replace
+    && WEEKDAYS.some(d => draft.days.includes(d) && set.plans.some(p => !draft.ids.includes(p.id) && p.days.includes(d)));
+  const allowSameDay = shares || undefined;
   const time = `${draft.time}:00`;
   const days = WEEKDAYS.filter(d => draft.days.includes(d));
   const w = draft.was;
@@ -455,7 +513,7 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const newFrequency = m.frequency && m.frequency !== 'weekly' && L?.frequency.includes(m.frequency) ? m.frequency : undefined;
     const newWetness = L?.padWetness && m.padWetness !== null ? m.padWetness : undefined;
     const call = scheduleCall('create_schedule', {
-      entity_id: vacuumId, days: days, time: time, replace_day: replace,
+      entity_id: vacuumId, days: days, time: time, replace_day: replace, allow_same_day: allowSameDay,
       rooms: newRooms, name: newName, frequency: newFrequency, pad_wetness: newWetness,
     });
     for (const k of Object.keys(call.data)) if (call.data[k] === undefined) delete call.data[k];
@@ -468,6 +526,7 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const newDays = sameDays(w.days, days) ? undefined : days;
     const newTime = w.time !== draft.time ? time : undefined;
     const replaceDay = replace || undefined;
+    const newSameDay = newDays || newTime ? allowSameDay : undefined;
     const newRooms = L?.rooms && m.rooms.length && !sameRooms(w.more.rooms, m.rooms) ? m.rooms.map(roomRef) : undefined;
     const newName = L?.name && m.name.trim() && m.name.trim() !== w.more.name.trim() ? m.name.trim() : undefined;
     const newFrequency = L?.frequency.includes(m.frequency ?? '') && m.frequency !== w.more.frequency ? m.frequency : undefined;
@@ -481,6 +540,7 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const call = scheduleCall('update_schedule', {
       entity_id: vacuumId, schedule_id: draft.ids[0],
       days: newDays, time: newTime, enabled: newEnabled, replace_day: replaceDay,
+      allow_same_day: newSameDay,
       rooms: newRooms, name: newName, frequency: newFrequency, pad_wetness: newWetness,
     });
     for (const k of Object.keys(call.data)) if (call.data[k] === undefined) delete call.data[k];

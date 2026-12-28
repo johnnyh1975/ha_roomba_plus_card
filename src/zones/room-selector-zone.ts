@@ -1,8 +1,8 @@
+import { html, nothing, TemplateResult } from 'lit-html';
 import { HomeAssistant, CardConfig } from '../types.js';
-import { esc } from '../utils.js';
 import { cleanOptionsRole, CleanSwitchKey, passesValue } from '../robot-model.js';
 import { t, resolveLang } from '../i18n/index.js';
-import { entitySelectHtml } from '../entity-select.js';
+import { entitySelect } from '../entity-select.js';
 
 /** v3.3 (K2): up to integration 4.8.0b3 the passes select's options are
  *  English display texts ("Auto", "One pass", "Two passes"), which Home
@@ -24,7 +24,7 @@ export function passesLabel(option: string, lang: string): string | null {
  * and since v3.2 the standing number of passes — the per-run choice moved
  * into the clean dialog).
  * Exported so the ⚙ Settings tab (header.ts / main card) can render it.
- * Returns '' when no settings entities exist or show_settings is explicitly false.
+ * Nothing when no settings entities exist or show_settings is explicitly false.
  */
 export function renderSettingsPanel(
   hass: HomeAssistant,
@@ -33,13 +33,13 @@ export function renderSettingsPanel(
   settingsPanelOpen: boolean,
   /** When true, renders inside Status zone: adds "CONTROLS" label, compact divider */
   inStatusZone = false,
-): string {
-  if (config.show_settings === false) return '';
+): TemplateResult | typeof nothing {
+  if (config.show_settings === false) return nothing;
 
   const lang = resolveLang(hass.language);
   // v3.1 (B5): the clean-options role, one place for both zones.
   const opts = cleanOptionsRole(hass, robotName);
-  if (opts.switches.length === 0 && !opts.carpetBoost && !opts.passes) return '';
+  if (opts.switches.length === 0 && !opts.carpetBoost && !opts.passes) return nothing;
   const passOptions = opts.passes
     ? (hass.states[opts.passes.id]?.attributes?.options as unknown)
     : undefined;
@@ -48,46 +48,46 @@ export function renderSettingsPanel(
   const SWITCH_LABEL: Record<CleanSwitchKey, Parameters<typeof t>[1]> = {
     edge_clean: 'settings.edgeClean', always_finish: 'settings.alwaysFinish', gentle_mode: 'settings.gentleMode',
   };
-  let panelHtml = '';
+  let panelHtml: TemplateResult | typeof nothing = nothing;
   if (settingsPanelOpen) {
     // v3.1 (U32, U36): real switches — role="switch" named by their label,
     // and "On"/"Off" in words, not a green or grey dot alone.
-    panelHtml = `
+    panelHtml = html`
       <div class="rpc-settings-panel">
         ${opts.switches.map(s => {
           const labelId = `rpc-setting-${s.key}`;
-          return `
+          return html`
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="${labelId}">${t(lang, SWITCH_LABEL[s.key])}</span>
             <button class="rpc-setting-toggle${s.on ? ' rpc-setting-on' : ''}"
                     role="switch" aria-checked="${s.on}" aria-labelledby="${labelId}"
-                    data-switch-entity="${esc(s.id)}">
+                    data-switch-entity="${s.id}">
               <span aria-hidden="true">${s.on ? '●' : '○'}</span> ${t(lang, s.on ? 'settings.on' : 'settings.off')}
             </button>
           </div>`;
-        }).join('')}
-        ${opts.carpetBoost ? `
+        })}
+        ${opts.carpetBoost ? html`
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="rpc-setting-carpet">${t(lang, 'settings.carpetBoost')}</span>
-            ${entitySelectHtml(hass, opts.carpetBoost.id, opts.carpetBoost.options, { labelledBy: 'rpc-setting-carpet' })}
-          </div>` : ''}
-        ${opts.passes && passList.length > 1 ? `
+            ${entitySelect(hass, opts.carpetBoost.id, opts.carpetBoost.options, { labelledBy: 'rpc-setting-carpet' })}
+          </div>` : nothing}
+        ${opts.passes && passList.length > 1 ? html`
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="rpc-setting-passes">${t(lang, 'settings.passes')}</span>
-            ${entitySelectHtml(hass, opts.passes.id, passList, { labelledBy: 'rpc-setting-passes', optionLabel: o => passesLabel(o, lang) })}
-          </div>` : ''}
+            ${entitySelect(hass, opts.passes.id, passList, { labelledBy: 'rpc-setting-passes', optionLabel: o => passesLabel(o, lang) })}
+          </div>` : nothing}
       </div>
     `;
   }
 
   const divider = inStatusZone
-    ? '<div class="rpc-settings-divider rpc-settings-divider--compact"></div>'
-    : '<div class="rpc-settings-divider"></div>';
+    ? html`<div class="rpc-settings-divider rpc-settings-divider--compact"></div>`
+    : html`<div class="rpc-settings-divider"></div>`;
   const contextLabel = inStatusZone
-    ? `<div class="rpc-zone-header rpc-controls-label">${t(lang, 'settings.controlsLabel')}</div>`
-    : '';
+    ? html`<div class="rpc-zone-header rpc-controls-label">${t(lang, 'settings.controlsLabel')}</div>`
+    : nothing;
 
-  return `
+  return html`
     ${divider}
     ${contextLabel}
     <button class="rpc-settings-row" data-settings-toggle aria-expanded="${settingsPanelOpen}">

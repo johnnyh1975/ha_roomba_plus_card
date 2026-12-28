@@ -1,8 +1,12 @@
+// @vitest-environment happy-dom
 /** v3.0 A4 — diagnostics.ts: role → entity → how it was found. */
 import { describe, it, expect } from 'vitest';
-import { diagnosticsData, diagnosticsMarkdown, renderDiagnostics } from '../src/diagnostics';
+import { diagnosticsData, diagnosticsMarkdown, renderDiagnostics as template } from '../src/diagnostics';
 import { classicI7, primeCombo } from './fixtures/robots';
 import { makeHass, st } from './helpers';
+import { toHtml } from './lit-string';
+
+const renderDiagnostics = (...a: Parameters<typeof template>): string => toHtml(template(...a));
 
 describe('diagnosticsData', () => {
   it('Classic: registry source, Classic roles, found by key / suffix', () => {

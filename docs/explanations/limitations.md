@@ -30,7 +30,7 @@ What the card does not do yet, or cannot do, and why. Each item says which robot
 
 ## The card
 
-**It does not remember the robot you chose.** **Applies to:** cards with several robots. After a reload the card starts with the first robot again. The map layers you switched off are remembered.
+**It remembers the robot you chose in this browser only.** **Applies to:** cards with several robots. Your phone and your desktop each open with their own last choice, and a private window with the first robot. With `robot_selector_helper` the helper decides instead.
 
 **Seven of eight languages are first drafts.** **Applies to:** all robots. → [Languages](../reference/languages.md)
 

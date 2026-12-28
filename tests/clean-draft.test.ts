@@ -43,6 +43,13 @@ describe('clean draft — order (X2)', () => {
 });
 
 describe('clean draft — request', () => {
+  it('a room whose name two floors have goes by its id, and is shown by its name', () => {
+    const hall: Segment = { ...H, send: 'g/2' };
+    const r = request(toggle(toggle(emptyDraft(), hall.key, [K, hall], true), K.key, [K, hall], true), [K, hall], 'vacuum.max', true)!;
+    expect(r.data.room_name).toEqual(['g/2', 'Kitchen']);
+    expect(r.names).toEqual(['Hall', 'Kitchen']);
+  });
+
   it('Classic: rooms and zones in one clean_room, in order, ordered: true', () => {
     let d = emptyDraft();
     d = toggle(d, T.key, segs, true);

@@ -166,7 +166,7 @@ def integration_side(checkout: Path) -> tuple[dict[str, set[str]], set[str], dic
 SCHEDULES_KEYS = (
     "format", "can_create", "cannot_create_reason", "limits", "one_per_day", "rooms", "frequency", "name",
     "pad_wetness", "enabled", "hold", "on", "source", "quiet_hours", "start", "end", "schedules", "id",
-    "days", "time", "mode", "switch", "next_run", "kind", "robot", "robot_entity",
+    "days", "time", "mode", "switch", "next_run", "kind", "robot", "robot_entity", "same_day_gap_h",
 )
 
 
@@ -188,6 +188,9 @@ def main(argv: list[str]) -> int:
     allow = json.loads(ALLOW.read_text("utf-8"))
     allowed_keys = {tuple(k.split(":", 1)) for k in allow.get("keys", {})}
     allowed_services = set(allow.get("services", {}))
+    # Fields the card sends only once the integration offers them (it says so
+    # elsewhere): known gaps, printed so they are not forgotten.
+    allowed_fields = set(allow.get("fields", {}))
 
     keys, services = card_side()
     sides = [(c, *integration_side(c)) for c in checkouts]
@@ -215,6 +218,9 @@ def main(argv: list[str]) -> int:
             continue
         for f in sorted(fields):
             if not any(h is not None and f in h for h in have):
+                if f"{action}.{f}" in allowed_fields:
+                    print(f"not in the integration yet: {action}.{f}")
+                    continue
                 problems.append(f"action roomba_plus.{action}: field `{f}` — missing")
 
     problems += schedules_gaps(checkouts, set(allow.get("schedules", {})))

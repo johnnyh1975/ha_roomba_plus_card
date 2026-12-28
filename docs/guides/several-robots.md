@@ -13,13 +13,17 @@ entities:
   - vacuum.upstairs
 ```
 
-<img src="../images/two-robots.png" alt="The card with a robot menu at the top showing Downstairs" width="420">
+<img src="../images/two-robots.png" alt="The card with a bar at the top: Downstairs, Upstairs, All robots; Downstairs is shown" width="420">
 
-A menu at the top switches between the robots; the whole card follows — header, map, history, care. `entities` replaces `entity`: list every robot, the first one is shown first. Each robot keeps its own map layers.
+A bar at the top switches between the robots; from five robots on it is a menu. The whole card follows — header, map, history, care. `entities` replaces `entity`: list every robot, the first one is shown first. After that the card opens with the view you chose last in this browser. Each robot keeps its own map layers.
 
-## Household summary
+## All robots
 
-The same menu offers **Household summary**: the last 28 days of all robots together — missions, completion, area, per floor where you set floors in the integration — and, with Roomba+ 3.4.3 or later, which robot needs attention (maintenance due, health declining). **Back** returns to the robot.
+<img src="../images/household.png" alt="All robots: Downstairs, needs attention, battery 96 %, docked, last run yesterday 8:30 AM, 96 % of 27 missions completed; Upstairs, battery 100 %, docked, last run today; Combined 98 %, 47 missions" width="420">
+
+**All robots** in the same bar shows each robot with what it does now, its battery and its last run. Tap a robot to open it.
+
+Under each robot and for all together: the last 28 days — completion, missions, area, per floor where you set floors in the integration — and, with Roomba+ 3.4.3 or later, the battery's health and which robot needs attention (maintenance due, health declining).
 
 ## A helper other cards follow
 
@@ -31,7 +35,7 @@ entities:
 robot_selector_helper: input_text.active_robot
 ```
 
-Create the helper first (*Settings → Devices & services → Helpers → Create helper → Text*). The card writes the robot it shows into it, so conditional cards — a map card per floor, for example — can follow. The household summary leaves it as it is. → [Dashboards](dashboards.md#a-separate-map-card)
+Create the helper first (*Settings → Devices & services → Helpers → Create helper → Text*). The card writes the robot it shows into it, so conditional cards — a map card per floor, for example — can follow. **All robots** leaves it as it is. The other way round, the card opens with the robot the helper names, so that all of them show the same one. → [Dashboards](dashboards.md#a-separate-map-card)
 
 ## Two cards instead
 

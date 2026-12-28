@@ -1,13 +1,22 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderHeatmap, renderSkeletonHeatmap, coverageCellColour, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../src/heatmap';
+import { coverageCellColour, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../src/heatmap';
+import * as T from '../src/heatmap';
+import { toHtml } from './lit-string';
 import type { DaySummary } from '../src/types';
+
+/** The templates as markup. */
+const renderHeatmap = (...a: Parameters<typeof T.renderHeatmap>): string => { const r = T.renderHeatmap(...a); return typeof r === 'symbol' ? '' : toHtml(r); };
+const renderSkeletonHeatmap = (...a: Parameters<typeof T.renderSkeletonHeatmap>): string => { const r = T.renderSkeletonHeatmap(...a); return typeof r === 'symbol' ? '' : toHtml(r); };
+const renderSparkline = (...a: Parameters<typeof T.renderSparkline>): string => { const r = T.renderSparkline(...a); return typeof r === 'symbol' ? '' : toHtml(r); };
+const renderCalendarLegend = (...a: Parameters<typeof T.renderCalendarLegend>): string => { const r = T.renderCalendarLegend(...a); return typeof r === 'symbol' ? '' : toHtml(r); };
 
 describe('renderSkeletonHeatmap()', () => {
   it('returns an SVG string', () =>
     expect(renderSkeletonHeatmap(4)).toContain('<svg'));
 
   it('contains skeleton pulse animation', () =>
-    expect(renderSkeletonHeatmap(4)).toContain('rpc-pulse'));
+    expect(renderSkeletonHeatmap(4)).toContain('rpc-skel'));
 
   it('renders day headers', () => {
     const html = renderSkeletonHeatmap(4);
@@ -96,7 +105,7 @@ describe('renderHeatmap()', () => {
 });
 
 // ── v1.3 F6b: renderSparkline ─────────────────────────────────────────────────
-import { renderSparkline, normalisedWifiPct, wifiQualityFromHistogram, normalisedWifiFloor, mmToImagePct } from '../src/heatmap';
+import { normalisedWifiPct, wifiQualityFromHistogram, normalisedWifiFloor, mmToImagePct } from '../src/heatmap';
 
 describe('renderSparkline()', () => {
   it('returns an SVG element with 7 bars for 7 readings', () => {
@@ -430,7 +439,7 @@ import { afterEach } from 'vitest';
  *  one weekday only; returns the weekday (JS index) per column, left→right. */
 function columnWeekdays(svg: string): number[] {
   const byX = new Map<number, Set<number>>();
-  for (const m of svg.matchAll(/data-date="(\d{4})-(\d{2})-(\d{2})"[^>]*>\s*<rect x="(-?[\d.]+)"/g)) {
+  for (const m of svg.matchAll(/data-date="(\d{4})-(\d{2})-(\d{2})"[^>]*>\s*<rect [^>]*?\bx="(-?[\d.]+)"/g)) {
     const wd = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay();
     const x = Number(m[4]);
     if (!byX.has(x)) byX.set(x, new Set());
@@ -613,7 +622,7 @@ import { missionResultText } from '../src/heatmap';
 describe('missionResultText (C19 — no raw slugs)', () => {
   it('names each result group in the language; an unknown slug is humanised', () => {
     expect(missionResultText('stuck_and_resumed', 'de')).toBe('abgeschlossen');
-    expect(missionResultText('blocked_timeout', 'en')).toBe('stuck');
+    expect(missionResultText('blocked_timeout', 'en')).toBe('did not start: blocked for too long');
     expect(missionResultText('cancelled_by_user', 'fr')).toBe('annulée');
     expect(missionResultText('error_battery', 'it')).toBe('errore');
     expect(missionResultText('teleported', 'en')).not.toContain('_');
@@ -633,5 +642,41 @@ describe('coverageCellColour() — v3.2.1, the integration\'s heatmap colours', 
   it('the legend dots: a cell visited nearly always, one rarely', () => {
     expect(COVERAGE_LEGEND_HIGH).toBe('rgb(0, 0, 255)');
     expect(COVERAGE_LEGEND_LOW).toBe(coverageCellColour(0.15));
+  });
+});
+
+// ── v3.5 (V4): a calendar one can read ───────────────────────────────────
+describe('calendar: months, today, legend (3.5)', () => {
+  const days = (over: Record<string, string>): DaySummary[] => Object.entries(over)
+    .map(([date, result]) => ({ date, total: 1, completed: 1, stuck: 0, area_sqft: null, result }) as DaySummary);
+  const texts = (html: string, cls: string) => {
+    const d = document.createElement('div'); d.innerHTML = html;
+    return [...d.querySelectorAll(cls)].map(e => e.textContent);
+  };
+
+  it('names the month in the first week and where it changes, not on every row', () => {
+    // 28 days to Friday 8 January 2027, weeks from Monday: 7 Dec … 4 Jan.
+    // Not the day the tests were written: a calendar that ignores the day it
+    // is given would pass then.
+    const html = renderHeatmap([], 28, 'auto', 'en-US', false, 'en', 1, '2027-01-08');
+    expect(texts(html, '.rpc-cal-month')).toEqual(['Dec', 'Jan']);
+    expect(texts(html, 'g[role="row"] .rpc-cal-label:not(.rpc-cal-month)')).toEqual(['7', '14', '21', '28', '4']);
+  });
+
+  it('outlines today, in Home Assistant\'s day, and tells a screen reader', () => {
+    const html = renderHeatmap([], 28, 'auto', 'en-US', false, 'en', 1, '2027-01-08');
+    const d = document.createElement('div'); d.innerHTML = html;
+    const current = [...d.querySelectorAll('[aria-current="date"]')];
+    expect(current.map(c => c.getAttribute('data-date'))).toEqual(['2027-01-08']);
+    expect(d.querySelectorAll('.rpc-cal-today')).toHaveLength(1);
+    expect(current[0].querySelector('.rpc-cal-today')).not.toBeNull();
+    expect(d.querySelector('[data-date="2027-01-09"]')).toBeNull();
+  });
+
+  it('the legend names only the colours the calendar shows', () => {
+    const data = days({ '2027-01-03': 'completed', '2027-01-04': 'stuck', '2026-10-01': 'error' });
+    const html = renderCalendarLegend(data, 28, 'en', '2027-01-08');
+    expect(texts(html, 'li')).toEqual(['Completed', '✕Stuck']);        // the error is older than the calendar
+    expect(renderCalendarLegend([], 28, 'en', '2027-01-08')).toBe('');
   });
 });

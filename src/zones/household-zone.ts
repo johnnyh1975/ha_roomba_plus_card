@@ -1,154 +1,117 @@
-import { HomeAssistant, CardConfig, RobotCapabilities, HouseholdSummary, HouseholdRobotSummary } from '../types.js';
-import { esc } from '../utils.js';
+import { html, nothing, TemplateResult } from 'lit-html';
+import { HomeAssistant, CardConfig, HouseholdSummary, HouseholdRobotSummary } from '../types.js';
+import { headerModel, OpsView, Tone } from '../header.js';
+import { detectCapabilities } from '../capabilities.js';
+import { batteryMdi, icon } from '../icons.js';
+import { pastText } from '../utils.js';
 import { t, resolveLang } from '../i18n/index.js';
+import { formatArea, lastRun, missionTier } from './mission-view.js';
+import { missionResultText } from '../heatmap.js';
+
+/** v2.5.0 — placeholders while the summary loads. */
+const renderSkeletonRows = () => [0, 1].map(i => html`
+  <div class="rpc-household-skel-row" style="animation-delay:${i * 150}ms">
+    <span class="rpc-skel-bar rpc-skel-bar--name"></span>
+    <span class="rpc-skel-bar rpc-skel-bar--pct"></span>
+    <span class="rpc-skel-bar rpc-skel-bar--meta"></span>
+  </div>`);
+
+const pctClass = (pct: number): string => pct >= 90 ? 'rpc-cov-green' : pct >= 70 ? 'rpc-cov-amber' : 'rpc-cov-red';
+
+/** No service calls belong to a robot's row. */
+const NO_OPS: OpsView = { pending: () => false, busy: () => false, slow: () => false, anyPending: () => false, error: () => null };
+
+export interface HouseholdProps {
+  hass: HomeAssistant;
+  config: CardConfig;
+  data: HouseholdSummary | null;
+  loading: boolean;
+  isMetric: boolean;
+  /** Robot (vacuum entity) → its config entry, as far as known: the summary
+   *  names entries, the card robots. */
+  entries: ReadonlyMap<string, string>;
+  /** Every robot was asked for its entry: what matched none is another one. */
+  entriesKnown: boolean;
+}
 
 /**
- * v2.5.0 — Household view loading skeleton.
- *
- * Mirrors renderSkeletonHeatmap()'s pulse-animation approach (heatmap.ts) —
- * same pattern, different shape (a couple of placeholder robot rows rather
- * than a calendar grid), for the same reason: switching to "📊 Household
- * summary" previously showed only the "← Back" chip until the fetch
- * resolved, with a blank area below it in between. Two rows is a generic
- * placeholder count, not tied to the real number of configured robots
- * (unknown until the fetch actually completes).
+ * F17 — all robots at once (`/household`, integration ≥ 2.3). v3.5 (V6): each
+ * robot with what it does now and when it last cleaned, from its entities, so
+ * a row is there and right before (and without) the summary; tapping it opens
+ * the robot. The 28 days stand below.
  */
-export function renderHouseholdSkeleton(hass: HomeAssistant): string {
+export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
+  const { hass, config, data, isMetric, entries } = p;
+  const ids = config.entities ?? [];
+  if (ids.length < 2) return html``;
   const lang = resolveLang(hass.language);
-  const rows = [0, 1].map(i => `
-    <div class="rpc-household-robot rpc-household-skel-row" style="animation-delay:${i * 150}ms">
-      <span class="rpc-skel-bar rpc-skel-bar--name"></span>
-      <span class="rpc-skel-bar rpc-skel-bar--pct"></span>
-      <span class="rpc-skel-bar rpc-skel-bar--meta"></span>
-    </div>`).join('');
-  return `
+  const unit = config.area_unit ?? 'auto';
+  const useMetric = unit === 'm2' || (unit === 'auto' && isMetric);
+  const area = (sqft: number | null | undefined): string => sqft == null ? '' : formatArea(sqft, useMetric);
+  const sum = (missions: number, sqft: number | null | undefined, ...more: string[]): string =>
+    [t(lang, 'household.missionCount', { count: missions }), area(sqft), ...more].filter(Boolean).join(' · ');
+
+  // v2.5.0 FLEET-1 (integration ≥ 3.4.3): `needs_attention` is maintenance
+  // due or a declining health trend — the same two reasons are named here.
+  const attention = (r: HouseholdRobotSummary | undefined) => {
+    if (!r?.needs_attention) return nothing;
+    const why = [r.maintenance_due ? t(lang, 'household.maintenanceDue') : '',
+      r.health_trend === 'declining' ? t(lang, 'household.healthTrendDeclining') : ''].filter(Boolean).join('; ')
+      || t(lang, 'household.needsAttention');
+    return html` <span class="rpc-household-attention" role="img" title=${why} aria-label=${why}>⚠</span>`;
+  };
+  const totals = (r: HouseholdRobotSummary) => {
+    const pct = Math.round(r.completion_pct);
+    const kept = typeof r.battery_capacity_retention_pct === 'number'
+      ? t(lang, 'household.batteryPct', { pct: Math.round(r.battery_capacity_retention_pct) }) : '';
+    return html`<span class="rpc-household-line rpc-household-meta"><span class=${pctClass(pct)}>${pct}%</span> · ${sum(r.missions, r.area_sqft, kept)}</span>`;
+  };
+
+  const robots = Array.isArray(data?.robots) ? data!.robots : [];
+  const shown = new Set<HouseholdRobotSummary>();
+  const rows = ids.map(id => {
+    const entry = entries.get(id);
+    const n = id.replace('vacuum.', '');
+    const m = headerModel({
+      hass, config, caps: detectCapabilities(hass, n, config, null, null), robotName: n, activeRobot: id,
+      todayMissionCount: null, missionData: null, canChoose: false, ops: NO_OPS, attentionCount: 0,
+    });
+    const row = robots.find(r => entry ? r.entry_id === entry : r.name === m.name);
+    if (row) shown.add(row);
+    const last = lastRun(hass, n, null);
+    return html`
+      <button class="rpc-household-robot" data-household-robot=${id}>
+        <span class="rpc-household-line"><span class="rpc-household-name">${m.name}${attention(row)}</span>
+          ${m.battery ? html`<span class="rpc-battery${m.battery.low ? ' rpc-battery-low' : ''}">${icon(batteryMdi(m.battery.level, m.battery.charging), '🔋', 'rpc-battery-icon')}${m.battery.level} %</span>` : nothing}</span>
+        <span class="rpc-household-line ${toneClass(m.tone)}">${m.sentence}</span>
+        ${last ? html`<span class="rpc-household-line rpc-household-meta">${t(lang, 'history.lastRun')} · ${pastText(last.startedAt, hass.language, hass.config?.time_zone)}${missionTier(last.result) === 'success' ? nothing : html` · <span class="rpc-day-caution">${missionResultText(last.result, lang)}</span>`}</span>` : nothing}
+        ${row ? totals(row) : nothing}
+      </button>`;
+  });
+  // Robots Roomba+ knows and this card does not show: their sums only.
+  const others = p.entriesKnown ? robots.filter(r => !shown.has(r)) : [];
+
+  const floors = data?.floors && data.floors.length > 1 ? data.floors : [];
+  const fleet = data?.fleet_health;
+  const total = data?.total;
+  const totalPct = typeof total?.completion_pct === 'number' ? Math.round(total.completion_pct) : null;
+  return html`
     <div class="rpc-zone rpc-zone7">
-      <div class="rpc-zone-header">${t(lang, 'household.zoneHeader')}</div>
+      <div class="rpc-zone-header">${data?.period_days ? t(lang, 'household.zoneHeaderWithDays', { days: String(data.period_days) }) : t(lang, 'household.zoneHeader')}</div>
+      ${!fleet ? nothing : fleet.robots_needing_attention.length === 0
+        ? html`<div class="rpc-household-fleet-health rpc-household-fleet-ok">${t(lang, 'household.allHealthy', { count: fleet.robot_count })}</div>`
+        : html`<div class="rpc-household-fleet-health rpc-household-fleet-warn">${t(lang, 'household.needAttentionList', { count: fleet.robots_needing_attention.length, total: fleet.robot_count, names: fleet.robots_needing_attention.join(', ') })}</div>`}
       ${rows}
-    </div>`;
-}
-
-/**
- * F17 — Household summary panel (integration ≥ v2.3 F10b).
- * Renders when config.entities has 2+ robots AND data is non-null.
- * Fetch is skipped entirely on single-robot configs — data will always be null there.
- */
-export function renderHouseholdZone(
-  hass: HomeAssistant,
-  config: CardConfig,
-  _caps: RobotCapabilities,
-  data: HouseholdSummary | null,
-  isMetric: boolean,
-): string {
-  if ((config.entities?.length ?? 0) < 2 || !data) return '';
-
-  const lang = resolveLang(hass.language);
-  const unit       = config.area_unit ?? 'auto';
-  const useMetric  = unit === 'm2' || (unit === 'auto' && isMetric);
-
-  function fmtArea(sqft: number | null): string {
-    if (sqft == null) return '';
-    return useMetric
-      ? `${Math.round(sqft * 0.0929)} m²`
-      : `${Math.round(sqft)} ft²`;
-  }
-
-  function pctCls(pct: number): string {
-    return pct >= 90 ? 'rpc-cov-green' : pct >= 70 ? 'rpc-cov-amber' : 'rpc-cov-red';
-  }
-
-  // v2.5.0 FLEET-1 (integration ≥ 3.4.3) — per-robot attention reasons.
-  // needs_attention is computed server-side as (maintenance_due OR
-  // health_trend === 'declining') — verified against source; the card
-  // mirrors that same pair of reasons in the tooltip rather than
-  // inventing its own framing. battery_capacity_retention_pct is NOT
-  // part of that computation (informational only, no defined "low"
-  // threshold at the card level), so it's shown as a plain meta number
-  // below, not folded into the attention reasoning.
-  function attentionReasons(r: HouseholdRobotSummary): string {
-    const reasons: string[] = [];
-    if (r.maintenance_due) reasons.push(t(lang, 'household.maintenanceDue'));
-    if (r.health_trend === 'declining') reasons.push(t(lang, 'household.healthTrendDeclining'));
-    return reasons.length > 0 ? reasons.join('; ') : t(lang, 'household.needsAttention');
-  }
-
-  // Per-robot rows
-  const robotRows = data.robots.map(r => {
-    const pct   = Math.round(r.completion_pct);
-    const area  = fmtArea(r.area_sqft);
-    const battery = typeof r.battery_capacity_retention_pct === 'number'
-      ? t(lang, 'household.batteryPct', { pct: Math.round(r.battery_capacity_retention_pct) })
-      : '';
-    const meta  = [
-      t(lang, 'household.missionCount', { count: r.missions }),
-      area,
-      battery,
-    ].filter(Boolean).join(' · ');
-    const attentionTip = r.needs_attention ? esc(attentionReasons(r)) : '';
-    const attentionBadge = r.needs_attention
-      ? ` <span class="rpc-household-attention" title="${attentionTip}" aria-label="${attentionTip}">⚠</span>`
-      : '';
-    return `
-      <div class="rpc-household-robot">
-        <span class="rpc-household-name">${esc(r.name)}${attentionBadge}</span>
-        <span class="${pctCls(pct)}">${pct}%</span>
-        <span class="rpc-household-meta">${meta}</span>
-      </div>`;
-  }).join('');
-
-  // v2.5.0 FLEET-1 — fleet-wide summary line, same "calm real answer, not
-  // hidden" philosophy already used for the Rooms-Overdue widget's "All
-  // rooms in rhythm": zero robots needing attention is a genuine, positive
-  // answer worth stating, not just an absence of a warning. Absent
-  // entirely (not even the "healthy" line) on integrations < 3.4.3, since
-  // fleet_health itself is absent there — degrades to the pre-v2.5.0
-  // panel with no fleet-health line at all, per invariant 1.
-  let fleetHealthHtml = '';
-  if (data.fleet_health) {
-    const { robot_count, robots_needing_attention } = data.fleet_health;
-    fleetHealthHtml = robots_needing_attention.length === 0
-      ? `<div class="rpc-household-fleet-health rpc-household-fleet-ok">${t(lang, 'household.allHealthy', { count: robot_count })}</div>`
-      : `<div class="rpc-household-fleet-health rpc-household-fleet-warn">${t(lang, 'household.needAttentionList', { count: robots_needing_attention.length, total: robot_count, names: robots_needing_attention.map(esc).join(', ') })}</div>`;
-  }
-
-  // Floor grouping — only when multiple floors present
-  let floorHtml = '';
-  if (data.floors && data.floors.length > 1) {
-    const rows = data.floors.map(f => {
-      const area = fmtArea(f.area_sqft);
-      const meta = [
-        t(lang, 'household.missionCount', { count: f.missions }),
-        area,
-      ].filter(Boolean).join(' · ');
-      return `
-        <div class="rpc-household-floor">
-          <span class="rpc-household-floor-label">${esc(f.label)}</span>
-          <span class="rpc-household-meta">${meta}</span>
-        </div>`;
-    }).join('');
-    floorHtml = `<div class="rpc-household-floors">${rows}</div>`;
-  }
-
-  // Combined total row
-  const total    = data.total;
-  const totalPct = Math.round(total.completion_pct);
-  const totalArea = fmtArea(total.area_sqft);
-  const totalMeta = [
-    t(lang, 'household.missionCount', { count: total.missions }),
-    totalArea,
-  ].filter(Boolean).join(' · ');
-
-  return `
-    <div class="rpc-zone rpc-zone7">
-      <div class="rpc-zone-header">${t(lang, 'household.zoneHeaderWithDays', { days: esc(String(data.period_days)) })}</div>
-      ${fleetHealthHtml}
-      ${robotRows}
-      ${floorHtml}
-      <div class="rpc-household-divider"></div>
-      <div class="rpc-household-robot rpc-household-combined">
+      ${others.map(r => html`<div class="rpc-household-robot"><span class="rpc-household-line"><span class="rpc-household-name">${r.name}${attention(r)}</span></span>${totals(r)}</div>`)}
+      ${p.loading && !data ? renderSkeletonRows() : nothing}
+      ${floors.length ? html`<div class="rpc-household-floors">${floors.map(f => html`
+        <div class="rpc-household-floor"><span class="rpc-household-floor-label">${f.label}</span><span class="rpc-household-meta">${sum(f.missions, f.area_sqft)}</span></div>`)}</div>` : nothing}
+      ${total && totalPct !== null ? html`<div class="rpc-household-combined">
         <span class="rpc-household-name">${t(lang, 'household.combined')}</span>
-        <span class="${pctCls(totalPct)}">${totalPct}%</span>
-        <span class="rpc-household-meta">${totalMeta}</span>
-      </div>
+        <span class=${pctClass(totalPct)}>${totalPct}%</span>
+        <span class="rpc-household-meta">${sum(total.missions, total.area_sqft)}</span>
+      </div>` : nothing}
     </div>`;
 }
+
+const toneClass = (tone: Tone): string => tone === 'error' ? 'rpc-day-err' : tone === 'warn' ? 'rpc-day-caution' : '';

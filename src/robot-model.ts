@@ -606,16 +606,32 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
 // ── segments: what the clean dialog lists (v3.2, R1) ─────────────────────
 
 export interface Segment {
-  /** Stable key: the room's id on the rooms map where known, so a renamed
-   *  room keeps its place in a selection (X3); else `name:<name>`. */
+  /** Stable key: the room's id with its map (`segment_id`, Roomba+ 4.9), so
+   *  a renamed room keeps its place in a selection (X3) and a room of
+   *  another floor never takes it: ids repeat from floor to floor. Before
+   *  4.9 the floor's name and the id on the rooms map; else the name. */
   key: string;
-  /** What `clean_room` / `clean_zone` is sent (the select's own name). */
+  /** The room's name, as the map and the run say it. */
   name: string;
+  /** What `clean_room` is sent where the name is not enough: the id. Two
+   *  floors with a "Hall" are "Hall (Ground)" and "Hall (Upstairs)" in the
+   *  select, which `clean_room` does not take as names. */
+  send?: string;
   kind: 'room' | 'zone';
   /** Classic: the room a zone lies in (`zone_room`, integration 4.6.3). */
   parent: string | null;
   icon: string | null;
   areaM2: number | null;
+}
+
+/** An option's name without what Roomba+ adds where two rooms share one: the
+ *  floor, or the map's id while the floors have no names. */
+function plainName(option: string, id: unknown, floor: string | undefined): string {
+  if (typeof id !== 'string' || !id.includes('/')) return option;
+  for (const added of [floor, id.slice(0, id.lastIndexOf('/'))]) {
+    if (added && option.endsWith(` (${added})`)) return option.slice(0, -added.length - 3);
+  }
+  return option;
 }
 
 export interface SegmentsRole {
@@ -646,6 +662,7 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
   const icons = objAttr<string>(sel, 'region_icons');
   const areas = objAttr<number>(sel, 'region_areas_m2');
   const floors = objAttr<string>(sel, 'segment_map');
+  const ids = isPrime ? objAttr<string>(sel, 'segment_id') : {};
   const robotFloor = typeof sel.attributes?.robot_on_map === 'string' ? sel.attributes.robot_on_map as string : null;
 
   // Ids from the rooms map (both generations): {id: {name}}.
@@ -661,15 +678,31 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
   };
   // Prime: the floor the robot is on (one clean_room cannot span floors).
   const onFloor = (o: string) => !isPrime || !robotFloor || !floors[o] || floors[o] === robotFloor;
+  // A Classic account has one select per map.
+  const cloudSelect = !isPrime && r.ids('select', 'cloud_smart_zone_select').includes(selId!);
+  const keyOf = (o: string): string => {
+    if (typeof ids[o] === 'string') return `seg:${ids[o]}`;
+    const map = isPrime ? floors[o] : cloudSelect ? selId : '';
+    const at = map ? `${map}/` : '';
+    return idByName.has(o) ? `id:${at}${idByName.get(o)}` : `name:${at}${o}`;
+  };
+  // Another floor chosen in Roomba+ (its map select) is the only one
+  // offered then, while `robot_on_map` still names the robot's last one.
+  const offered = options.some(o => floors[o] === robotFloor) ? options.filter(onFloor) : options;
+  // "Hall (Ground)" is the Hall of the floor the robot is on; the label
+  // stays where both floors' halls are offered.
+  const plain = (o: string) => idByName.has(o) ? o : plainName(o, ids[o], floors[o]);
+  const nameOf = (o: string) => offered.filter(x => plain(x) === plain(o)).length === 1 ? plain(o) : o;
   const seg = (o: string): Segment => ({
-    key: idByName.has(o) ? `id:${idByName.get(o)}` : `name:${o}`,
-    name: o,
+    key: keyOf(o),
+    name: nameOf(o),
+    ...(plain(o) !== o ? { send: ids[o] } : {}),
     kind: kindOf(o),
     parent: mixed && kindOf(o) === 'zone' && typeof zoneRoom[o] === 'string' ? zoneRoom[o] : null,
     icon: typeof icons[o] === 'string' ? icons[o] : null,
     areaM2: typeof areas[o] === 'number' ? areas[o] : null,
   });
-  const all = options.filter(onFloor).map(seg);
+  const all = offered.map(seg);
   const rooms = all.filter(s => s.kind === 'room');
   const zones = all.filter(s => s.kind === 'zone');
   const ordered: Segment[] = [];

@@ -583,3 +583,87 @@ describe('I33: rooms by id (Roomba+ 4.9.0b5)', () => {
     expect([...d.querySelectorAll('[data-plan-room]')].map(b => b.getAttribute('data-plan-room'))).toEqual(['Kitchen', 'g1/9']);
   });
 });
+
+// ── v3.5: a second clean on a day, and quiet hours ───────────────────────
+describe('Keep both / Replace (3.5, P2)', () => {
+  const s = (gap: number | null) => set([plan({ id: 'mon', days: ['mon'], time: '08:00' })], { source: 'integration', format: 'classic_rooms', canCreate: true,
+    limits: { onePerDay: true, sameDayGapH: gap, enabled: true, rooms: false, frequency: ['weekly'], name: false, padWetness: false } });
+  const editor = (gap: number | null, time: string, over = {}) => {
+    const d = document.createElement('div');
+    d.innerHTML = out(props({ set: s(gap), draft: { ...draftFor(null), time, days: ['mon'], ...over } }));
+    return d.querySelector('#rpc-plan-editor')!;
+  };
+  const pressed = (e: Element) => e.querySelector('[data-plan-same-day][aria-pressed="true"]')?.getAttribute('data-plan-same-day');
+
+  it('offers the choice, keeping both first; the button says what it does', () => {
+    let e = editor(3, '14:00');
+    expect(e.textContent).toContain('Already has a cleaning: Mon 08:00');
+    expect(pressed(e)).toBe('keep');
+    expect(e.querySelector('[data-plan-save]')!.textContent).toBe('Save');
+    e = editor(3, '14:00', { sameDay: 'replace' });
+    expect(pressed(e)).toBe('replace');
+    expect(e.textContent).toContain('Taken from other plans: Mon 08:00');
+    expect(e.querySelector('[data-plan-save]')!.textContent).toBe('Replace and save');
+  });
+
+  it('too close: the reason, and only replacing', () => {
+    const e = editor(3, '09:00');
+    expect(e.textContent).toContain('Less than 3 h apart from: Mon 08:00');
+    expect(e.querySelector('[data-plan-same-day]')).toBeNull();
+    expect(e.querySelector('[data-plan-save]')!.textContent).toBe('Replace and save');
+  });
+
+  it('a robot that keeps one a day: as before', () => {
+    const e = editor(null, '14:00');
+    expect(e.querySelector('[data-plan-same-day]')).toBeNull();
+    expect(e.textContent).toContain('One run a day');
+    expect(e.querySelector('[data-plan-save]')!.textContent).toBe('Replace and save');
+  });
+
+  it('moved too close to another of its own day: Save is off', () => {
+    const two = set([plan({ id: 'mon', days: ['mon'], time: '08:00' }), plan({ id: 'mon~2', days: ['mon'], time: '14:00' })], { ...s(3), plans: undefined as never });
+    const full = { ...two, plans: [plan({ id: 'mon', days: ['mon'], time: '08:00' }), plan({ id: 'mon~2', days: ['mon'], time: '14:00' })] };
+    const row = { ...full.plans[1], ids: ['mon~2'] };
+    const html = out(props({ set: full, draft: { ...draftFor(row), time: '09:00' } }));
+    expect(button(html, 'data-plan-save')).toContain('disabled');
+    expect(html).toContain('Less than 3 h apart');
+  });
+});
+
+describe('quiet hours (3.5, P1)', () => {
+  const PRIME = { [`binary_sensor.${n}_prime_start_blocked`]: st('off') };
+  const quiet = [{ start: '22:00', end: '07:00', enabled: null }];
+  const P = (over: Partial<PlanProps> = {}, states = {}) => props({ set: set([], { quietHours: quiet }), ...over }, { ...PRIME, ...states });
+
+  it('a Prime robot: the window, a way to change it, and always what is not known about it', () => {
+    const html = out(P());
+    expect(html).toContain('22:00–07:00');
+    expect(button(html, 'data-quiet-edit')).not.toBe('');
+    expect(html).toContain('For all robots of your iRobot account');
+    expect(html).toContain('not confirmed');
+    expect(out(P({ set: set([]) }))).toContain('data-quiet-edit');      // none set yet: can be set
+  });
+
+  it('a Classic robot has none', () => {
+    expect(out(props({ set: set([plan()]) }))).not.toContain('rpc-plan-quiet');
+  });
+
+  it('the editor: both ends; Save only for a real window; a refusal stays with it', () => {
+    const html = out(P({ quietDraft: { start: '23:00', end: '06:00' } }));
+    expect(html).toContain('data-quiet-time="start"');
+    expect(html).toContain('data-quiet-time="end"');
+    expect(button(html, 'data-quiet-save')).not.toContain('disabled');
+    expect(button(out(P({ quietDraft: { start: '23:00', end: '23:00' } })), 'data-quiet-save')).toContain('disabled');
+    expect(button(out(P({ quietDraft: { start: '', end: '06:00' } })), 'data-quiet-save')).toContain('disabled');
+    expect(out(P({ quietDraft: { start: '23:00', end: '06:00' }, writeError: 'No.' }))).toContain('No.');
+  });
+
+  it('do not disturb now: a switch once it was set, a plain button while nobody knows', () => {
+    const id = `switch.${n}_prime_quiet_hours_active`;
+    expect(button(out(P({}, { [id]: st('on') })), `data-switch-entity="${id}"`)).toContain('aria-checked="true"');
+    const unknown = out(P({}, { [id]: st('unknown') }));
+    expect(button(unknown, `data-switch-entity="${id}"`)).not.toContain('role="switch"');
+    expect(unknown).toContain('Turn on');
+    expect(out(P({}, { [id]: st('unavailable') }))).not.toContain('data-switch-entity');
+  });
+});

@@ -1,48 +1,53 @@
 {
- "integration_version": "4.7.1",
+ "integration_version": "4.9.1",
  "services": {
   "advance_room": [],
   "auto_clean_dirty_rooms": [
-   "entity_id",
    "max_rooms"
   ],
+  "cancel_waiting_start": [],
   "clean_overdue_rooms": [
-   "entity_id",
    "max_rooms"
   ],
   "clean_room": [
+   "after_max_wait",
    "cleaning_mode",
+   "max_wait",
+   "min_battery",
    "ordered",
    "pad_wetness",
    "room_name",
    "room_passes",
    "smart_scrub",
+   "suction_level",
    "two_pass"
   ],
   "clean_sequence": [
    "delay_minutes",
-   "entity_id",
    "require_completed",
    "target_entity_id"
   ],
   "clean_zone": [
+   "after_max_wait",
    "cleaning_mode",
+   "max_wait",
+   "min_battery",
    "pad_wetness",
    "smart_scrub",
+   "suction_level",
    "two_pass",
    "zone_id",
    "zone_name"
   ],
-  "create_backup": [
-   "entity_id"
-  ],
+  "create_backup": [],
   "create_schedule": [
+   "allow_same_day",
    "days",
    "enabled",
-   "entity_id",
    "frequency",
    "name",
    "pad_wetness",
+   "replace_day",
    "rooms",
    "time"
   ],
@@ -52,29 +57,23 @@
   ],
   "debug_capture_stop": [],
   "delete_schedule": [
-   "entity_id"
+   "schedule_id"
   ],
   "exclude_mission_from_learning": [
-   "entity_id",
    "excluded",
    "mission_id"
   ],
   "explain_mission": [
-   "entity_id",
    "mission_id"
   ],
   "get_mission": [
-   "entity_id",
    "mission_id"
   ],
   "get_missions": [
    "days",
-   "entity_id",
    "limit"
   ],
-  "get_rooms": [
-   "entity_id"
-  ],
+  "get_rooms": [],
   "maintenance_done": [
    "action",
    "item"
@@ -93,7 +92,6 @@
   "mission_recording_stop": [],
   "plan_clean": [
    "end_by",
-   "entity_id",
    "room_name"
   ],
   "reset_battery": [],
@@ -105,11 +103,9 @@
   "reset_robot_profile": [],
   "reset_wheel_cleaning": [],
   "restore_backup": [
-   "entity_id",
    "path"
   ],
   "retry_missed_rooms": [
-   "entity_id",
    "mission_id"
   ],
   "run_favorite": [
@@ -121,17 +117,22 @@
    "start"
   ],
   "smart_start": [
+   "after_max_wait",
+   "max_wait",
+   "min_battery",
    "override_blocking",
    "rooms"
   ],
   "update_schedule": [
+   "allow_same_day",
    "days",
    "enabled",
-   "entity_id",
    "frequency",
    "name",
    "pad_wetness",
+   "replace_day",
    "rooms",
+   "schedule_id",
    "time"
   ]
  }

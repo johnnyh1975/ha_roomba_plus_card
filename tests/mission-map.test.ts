@@ -1,6 +1,11 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { buildMissionMapGeometry, renderMissionMapSvg } from '../src/mission-map';
+import { buildMissionMapGeometry } from '../src/mission-map';
+import * as T from '../src/mission-map';
+import { toHtml } from './lit-string';
 import type { MissionMapPayload } from '../src/types';
+
+const renderMissionMapSvg = (...a: Parameters<typeof T.renderMissionMapSvg>): string => { const r = T.renderMissionMapSvg(...a); return typeof r === 'symbol' ? '' : toHtml(r); };
 
 function basePayload(over: Partial<MissionMapPayload> = {}): MissionMapPayload {
   return {
@@ -132,7 +137,7 @@ describe('renderMissionMapSvg', () => {
       // points/circle coordinates themselves are identical either way,
       // since rotation is a pure SVG-level transform, not a coordinate
       // recomputation (buildMissionMapGeometry never sees `rotate`).
-      const dotMatch = unrotated.match(/<circle[^>]*\/>/);
+      const dotMatch = unrotated.match(/<path[^>]*>/);
       expect(rotated).toContain(dotMatch![0]);
     });
 
