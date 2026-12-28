@@ -686,10 +686,13 @@ export function segmentsRole(hass: HomeAssistant, n: string, r: RobotEntities = 
     const at = map ? `${map}/` : '';
     return idByName.has(o) ? `id:${at}${idByName.get(o)}` : `name:${at}${o}`;
   };
-  const offered = options.filter(onFloor);
+  // Another floor chosen in Roomba+ (its map select) is the only one
+  // offered then, while `robot_on_map` still names the robot's last one.
+  const here = options.filter(onFloor);
+  const offered = here.length > 0 ? here : options;
   // "Hall (Ground)" is the Hall of the floor the robot is on; the label
   // stays where both floors' halls are offered.
-  const plain = (o: string) => plainName(o, ids[o], floors[o]);
+  const plain = (o: string) => idByName.has(o) ? o : plainName(o, ids[o], floors[o]);
   const nameOf = (o: string) => offered.filter(x => plain(x) === plain(o)).length === 1 ? plain(o) : o;
   const seg = (o: string): Segment => ({
     key: keyOf(o),

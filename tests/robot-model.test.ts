@@ -479,6 +479,16 @@ describe('segmentsRole', () => {
       .toEqual(twoFloors('Ground', true, { 1: { name: 'Kitchen' } }).segments.map(s => s.key));
   });
 
+  it('a floor chosen in Roomba+ while the robot was last seen on another: its rooms are offered', () => {
+    const r = segmentsRole(primeCombo([['select.combo_prime_zone_select', 'prime_zone_select', 'Bath', {
+      options: ['Bath'], segment_type: { Bath: 'room' }, segment_map: { Bath: 'Upstairs' }, robot_on_map: 'Ground', segment_id: { Bath: 'u/1' } }]]), 'combo');
+    expect(r.segments.map(s => s.name)).toEqual(['Bath']);
+  });
+
+  it('a room really called "Hall (Ground)" keeps its name', () => {
+    expect(twoFloors('Ground', true, { 2: { name: 'Hall (Ground)' } }).segments.map(s => s.name)).toContain('Hall (Ground)');
+  });
+
   it('a name both floors have: the map\'s name here, sent by its id; its label where both are offered', () => {
     const here = twoFloors('Ground', true, {}).segments;
     expect(here.map(s => [s.name, s.send])).toEqual([['Kitchen', undefined], ['Hall', 'g/2']]);
