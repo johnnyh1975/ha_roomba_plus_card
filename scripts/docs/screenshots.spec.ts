@@ -122,7 +122,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
     document.getElementById('host')!.appendChild(el);
     el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.downstairs', ...config });
     el.hass = hass;
-  }, { rows, days: missionDays(), records: missionRecords(), household: household(), hazards: HAZARDS, events: scheduleEvents(), primeEvents: primeScheduleEvents(), schedules: sc.schedules ?? null, config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
+  }, { rows, days: missionDays(), records: sc.robot900 ? missionRecords().map(r => ({ ...r, room_coverage: {}, evacuations: 0 })) : missionRecords(), household: household(), hazards: HAZARDS, events: scheduleEvents(), primeEvents: primeScheduleEvents(), schedules: sc.schedules ?? null, config: { ...(sc.robots === 'two' ? { entities: ['vacuum.downstairs', 'vacuum.upstairs'] } : {}), ...sc.config } });
   await page.locator('roomba-plus-card .rpc-header').waitFor();
   await page.waitForTimeout(400);       // history loads, the map is measured and drawn again
 }

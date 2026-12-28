@@ -221,6 +221,8 @@ export function classic900Rows(variant: Variant900): Row[] {
         .map(([k, v]) => [k, { ...v, area_m2: AREAS[String(v.name)] }]));
       return [r[0], r[1], r[2], { ...a, rooms, layout_source: 'local', frame: 'pose' }] as Row;
     }
+    // It cleans the whole floor and has no Clean Base.
+    if (r[1] === 'last_mission_summary') return [r[0], r[1], r[2], { ...r[3], cleaned_rooms: [], room_coverage: null, evacuations: 0 }] as Row;
     if (r[1] !== 'position') return r;
     // The tracker: the pose in the robot's frame, nothing without a position.
     return variant === 'no-position'
