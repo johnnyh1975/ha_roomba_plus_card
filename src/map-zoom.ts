@@ -83,6 +83,8 @@ const DRAG_PX = 4;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 30;
 const AFTER_RESET_MS = 500;
+/** How long after a key a focus is that key's doing. */
+const KEY_FOCUS_MS = 300;
 
 /** Listen for gestures on a map frame. Returns what takes them off again. */
 export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
@@ -175,7 +177,7 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
   };
 
   // ── clicks ───────────────────────────────────────────────────────────
-  const press = (): void => { gestured = false; };
+  const press = (): void => { gestured = false; keyAt = 0; };
   const swallow = (e: MouseEvent): void => {
     // detail 0: no pointer — a screen reader pressing a label.
     if (e.detail === 0 || (!gestured && Date.now() >= quietUntil)) return;
@@ -201,23 +203,19 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
   // ── keyboard focus on a label outside the excerpt ────────────────────
   // The browser scrolls a cut-off box to what gets the focus (where
   // `overflow: clip` is unknown), which would move the map past its frame.
-  // Only for the keyboard (:focus-visible): a press on a label that is half
+  // Only when a key has just moved the focus: a press on a label that is half
   // cut off focuses it too, and a map that moves under the pointer turns that
   // press into none. Nor when the focus only comes back with the window: the
   // user may have moved the map since, and may be pressing on it right now.
-  let kept: EventTarget | null = null;
-  const focusOut = (e: FocusEvent): void => {
-    // The window lost the focus, not the label: it is still the active element.
-    kept = (frame.getRootNode() as Document | ShadowRoot).activeElement === e.target ? e.target : null;
-  };
+  // Not :focus-visible: WebKit leaves it out for a label reached with Tab.
+  let keyAt = 0;
+  const key = (): void => { keyAt = Date.now(); };
   const unscroll = (): void => { frame.scrollLeft = 0; frame.scrollTop = 0; };
   const focusIn = (e: FocusEvent): void => {
     unscroll();
     const label = (e.target as Element | null)?.closest?.('[data-room-label]');
     const v = host.view();
-    const back = kept === e.target;
-    kept = null;
-    if (!label || v.z <= 1 || back || !label.matches(':focus-visible')) return;
+    if (!label || v.z <= 1 || Date.now() - keyAt > KEY_FOCUS_MS) return;
     const r = label.getBoundingClientRect();
     const { fx, fy } = at(r.left + r.width / 2, r.top + r.height / 2);
     if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) return;
@@ -240,12 +238,15 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
     ['click', swallow as EventListener, { capture: true }],
     ['click', click as EventListener],
     ['focusin', focusIn as EventListener],
-    ['focusout', focusOut as EventListener],
     ['scroll', unscroll],
   ];
   for (const [type, fn, opts] of on) frame.addEventListener(type, fn, opts);
+  // On the document: Tab is pressed where the focus was, often outside the map.
+  const doc = frame.ownerDocument;
+  doc.addEventListener('keydown', key, { capture: true });
   return () => {
     for (const [type, fn, opts] of on) frame.removeEventListener(type, fn, opts);
+    doc.removeEventListener('keydown', key, { capture: true });
     frame.classList.remove('rpc-map-dragging');
     if (wheelTimer !== null) clearTimeout(wheelTimer);
     wheelTimer = null;
