@@ -14,6 +14,8 @@ Update the card through HACS, then reload the browser (on a phone: close and reo
 
 **On a card with several robots** a bar replaces the menu (up to four robots), *Household summary* is now **All robots**, and the card opens with the view you chose last in this browser. → [Several robots](guides/several-robots.md)
 
+**Three things need Roomba+ 4.9.1 or later:** skipping a room on a Classic robot, cleaning the rooms the last run left out, and two cleanings on one day. The card shows them once Roomba+ is updated.
+
 ## To 3.4
 
 **Nothing to configure.** The schedule, the pause and presence moved from the ⚙ tab to the new **Plan** tab; `show_schedule: false` now hides that tab. `default_tab: plan` opens it first.

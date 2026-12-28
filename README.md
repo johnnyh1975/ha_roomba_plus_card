@@ -26,7 +26,7 @@ Every iRobot robot the integration supports: Classic robots (600, 900, i, s, j s
 ## Requirements
 
 - Home Assistant **2025.5** or later
-- [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) **4.5** or later (its maintenance model feeds the Care tab) — **4.6** for the time estimate and the room order while cleaning, **4.7** for maps that take your theme's background, **4.9** to change plans in the Plan tab
+- [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) **4.5** or later (its maintenance model feeds the Care tab) — **4.6** for the time estimate and the room order while cleaning, **4.7** for maps that take your theme's background, **4.9** to change plans in the Plan tab, **4.9.1** to skip a room on a Classic robot, to clean the rooms the last run left out, and for two cleanings on one day
 
 The card checks both when it loads and says so at the top if one is older.
 
