@@ -63,9 +63,13 @@ A **new** Prime plan is made by Roomba+ from one of your plans and runs as often
 
 When a day you pick already has a cleaning, the editor names it and asks: **Keep both** or **Replace**. The two need at least three hours between them. Closer than that, the editor says to which cleaning, and only replacing it is left; a cleaning moved too close to another one of the same day can't be saved until its time changes.
 
+<img src="../images/plan-same-day.png" alt="A new plan for Monday, 3:00 PM: Two cleanings on one day need at least 3 h between them; Already has a cleaning: Mon 8:30 AM; Keep both picked, Replace beside it" width="420">
+
 ## Quiet hours
 
 **Applies to:** Prime.
+
+<img src="../images/quiet-hours.png" alt="Quiet hours 10:00 PM to 7:00 AM opened with Change: From, To, Save and Cancel, and the note that they apply to all robots of the iRobot account and that it is not confirmed that a robot keeps to them" width="420">
 
 Below the plans: the daily window, the same one the iRobot app shows. **Change** opens its start and end; **Save** sends them. The line above the plans then says what was sent, and the window shows it. Roomba+ reads the window again within about 15 minutes, and what it then reports is shown. If the account kept the old window, the card notices after 20 minutes at the earliest. Another robot in the same card shows the new window once Roomba+ has read it. A window that is switched off is struck through. The card can change a window, not delete it.
 

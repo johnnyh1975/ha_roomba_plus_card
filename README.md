@@ -14,9 +14,9 @@ A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ inte
 ## What it does
 
 - **Says how the robot is** — a problem first, then a start that would not go (bin full, a blocked start), then what it is doing; battery, next run and what needs care beside it. → [The header](docs/reference/header.md)
-- **Cleans rooms in your order** — tap rooms on the map or in the clean dialog; they are cleaned in that order, with options for this run only and an estimate of how long it takes. Favorites and the integration's suggestions are in the same place. → [Clean rooms](docs/guides/clean-rooms.md)
+- **Cleans rooms in your order** — tap rooms on the map or in the clean dialog; they are cleaned in that order, with options for this run only and an estimate of how long it takes. Favorites and the integration's suggestions are in the same place. A room can be skipped while the robot cleans. → [Clean rooms](docs/guides/clean-rooms.md)
 - **Shows the home** — the integration's room map with coverage, stuck spots, doors and the robot, on your theme's colours, with labels that fit. → [The map](docs/guides/map.md)
-- **Keeps track** — four weeks of missions in a calendar, each day with its runs, routes and coverage. → [History](docs/guides/history.md)
+- **Keeps track** — what the last run did, with a button for the rooms it left out, and four weeks of missions in a calendar, each day with its runs, routes and coverage. → [History](docs/guides/history.md)
 - **Keeps the robot in shape** — what is due, from the integration's maintenance model, marked done with two taps; parts, care tasks, the station. → [Care](docs/guides/care.md)
 - **Plans cleanings** — when the robot cleans by itself, like a phone's alarm list; with Roomba+ 4.9 plans change here — time and days, and on Prime rooms, how often, wetness and name — and new plans are made here. → [Plan cleanings](docs/guides/plans.md)
 - **Several robots** — one card with a robot switcher and all robots at a glance. → [Several robots](docs/guides/several-robots.md)
@@ -60,7 +60,7 @@ That is all it needs. [Getting started](docs/getting-started.md) walks through t
 <p>
   <img src="docs/images/dialog-rooms.png" alt="The clean dialog with three rooms in order and the options for this run" width="260">
   <img src="docs/images/care.png" alt="The Care tab with filter, brush, battery and overdue rooms" width="260">
-  <img src="docs/images/history.png" alt="The History tab: four weeks of missions as a calendar" width="260">
+  <img src="docs/images/history-left-out.png" alt="The History tab: the last run with the battery, how much of each room was covered and a button for the room it left out; below, four weeks of missions as a calendar" width="260">
 </p>
 
 The pictures are made from the card itself with an invented home (`npm run docs:screenshots`), so they always show the card as it is.
