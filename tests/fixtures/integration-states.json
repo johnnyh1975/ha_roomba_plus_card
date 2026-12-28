@@ -1,5 +1,5 @@
 {
- "integration_version": "4.7.1",
+ "integration_version": "4.9.1",
  "states": {
   "binary_sensor": {
    "maintenance_due": [
@@ -17,10 +17,20 @@
     "eco",
     "performance"
    ],
+   "cleaning_passes": [
+    "auto",
+    "one_pass",
+    "two_passes"
+   ],
    "disposable_pad_wetness": [
     "1",
     "2",
     "3"
+   ],
+   "obstacle_detection": [
+    "automatic",
+    "dock_only",
+    "off"
    ],
    "prime_autoevac_frequency": [
     "10",
@@ -100,12 +110,18 @@
    "prime_suction_level": [
     "deep",
     "light",
+    "low",
     "normal"
    ],
    "reusable_pad_wetness": [
     "1",
     "2",
     "3"
+   ],
+   "status_light": [
+    "dock_and_charge",
+    "dock_only",
+    "none"
    ]
   },
   "sensor": {
@@ -157,6 +173,7 @@
     "local_app",
     "local_automation",
     "manual",
+    "matter",
     "none",
     "openhab",
     "remote_app",

@@ -524,7 +524,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     if (R.generation === 'prime') {
       if (skipState !== undefined || props.skipByCommand) {
         const named = seen && !!props.skipRoomCertain;
-        skip = { room, by: skipState !== undefined ? 'button' : 'command', named, note: named && last && !cr?.next_room ? 'last' : null };
+        skip = { room, by: skipState !== undefined ? 'button' : 'command', named, note: named && !steps.some(s => s.state === 'pending') ? 'last' : null };
       }
     } else if (skipState !== undefined && props.skipRoomCertain && !last && typeof cr?.next_room === 'string' && cr.next_room !== ''
         && steps.filter(s => s.room === room).length === 1) {

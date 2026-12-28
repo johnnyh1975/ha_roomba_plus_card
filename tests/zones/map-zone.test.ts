@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** v3.0 C — map-zone.ts: the Map tab on image.*_rooms_map. */
 import { describe, it, expect } from 'vitest';
-import { nothing } from 'lit-html';
+import { nothing, render } from 'lit-html';
 import {
   renderMapZone as renderMapTemplate, roomsMapUsable, contentBoxPx, toBoxPct, frameStyles, coverageLayerMatrix, trackerOwnPose, MapLayer,
 } from '../../src/zones/map-zone';
@@ -263,6 +263,19 @@ describe('renderMapZone — Classic, aligned', () => {
     const out = renderMapZone(drawn, baseConfig, caps, 'i7', state({ hazards }));
     expect(out).toMatch(/image\.i7_rooms_map\?token=x&(amp;)?state=2026-12-27T16/);
     expect(out).toMatch(/image\.i7_coverage_map\?state=2026-12-27T16/);
+  });
+  it('a picture still loading is not cut off by the next drawing', () => {
+    const box = document.createElement('div');
+    const drawnAt = (state: string) => {
+      const states = { ...hass.states, 'image.i7_rooms_map': { ...hass.states['image.i7_rooms_map'], state } };
+      render(renderMapTemplate({ ...hass, states }, baseConfig, caps, 'i7', state0), box);
+      return box.querySelector('.rpc-map-base')!.getAttribute('src');
+    };
+    const state0 = state({ hazards });
+    const first = drawnAt('2026-12-27T16:00:00+00:00');
+    expect(drawnAt('2026-12-27T16:00:02+00:00')).toBe(first);
+    box.querySelector('.rpc-map-base')!.dispatchEvent(new Event('load'));
+    expect(box.querySelector('.rpc-map-base')!.getAttribute('src')).toContain('16%3A00%3A02');
   });
   it('rooms are selectable polygons, the selected one marked', () => {
     expect(html).toContain('data-room-poly="Kitchen"');

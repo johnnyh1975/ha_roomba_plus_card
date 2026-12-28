@@ -39,6 +39,7 @@ import { buildCalibrationTransform, CalibrationTransform, CalibrationPoint, CALI
 import { coverageExtentFromAttrs, coverageUnit, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW } from '../heatmap.js';
 import { html, svg, nothing, TemplateResult } from 'lit-html';
 import { imageUrl, timeSince, roomLabelText, isMetricSystem } from '../utils.js';
+import { imageSrc } from '../image-src.js';
 import { roomIcon } from '../icons.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { pinIcon, buildPinTip, roomAccessTips } from './coverage-view.js';
@@ -471,7 +472,7 @@ export function renderMapZone(
       ${floor}
       <div class="rpc-coverage-panel">
         <div class="rpc-coverage-image-wrap rpc-map-wrap${picking ? ' rpc-map-wrap--picking' : ''}" style=${frame.wrap}>
-          <img class="rpc-map-base" style=${frame.img} src=${model.picture} alt=${t(lang, 'map.alt')} />
+          <img class="rpc-map-base" style=${frame.img} ${imageSrc(model.picture)} alt=${t(lang, 'map.alt')} />
           ${coverage}
           <svg class="rpc-room-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">${polys}</svg>
           ${stuck}
