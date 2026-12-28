@@ -5,7 +5,7 @@
  * - **Tap order is clean order** (X2): `picked` is the list of segment keys
  *   in the order they were tapped; it is sent with `ordered: true`.
  * - **Keys, not names** (X3): a room keeps its place when it is renamed
- *   (the key is its id on the rooms map). A picked key that is no longer
+ *   (the key is its id, with its map where known). A picked key that is no longer
  *   offered (map relearnt) is *stale*: shown struck through, never sent. An
  *   empty request is never sent.
  * - **Rooms and zones** (#256): Classic cleans both in one `clean_room`;
@@ -151,6 +151,7 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   const live = pickedList(d, segments).filter(p => p.segment);
   if (live.length === 0) return null;
   const names = live.map(p => p.segment!.name);
+  const send = live.map(p => p.segment!.send ?? p.segment!.name);
   const opts: Record<string, unknown> = {};
   if (d.options.mode) opts.cleaning_mode = d.options.mode;
   if (d.options.twoPass) opts.two_pass = true;
@@ -165,8 +166,8 @@ export function request(d: CleanDraft, segments: Segment[], entityId: string, zo
   // Prime: zones go alone through clean_zone; Classic sends zones as rooms.
   const viaZone = !zonesWithRooms && live.every(p => p.segment!.kind === 'zone');
   return viaZone
-    ? { service: 'clean_zone', data: { entity_id: entityId, zone_name: names, ...opts }, names }
-    : { service: 'clean_room', data: { entity_id: entityId, room_name: names, ordered: true, ...opts }, names };
+    ? { service: 'clean_zone', data: { entity_id: entityId, zone_name: send, ...opts }, names }
+    : { service: 'clean_room', data: { entity_id: entityId, room_name: send, ordered: true, ...opts }, names };
 }
 
 /**

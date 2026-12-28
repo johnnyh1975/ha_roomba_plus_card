@@ -229,6 +229,10 @@ describe('"Auto-clean dirty rooms" takes two taps (C18)', () => {
     await flush();
     expect(calls).toEqual([]);
     expect(el.confirmPending).toBe('auto-clean-dirty');
+    el.dispatchClick('reset', btn);             // a double click is one tap
+    await flush();
+    expect(calls).toEqual([]);
+    el.armedAt -= 600;
     el.dispatchClick('reset', btn);
     await flush();
     expect(calls).toEqual(['auto_clean_dirty_rooms']);
@@ -1529,6 +1533,10 @@ describe('Plan tab (v3.4)', () => {
       expect(calls).toEqual([]);
       expect(el.shadowRoot!.querySelector('[data-plan-delete]')?.textContent).toBe('Really delete?');
       click(el, 'plan-delete', 'data-plan-delete');
+      await flush();
+      expect(calls).toEqual([]);                 // a double click is one tap
+      el.armedAt -= 600;
+      click(el, 'plan-delete', 'data-plan-delete');
       await flush(40);
       expect(calls.map(c => [c.service, (c.service_data as Record<string, unknown>).schedule_id])).toEqual([['delete_schedule', 'mon'], ['delete_schedule', 'wed']]);
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Deleted.');
@@ -1541,6 +1549,7 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'sat');
       click(el, 'plan-delete', 'data-plan-delete');
+      el.armedAt -= 600;
       click(el, 'plan-delete', 'data-plan-delete');
       await flush(40);
       expect(calls).toHaveLength(1);
@@ -1556,6 +1565,7 @@ describe('Plan tab (v3.4)', () => {
       hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse(null, 500) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
       click(el, 'plan-edit', 'data-plan-edit', 'sat');
       click(el, 'plan-delete', 'data-plan-delete');
+      el.armedAt -= 600;
       click(el, 'plan-delete', 'data-plan-delete');
       await flush(40);
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Deleted.');
@@ -1577,6 +1587,7 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'sat');
       click(el, 'plan-delete', 'data-plan-delete');
+      el.armedAt -= 600;
       click(el, 'plan-delete', 'data-plan-delete');
       await flush(40);
       expect(calls).toHaveLength(1);
@@ -1951,7 +1962,7 @@ describe('skip a room (3.5, S1)', () => {
   };
 
   /** The second tap, past the time a double click takes. */
-  const later = (el: Awaited<ReturnType<typeof mountCard>>) => { el.skipArmedAt -= 600; };
+  const later = (el: Awaited<ReturnType<typeof mountCard>>) => { el.armedAt -= 600; };
 
   it('the first tap asks, the second sends the room that was confirmed, by name (review 1)', async () => {
     const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
@@ -1983,6 +1994,19 @@ describe('skip a room (3.5, S1)', () => {
     btn()!.click(); btn()!.click(); await flush();
     expect(calls).toEqual([]);
     expect(btn()!.textContent).toContain('Tap again');
+  });
+
+  it('Enter held down is one press: its repeats neither answer the question nor click', async () => {
+    const { el, btn, calls } = await mount(hassAt([['Hall', 'operating'], ['Bath', 'pending']]));
+    btn()!.click(); await flush(); later(el);
+    const key = (repeat: boolean) => {
+      const e = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, composed: true, cancelable: true });
+      btn()!.dispatchEvent(e);
+      return e.defaultPrevented;                 // the browser clicks unless prevented
+    };
+    expect(key(true)).toBe(true);
+    expect(key(false)).toBe(false);
+    expect(calls).toEqual([]);
   });
 
   it('just sent: not again for 20 s, while Pause stays free; refused: at once (review 6)', async () => {
@@ -2071,7 +2095,7 @@ describe('3.5 — rooms left out, skip on Prime, quiet hours, two cleans a day',
     const { el, calls, q } = await primeCleaning('4.9.0');
     q('[data-skip-room]')!.click(); await flush();
     expect(calls).toEqual([]);
-    el.skipArmedAt -= 600;
+    el.armedAt -= 600;
     q('[data-skip-room]')!.click(); await flush();
     expect(calls).toEqual([['vacuum', 'send_command', { entity_id: 'vacuum.a', command: 'skip' }]]);
   });

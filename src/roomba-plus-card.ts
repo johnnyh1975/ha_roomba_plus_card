@@ -125,7 +125,8 @@ class RoombaPlusCard extends HTMLElement {
   /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
   private skipArmed: string | null = null;
   private skipArmTimer: ReturnType<typeof setTimeout> | null = null;
-  private skipArmedAt = 0;
+  /** When the last question that a second tap answers was asked. */
+  private armedAt = 0;
   /** v3.5: what was just sent and must not go out twice — `skip:` and
    *  `retry:` + robot, until when. Only their own button waits; Pause and
    *  Return to dock stay free. */
@@ -1170,6 +1171,9 @@ class RoombaPlusCard extends HTMLElement {
   // re-dispatch within the shadow root.
   // ─────────────────────────────────────────────────────────────────────────
 
+  /** A double click is one tap, not a question and its answer. */
+  private sameTap(): boolean { return Date.now() - this.armedAt < 500; }
+
   private readonly handleDelegatedClick = (e: Event): void => {
     const target = e.target as Element | null;
     const hit = resolveClick(target);
@@ -1305,6 +1309,13 @@ class RoombaPlusCard extends HTMLElement {
     }
     if (ke.key !== 'Enter' && ke.key !== ' ') return;
     const hit = resolveKeydownTarget(e.target as Element | null);
+    // A key held down is one press. The browser clicks a button again for
+    // each repeat of Enter, which answered "Really delete?" by itself.
+    if (ke.repeat && (hit || (ke.key === 'Enter' && (e.target as Element | null)?.closest?.('button')))) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!hit) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1373,13 +1384,12 @@ class RoombaPlusCard extends HTMLElement {
         if (this.skipArmed !== room) {
           this.disarmSkip();
           this.skipArmed = room;
-          this.skipArmedAt = Date.now();
+          this.armedAt = Date.now();
           this.skipArmTimer = setTimeout(() => { this.disarmSkip(); this.requestUpdate(); }, 5000);
           this.requestUpdate();
           return;
         }
-        // A double click is one tap, not a question and its answer.
-        if (Date.now() - this.skipArmedAt < 500) return;
+        if (this.sameTap()) return;
         this.disarmSkip();
         const R = robot(this._hass, this.robotName);
         // How, the header worked out with the room it shows (`skip.by`).
@@ -1447,8 +1457,10 @@ class RoombaPlusCard extends HTMLElement {
         // undone.
         const id = ds.maintDone!;
         const act = ds.maintAction === 'replace' ? 'replace' : 'clean';
+        if (this.maintArmed === id && this.sameTap()) return;
         if (this.maintArmTimer !== null) { clearTimeout(this.maintArmTimer); this.maintArmTimer = null; }
         if (this.maintArmed !== id) {
+          this.armedAt = Date.now();
           this.maintArmed = id;
           this.maintArmTimer = setTimeout(() => { this.maintArmed = null; this.maintArmTimer = null; this.requestUpdate(); }, 5000);
           this.requestUpdate();
@@ -1542,6 +1554,7 @@ class RoombaPlusCard extends HTMLElement {
         // two taps. The first only arms it for 5 s.
         if (key === 'auto-clean-dirty' && this.confirmPending !== key) {
           this.confirmPending = key;
+          this.armedAt = Date.now();
           if (this.confirmTimer !== null) clearTimeout(this.confirmTimer);
           this.confirmTimer = setTimeout(() => {
             this.confirmPending = null; this.confirmTimer = null; this.requestUpdate();
@@ -1549,6 +1562,7 @@ class RoombaPlusCard extends HTMLElement {
           this.requestUpdate();
           return;
         }
+        if (key === 'auto-clean-dirty' && this.sameTap()) return;
         if (this.confirmTimer !== null) { clearTimeout(this.confirmTimer); this.confirmTimer = null; }
         this.confirmPending = null;
         this.resettingKey = key;
@@ -1692,10 +1706,12 @@ class RoombaPlusCard extends HTMLElement {
         // D8: the first tap arms, the second deletes.
         if (!this.planDeleteArmed) {
           this.planDeleteArmed = true;
+          this.armedAt = Date.now();
           this.planDeleteTimer = setTimeout(() => { this.planDeleteArmed = false; this.planDeleteTimer = null; this.requestUpdate(); }, 5000);
           this.requestUpdate();
           return;
         }
+        if (this.sameTap()) return;
         this.disarmPlanDelete();
         void this.deletePlan();
         return;

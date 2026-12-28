@@ -833,7 +833,7 @@ export const STYLES = `
   .rpc-skip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0; }
   .rpc-skip-row .rpc-explain-btn { display: inline-flex; align-items: center; gap: 6px; }
   .rpc-skip-row .rpc-explain-btn:disabled { opacity: .5; cursor: default; }
-  .rpc-skip-armed { border-color: var(--rpc-amber-text); color: var(--rpc-amber-text); }
+  .rpc-skip-armed, .rpc-skip-armed:hover { border-color: var(--rpc-amber-text); color: var(--rpc-amber-text); }
   .rpc-skip-note { font-size: var(--rpc-fs-m); color: var(--rpc-amber-text); }
   .rpc-run-step--skipped { color: var(--secondary-text-color); text-decoration: line-through; }
   /* v3.2 (X2): the place of a picked room in the run */

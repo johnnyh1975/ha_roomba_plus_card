@@ -687,7 +687,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
       <div class="rpc-robot-identity">
         ${icon(m.isMop ? 'mdi:robot-mop' : 'mdi:robot-vacuum', m.isMop ? '🧹' : '🤖', 'rpc-robot-icon')}
         <span class="rpc-robot-name">${m.name}</span>
-        ${m.battery ? html`<span class="rpc-battery${m.battery.low ? ' rpc-battery-low' : ''}"
+        ${m.battery ? html`<span class="rpc-battery${m.battery.low ? ' rpc-battery-low' : ''}" role="img"
             aria-label=${t(lang, 'header.battery', { level: m.battery.level })}>
             ${icon(batteryMdi(m.battery.level, m.battery.charging), '🔋', 'rpc-battery-icon')}<span aria-hidden="true">${m.battery.level} %</span></span>` : nothing}
         ${m.cloudOffline ? html`<span class="rpc-connectivity" title=${t(lang, 'header.connectivityCloudOffline')}>${icon('mdi:cloud-off-outline', '☁')}${t(lang, 'header.connectivityCloudOffline')}</span>` : nothing}

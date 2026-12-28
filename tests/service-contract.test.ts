@@ -158,6 +158,10 @@ describe('service payloads match the integration (B6)', () => {
     el.dispatchClick('maint-done', done);       // arms
     await flush();
     expect(calls.filter(c => c[1] === 'maintenance_done')).toEqual([]);
+    el.dispatchClick('maint-done', done);       // a double click is one tap
+    await flush();
+    expect(calls.filter(c => c[1] === 'maintenance_done')).toEqual([]);
+    el.armedAt -= 600;
     el.dispatchClick('maint-done', done);       // sends
     await flush();
     expect(calls.find(c => c[1] === 'maintenance_done')?.[2]).toEqual({ entity_id: 'vacuum.roomba', item: 'replace.filter', action: 'replace' });

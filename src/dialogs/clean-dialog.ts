@@ -231,13 +231,16 @@ function optionsBlock(p: CleanDialogProps): TemplateResult {
 function favoritesTab(p: CleanDialogProps): TemplateResult {
   const { lang, favorites, canRepeat, ops } = p;
   if (favorites.length === 0 && !canRepeat) return html`<p class="rpc-clean-empty">${t(lang, 'clean.noFavorites')}</p>`;
+  const keyOf = (f: FavoriteItem) => f.favoriteId !== undefined ? 'favorite' : `press:${f.entityId}`;
+  // Each of these starts at once: a second one waits for the answer.
+  const starting = ops.pending('repeat-last') || favorites.some(f => ops.pending(keyOf(f)));
   return html`
     <ul class="rpc-clean-list">
-      ${canRepeat ? html`<li><button class="rpc-clean-seg" data-action="repeat-last" aria-busy=${ops.busy('repeat-last') ? 'true' : 'false'}>
+      ${canRepeat ? html`<li><button class="rpc-clean-seg" data-action="repeat-last" ?disabled=${starting} aria-busy=${ops.busy('repeat-last') ? 'true' : 'false'}>
           ${icon('mdi:history', '↩')}<span class="rpc-clean-name">${t(lang, 'roomSelector.repeatLast')}</span></button></li>` : nothing}
       ${favorites.map(f => {
-        const key = f.favoriteId !== undefined ? 'favorite' : `press:${f.entityId}`;
-        return html`<li><button class="rpc-clean-seg" aria-busy=${ops.busy(key) ? 'true' : 'false'}
+        const key = keyOf(f);
+        return html`<li><button class="rpc-clean-seg" ?disabled=${starting} aria-busy=${ops.busy(key) ? 'true' : 'false'}
             data-fav-id=${f.favoriteId ?? nothing} data-fav-entity=${f.favoriteId === undefined ? f.entityId ?? '' : nothing}>
             ${icon('mdi:star-outline', '★')}<span class="rpc-clean-name">${f.name}</span></button></li>`;
       })}
