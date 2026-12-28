@@ -454,6 +454,16 @@ test('Ctrl + wheel zooms where the pointer is; the wheel alone scrolls the page'
   p2.after.forEach((v, i) => expect(v).toBeCloseTo(p2.before[i], 3));
 });
 
+/** Shift + Tab from the zoom buttons back to a room, with the real key: only
+ *  that makes :focus-visible in every browser. */
+async function tabBackTo(page: Page, room: string): Promise<void> {
+  const label = page.locator(`roomba-plus-card [data-room-label="${room}"]`);
+  const focused = () => label.evaluate(b => (b.getRootNode() as ShadowRoot).activeElement === b);
+  if (!await page.locator('roomba-plus-card [data-room-label]:focus').count()) await page.locator('roomba-plus-card [data-map-zoom="in"]').focus();
+  for (let i = 0; i < 15 && !await focused(); i++) await page.keyboard.press('Shift+Tab');
+  await expect(label).toBeFocused();
+}
+
 test('keyboard: a room outside the excerpt comes into view with the focus, without shifting the map in its frame', async ({ page }) => {
   await openCard(page);
   const card = page.locator('roomba-plus-card');
@@ -461,13 +471,11 @@ test('keyboard: a room outside the excerpt comes into view with the focus, witho
   expect(await zoomOf(page)).toBeCloseTo(4, 1);
   await expect(card.locator('[data-map-zoom="in"]')).toHaveAttribute('aria-disabled', 'true');
   const f = (await frameOf(page).boundingBox())!;
-  await page.keyboard.press('Shift');      // from here on the keyboard is in use (:focus-visible)
-  for (const name of Object.keys(ROOMS)) {
-    await card.locator(`[data-room-label="${name}"]`).evaluate(b => (b as HTMLElement).focus());
+  for (const name of Object.keys(ROOMS).reverse()) {
+    await tabBackTo(page, name);
     expect(inside(await centre(page, `roomba-plus-card [data-room-label="${name}"]`), f), name).toBe(true);
     expect(await frameOf(page).evaluate(e => [e.scrollLeft, e.scrollTop])).toEqual([0, 0]);
   }
-  await expect(card.locator('[data-room-label="Office"]')).toBeFocused();
 });
 
 test('a press on a label that is mostly cut off picks its room; the map does not move under it', async ({ page }) => {
@@ -498,7 +506,7 @@ test('the focus coming back to a tapped label, or with the window, leaves the ma
   const style = () => card.locator('.rpc-map-content').getAttribute('style');
   const away = () => frameOf(page).evaluate(el => {   // Ctrl + wheel takes no focus away
     const r = el.getBoundingClientRect();
-    for (let i = 0; i < 5; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, ctrlKey: true, clientX: r.right - 2, clientY: r.bottom - 2, bubbles: true, cancelable: true }));
+    for (const deltaY of [40, 40, 40, 40, -40, -40, -40, -40]) el.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: true, clientX: r.right - 2, clientY: r.bottom - 2, bubbles: true, cancelable: true }));
   });
   await label.click();
   await label.evaluate(b => (b as HTMLElement).focus());
@@ -509,13 +517,17 @@ test('the focus coming back to a tapped label, or with the window, leaves the ma
   await label.evaluate(b => { (b as HTMLElement).blur(); (b as HTMLElement).focus({ preventScroll: true }); });
   expect(await style()).toBe(zoomed);
   // From the keyboard, but the window went and came back: the label stays the active element.
-  await page.keyboard.press('Shift');
+  await label.evaluate(b => (b as HTMLElement).blur());
+  await tabBackTo(page, 'Living');
+  await away();
+  const again = await style();
+  expect(inside(await centre(page, 'roomba-plus-card [data-room-label="Living"]'), (await frameOf(page).boundingBox())!)).toBe(false);
   await label.evaluate(b => {
     const say = (type: string) => b.dispatchEvent(new FocusEvent(type, { bubbles: true, composed: true }));
     say('focusout'); say('focusin');
   });
   expect(await label.evaluate(b => b.matches(':focus-visible'))).toBe(true);
-  expect(await style()).toBe(zoomed);
+  expect(await style()).toBe(again);
 });
 
 test('the click after a drag picks nothing, however late it comes and wherever the browser sends it', async ({ page }) => {
