@@ -728,6 +728,68 @@ describe('clean dialog in the card (v3.2)', () => {
     expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(false);
   });
 
+  it('I34: one more room and Start before the new estimate: still waits for the battery', async () => {
+    vi.useFakeTimers();
+    const { hass, calls } = recording();
+    hass.services = { roomba_plus: { plan_clean: {} } };
+    hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes, battery_level: 41, waiting_start: null } };
+    hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+      ? { context: {}, response: { total_sec: 1500, end: null, rooms_without_estimate: [], battery_needed: 62 } }
+      : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg)) as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await vi.advanceTimersByTimeAsync(500);
+    q(el, '[data-clean-opt="waitBattery"][data-clean-val="true"]')!.click();
+    tapRoom(el, 'Hall');
+    await vi.advanceTimersByTimeAsync(1);
+    q(el, '[data-clean-start]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(calls.find(c => c[1] === 'clean_room')?.[2]).toMatchObject({ room_name: ['Kitchen', 'Hall'], min_battery: 'auto' });
+  });
+
+  it('a room tapped while the start is under way stays picked, and the dialog open', async () => {
+    const { hass } = recording();
+    const answer = deferred<unknown>();
+    hass.callService = (() => answer.promise) as unknown as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await flush();
+    q(el, '[data-clean-start]')!.click();
+    tapRoom(el, 'Hall');
+    answer.resolve(undefined);
+    await flush(30);
+    expect(el.draft.picked).toEqual(['name:Hall']);
+    expect(el.dialogOpen).toBe(true);
+  });
+
+  it('a slow answer to a favorite does not close a dialog opened since', async () => {
+    const { hass } = recording();
+    const answer = deferred<unknown>();
+    hass.callService = (() => answer.promise) as unknown as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('favorites', null);
+    const b = document.createElement('button');
+    b.setAttribute('data-fav-id', '42');
+    el.dispatchClick('fav-id', b);
+    el.closeDialog(false);
+    el.openDialog('rooms', null);
+    answer.resolve(undefined);
+    await flush(30);
+    expect(el.dialogOpen).toBe(true);
+  });
+
+  it('without rooms to choose from, Choose … opens on the favorites', async () => {
+    const { hass } = recording();
+    hass.states['vacuum.a'].attributes.favorites = [{ id: 'f1', name: 'Downstairs' }];
+    const el = await mountCard({ entity: 'vacuum.a', show_rooms: false, mode: 'companion' }, hass);
+    q(el, '[data-action="open-clean"]')!.click();
+    await flush();
+    expect(el.draft.tab).toBe('favorites');
+    expect(q(el, 'dialog')!.textContent).toContain('Downstairs');
+  });
+
   it('I34: Cancel start in the header goes out as roomba_plus.cancel_waiting_start', async () => {
     const { hass, calls } = recording();
     hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes,
@@ -955,6 +1017,15 @@ describe('map zoom (v3.6, L12)', () => {
     expect(press()).toBe(true);
     await flush();
     expect(content(el)).not.toBe(before);
+  });
+
+  it('a render still due when the card is removed leaves no listeners behind', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
+    expect(el.zoomFrames.size).toBe(1);
+    el.requestUpdate();
+    el.remove();
+    await flush();
+    expect(el.zoomFrames.size).toBe(0);
   });
 
   it('a card taken off the page and put back still zooms', async () => {

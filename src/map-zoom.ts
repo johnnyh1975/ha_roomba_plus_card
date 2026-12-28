@@ -37,10 +37,15 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v
 /** The nearest view that shows no space beside the map. */
 export function clampView(v: ZoomView): ZoomView {
   if (![v.z, v.x, v.y].every(Number.isFinite)) return { ...WHOLE_MAP };
-  // A pinch back never ends at exactly 1.
-  const z = v.z < 1.02 ? 1 : Math.min(v.z, MAX_ZOOM);
+  const z = clamp(v.z, 1, MAX_ZOOM);
   const half = 0.5 / z;
   return { z, x: clamp(v.x, half, 1 - half), y: clamp(v.y, half, 1 - half) };
+}
+
+/** A view to stay: a pinch back never ends at exactly 1. Not while a gesture
+ *  runs — a slow trackpad pinch starts with steps smaller than this. */
+export function settle(v: ZoomView): ZoomView {
+  return v.z < 1.02 ? { ...WHOLE_MAP } : v;
 }
 
 /** The map point under a spot of the frame (both in fractions). */
@@ -102,12 +107,16 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
 
   // ── two fingers ──────────────────────────────────────────────────────
   let pinch: { point: { x: number; y: number }; dist: number; z: number } | null = null;
-  const fingers = (e: TouchEvent) => [...e.touches].filter(t => frame.contains(t.target as Node));
+  // Where the fingers went down. A touch keeps that element for as long as it
+  // lasts, also when the card draws again and the element goes.
+  const touched = new WeakSet<EventTarget>();
+  const fingers = (e: TouchEvent) => [...e.touches].filter(t => touched.has(t.target));
   const spread = (t: Touch[]) => ({
     ...at((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2),
     dist: Math.max(Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), 1),
   });
   const touchStart = (e: TouchEvent): void => {
+    for (const t of e.touches) if (frame.contains(t.target as Node)) touched.add(t.target);
     const t = fingers(e);
     if (t.length < 2) return;
     // Neither the page's zoom nor its scrolling.
@@ -162,6 +171,9 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
     gestured = true;
     host.set(host.view(), true);
   };
+  // A press let go outside the frame before it became a drag: the frame did
+  // not hear of it, and the next press is another one.
+  const nextPress = (): void => { if (drag && !drag.moved) drag = null; };
   const noDrag = (e: Event): void => e.preventDefault();
 
   // ── Ctrl + wheel, which is also a trackpad's pinch ───────────────────
@@ -244,9 +256,11 @@ export function attachZoom(frame: HTMLElement, host: ZoomHost): () => void {
   // On the document: Tab is pressed where the focus was, often outside the map.
   const doc = frame.ownerDocument;
   doc.addEventListener('keydown', key, { capture: true });
+  doc.addEventListener('pointerdown', nextPress, { capture: true });
   return () => {
     for (const [type, fn, opts] of on) frame.removeEventListener(type, fn, opts);
     doc.removeEventListener('keydown', key, { capture: true });
+    doc.removeEventListener('pointerdown', nextPress, { capture: true });
     frame.classList.remove('rpc-map-dragging');
     if (wheelTimer !== null) clearTimeout(wheelTimer);
     wheelTimer = null;

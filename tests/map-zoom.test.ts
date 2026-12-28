@@ -1,7 +1,7 @@
 /** v3.6 (L12): the excerpt of a map — what gestures and buttons make of it.
  *  The gestures themselves are tested in a browser (tests/e2e). */
 import { describe, it, expect } from 'vitest';
-import { clampView, mapPointAt, panBy, viewWith, zoomBy, zoomStyle, MAX_ZOOM, WHOLE_MAP } from '../src/map-zoom';
+import { clampView, mapPointAt, panBy, settle, viewWith, zoomBy, zoomStyle, MAX_ZOOM, WHOLE_MAP } from '../src/map-zoom';
 
 describe('map zoom', () => {
   it('what is under the fingers stays there', () => {
@@ -25,8 +25,15 @@ describe('map zoom', () => {
         expect(c + 0.5 / v.z).toBeLessThanOrEqual(1 + 1e-9);
       }
     }
-    expect(clampView({ z: 1.01, x: 0.4, y: 0.4 })).toEqual(WHOLE_MAP);
+    expect(settle({ z: 1.01, x: 0.5, y: 0.5 })).toEqual(WHOLE_MAP);
+    expect(settle({ z: 1.5, x: 0.4, y: 0.4 })).toEqual({ z: 1.5, x: 0.4, y: 0.4 });
     expect(clampView({ z: NaN, x: 0, y: 0 })).toEqual(WHOLE_MAP);
+  });
+
+  it('steps under 2 % add up: a slow trackpad pinch', () => {
+    let v = { ...WHOLE_MAP };
+    for (let i = 0; i < 60; i++) v = zoomBy(v, Math.exp(0.01));
+    expect(v.z).toBeCloseTo(Math.exp(0.6), 2);
   });
 
   it('the style puts the excerpt into the frame', () => {

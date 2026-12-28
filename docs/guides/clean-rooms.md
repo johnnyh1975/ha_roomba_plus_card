@@ -37,7 +37,7 @@ The same choice is on the map: tap the rooms there and the bar below the map lis
 | Pad wetness | As set · 1 · 2 · 3 | Classic mopping robots; Prime robots with Roomba+ 4.9 or later, up to the levels the robot reports. Not with a run that only vacuums |
 | Smart scrub | As set · On | Robots that mop, unless Roomba+ (4.9 or later) says the robot cannot. Not yet confirmed on a Prime robot by the integration |
 
-**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). The choice is for this run. On Prime, with Roomba+ 4.9 or later, the suction goes with the start, and a room set to only mop gets none; a refused start leaves nothing behind. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
+**As set** sends nothing: the robot does what it is set to (shown in brackets where the card knows it, "As set (2)"). A choice goes with the run and never changes the robot's setting. It stays selected in the dialog for the next run, until you change it, switch the robot or reload the page. On Prime, with Roomba+ 4.9 or later, the suction goes with the start, and a room set to only mop gets none; a refused start leaves nothing behind. Standing settings are in the ⚙ tab. → [Look after the robot](care.md#settings)
 
 With Roomba+ 4.8 the card picks the suction on Roomba+'s *Suction level* select just before the start. The start takes it, and the next start forgets it. If that start is refused, the pick stays on the select and goes with the next start, unless it is changed there first. Before Roomba+ 4.8 the select is the robot's stored setting, so the card offers no suction for a run.
 
@@ -57,7 +57,7 @@ A refused start stays in the dialog with the integration's reason, in your langu
 
 **Applies to:** rooms, on a robot on its dock, with Roomba+ 4.9 or later.
 
-Where the battery is below what the picked rooms need, the dialog says so — "Needs about 62 % battery, now 41 %" — and offers **Start: Now · When the battery covers it**. The need is the integration's: what each room took on its own in recent runs, with a margin. Where it does not know yet, or the battery is enough, the choice is not offered.
+Where the battery is below what the picked rooms need, the dialog says so — "Needs about 62 % battery, now 41 %" — and offers **Start: Now · When the battery covers it**. The need is the integration's: what each room took on its own in recent runs, with a margin. Where it does not know yet, or the battery is enough, the choice is not offered. Once chosen, it stays while you change the rooms; if the integration then cannot tell what they need, it refuses the start and says why, and you can choose **Now**.
 
 With **When the battery covers it**, the robot stays on its dock and Roomba+ starts the run once the battery reaches that level and the robot is ready, at the latest after two hours — then whatever the battery. The header says "Starts at 62 % battery — now 41 %" — once the battery is enough and only the robot is not ready yet, as between two rooms, "Starts as soon as the robot is ready" — names the rooms and when it starts at the latest, and **Cancel start** drops the waiting start; while the robot is busy with something else, a line under it says a start is waiting. A new start from the dialog replaces a waiting one; the dialog says so. If Roomba+ gives it up — the robot did not take the start — the header says so for ten minutes. → [The header](../reference/header.md)
 

@@ -39,15 +39,15 @@ import { diagnosticsData, diagnosticsMarkdown, renderDiagnostics } from './diagn
 import { isPureClickKey, clickReducer, ClickState, ClickPayload } from './click-reducers.js';
 import { t, resolveLang } from './i18n/index.js';
 import { planAction } from './action-plan.js';
-import { emptyDraft, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
+import { emptyDraft, started as draftStarted, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
   setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
-import { renderCleanDialog, CLEAN_RUN_OP, PlanView, waitOffered, precheck } from './dialogs/clean-dialog.js';
+import { renderCleanDialog, CLEAN_RUN_OP, PlanView, waitKept, precheck } from './dialogs/clean-dialog.js';
 import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, batteryRole, CleanOptionsRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
 import { callServiceWithResponse } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
 import { getMapView, setHiddenLayers, setMapZoom } from './map-view-store.js';
-import { attachZoom, panBy, zoomBy, zoomStyle, PAN_STEP, WHOLE_MAP, ZoomView, ZOOM_STEP } from './map-zoom.js';
+import { attachZoom, panBy, zoomBy, zoomStyle, PAN_STEP, WHOLE_MAP, settle, ZoomView, ZOOM_STEP } from './map-zoom.js';
 import { rememberedView, rememberView, HOUSEHOLD_VIEW } from './view-memory.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
@@ -1192,12 +1192,19 @@ class RoombaPlusCard extends HTMLElement {
 
   /** A double click is one tap, not a question and its answer. */
   private sameTap(): boolean { return Date.now() - this.armedAt < 500; }
+  /** When the clean dialog went, and which opening of it is the present one. */
+  private dialogClosedAt = 0;
+  private dialogNo = 0;
 
   private readonly handleDelegatedClick = (e: Event): void => {
     const target = e.target as Element | null;
     const hit = resolveClick(target);
     if (!hit) return;
     e.stopPropagation();
+    // The second click of a double click on Start: the dialog is gone, and it
+    // would press what lay under it, such as "Start full clean". Not for a
+    // key or a screen reader (detail 0).
+    if ((e as MouseEvent).detail > 0 && Date.now() - this.dialogClosedAt < 500) return;
     this.dispatchClick(hit.key, hit.el);
   };
 
@@ -1597,7 +1604,7 @@ class RoombaPlusCard extends HTMLElement {
         if (this.confirmTimer !== null) { clearTimeout(this.confirmTimer); this.confirmTimer = null; }
         this.confirmPending = null;
         this.resettingKey = key;
-        const entity = this.activeRobot;
+        const entity = this.activeRobot, dialogNo = this.dialogNo;
         void this.ops.run(`reset:${key}`, () => callService(this._hass, 'roomba_plus', service, { entity_id: entity }), {
           describeError: e => describeServiceError(this._hass, e),
         }).then(() => {
@@ -1606,7 +1613,7 @@ class RoombaPlusCard extends HTMLElement {
           const ok = this.ops.error()?.key !== `reset:${key}`;
           if (this.openPopover === key && ok) { this.openPopover = null; this.requestUpdate(); }
           // v3.2: a suggestion started from the clean dialog closes it.
-          if (ok && this.dialogOpen && (service === 'clean_overdue_rooms' || service === 'auto_clean_dirty_rooms')) this.closeDialog(true);
+          if (service === 'clean_overdue_rooms' || service === 'auto_clean_dirty_rooms') this.closeDialogIfOk(`reset:${key}`, dialogNo);
         });
         return;
       }
@@ -1630,8 +1637,9 @@ class RoombaPlusCard extends HTMLElement {
       case 'fav-id': {
         // v3.0 B4: favourites from the vacuum's `favorites` attribute, both
         // generations, started through the integration's service.
+        const dialogNo = this.dialogNo;
         void this.runService('favorite', 'roomba_plus', 'run_favorite', { entity_id: this.activeRobot, favorite_id: ds.favId! })
-          .then(() => this.closeDialogIfOk('favorite'));
+          .then(() => this.closeDialogIfOk('favorite', dialogNo));
         return;
       }
 
@@ -1785,11 +1793,13 @@ class RoombaPlusCard extends HTMLElement {
         this.runService(`press:${ds.pressEntity}`, 'button', 'press', { entity_id: ds.pressEntity! });
         return;
 
-      case 'fav-entity':
+      case 'fav-entity': {
         // A3 (v2.1.0): favourite routines — stateless button.press.
+        const dialogNo = this.dialogNo;
         void this.runService(`press:${ds.favEntity}`, 'button', 'press', { entity_id: ds.favEntity! })
-          .then(() => this.closeDialogIfOk(`press:${ds.favEntity}`));
+          .then(() => this.closeDialogIfOk(`press:${ds.favEntity}`, dialogNo));
         return;
+      }
 
       // Why?, Route and Map: a second tap closes; an answer that comes after
       // another mission was tapped or the day closed is dropped. The panel
@@ -1853,10 +1863,12 @@ class RoombaPlusCard extends HTMLElement {
       case 'open-clean':
         this.openDialog('rooms', this.root.querySelector('[data-action="open-clean"]'));
         return;
-      case 'repeat-last':
+      case 'repeat-last': {
+        const dialogNo = this.dialogNo;
         await this.runRepeatLast();
-        this.closeDialogIfOk('repeat-last');
+        this.closeDialogIfOk('repeat-last', dialogNo);
         return;
+      }
       case 'vacuum':         return this.runVacuumAction(plan.domain, plan.service, plan.action, plan.pulse);
       case 'noop':           return;
     }
@@ -1896,6 +1908,10 @@ class RoombaPlusCard extends HTMLElement {
   }
 
   private openDialog(tab: DialogTab, opener: Element | null): void {
+    // Without rooms to choose from, what there is to start comes first.
+    if (tab === 'rooms' && this.segs().segments.length === 0
+      && favoriteList(this._hass, this.robotName).length > 0) tab = 'favorites';
+    this.dialogNo++;
     this.dialogOpener = focusKey(opener);
     this.draft = setTab(this.draft, tab);
     this.dialogOpen = true;
@@ -1907,6 +1923,7 @@ class RoombaPlusCard extends HTMLElement {
   private closeDialog(restoreFocus: boolean): void {
     if (!this.dialogOpen) return;
     this.dialogOpen = false;
+    this.dialogClosedAt = Date.now();
     if (this.planTimer !== null) { clearTimeout(this.planTimer); this.planTimer = null; }
     const el = this.root?.querySelector?.('dialog.rpc-clean-dialog') as HTMLDialogElement | null;
     if (el?.open && typeof el.close === 'function') el.close();
@@ -1917,8 +1934,10 @@ class RoombaPlusCard extends HTMLElement {
     }
   }
 
-  private closeDialogIfOk(opKey: string): void {
-    if (this.dialogOpen && this.ops.error()?.key !== opKey) this.closeDialog(true);
+  /** After what was started from the dialog — unless that dialog is gone and
+   *  another one is open now (a slow answer, perhaps another robot's). */
+  private closeDialogIfOk(opKey: string, dialogNo: number): void {
+    if (this.dialogOpen && this.dialogNo === dialogNo && this.ops.error()?.key !== opKey) this.closeDialog(true);
   }
 
   /** v3.2 (U15): the map frame's width decides which labels fit. Measured
@@ -1940,6 +1959,7 @@ class RoombaPlusCard extends HTMLElement {
    *  false) only the content moves; then the card draws again, for the
    *  labels that fit now, and keeps the excerpt in this browser. */
   private setZoom(map: string, view: ZoomView, done: boolean): void {
+    if (done) view = settle(view);
     this.zoomOf(map);
     this.zoomByRobot.get(this.activeRobot)!.set(map, view);
     for (const frame of this.zoomFrames.keys()) {
@@ -1958,12 +1978,15 @@ class RoombaPlusCard extends HTMLElement {
   private keepZoom(): void {
     const u = this.zoomUnkept;
     this.zoomUnkept = null;
-    if (u) setMapZoom(u.robot, u.map, u.view);
+    if (u) setMapZoom(u.robot, u.map, settle(u.view));
   }
 
   /** Gestures on the maps drawn now. A frame that shows another map after an
    *  update keeps its listeners: they ask which map it is. */
   private syncZoom(): void {
+    // A render that was still due when the card was removed: nothing would
+    // take the listeners off again. connectedCallback draws anew.
+    if (!this.isConnected) return;
     const frames = new Set(this.root.querySelectorAll<HTMLElement>('[data-map-frame]'));
     for (const [frame, off] of this.zoomFrames) {
       if (!frames.has(frame)) { off(); this.zoomFrames.delete(frame); this.keepZoom(); }
@@ -2038,6 +2061,7 @@ class RoombaPlusCard extends HTMLElement {
       overdue: this.overdueRooms(),
       hasSuggestions: caps.hasRoomsOverdue,
       plan: this.plan,
+      hideRooms: this.config.show_rooms === false,
       battery: batteryRole(this._hass, this.robotName, R)?.level ?? null,
       docked: this._hass.states[this.activeRobot]?.state === 'docked',
       notReadyText: readiness.notReady ? formatState(this._hass, readiness.notReady.entityId, readiness.notReady.slug) : null,
@@ -2104,12 +2128,12 @@ class RoombaPlusCard extends HTMLElement {
     const draft = { ...this.draft, options: forRun(this.draft.options, run) };
     // I33: from Roomba+ 4.9.0b5 the suction goes with the start (see request).
     const withStart = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0;
-    // I34: wait for the battery only where the dialog offers it now.
-    const waitFor = !!draft.options.waitBattery && waitOffered({
+    // I34: only `clean_room` waits for the battery (the dialog offers it there).
+    const waitFor = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms)?.service === 'clean_room' && waitKept({
       plan: this.plan, battery: batteryRole(this._hass, this.robotName)?.level ?? null,
       readiness: readinessRole(this._hass, this.robotName),
       docked: this._hass.states[this.activeRobot]?.state === 'docked',
-    }) !== null;
+    }, !!draft.options.waitBattery);
     const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart, waitFor);
     if (!req) return;
     // v3.4 b4 (#67): otherwise the suction is a pick the next start carries.
@@ -2119,6 +2143,7 @@ class RoombaPlusCard extends HTMLElement {
     const entity = this.activeRobot;
     const before = this._hass.states[entity];
     const startedAt = Date.now();
+    const dialogNo = this.dialogNo;
     const ok = await this.ops.run(CLEAN_RUN_OP, async () => {
       if (suction) await callService(this._hass, 'select', 'select_option', { entity_id: suction.id, option: suction.option });
       await callService(this._hass, 'roomba_plus', req.service, req.data);
@@ -2134,8 +2159,11 @@ class RoombaPlusCard extends HTMLElement {
         });
         this.advanceRuns();
       }
-      this.draft = draftClear(this.draft);
-      this.closeDialog(false);
+      this.draft = draftStarted(this.draft, draft.picked);
+      // Rooms tapped meanwhile are another run: they stay, and so does the
+      // dialog, as does one opened since.
+      if (this.draft.picked.length === 0 && this.dialogNo === dialogNo) this.closeDialog(false);
+      else this.schedulePlan();
       this.requestUpdate();
     }
   }
