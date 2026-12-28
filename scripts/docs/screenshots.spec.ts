@@ -67,6 +67,8 @@ interface Scene extends DemoOptions {
   robot900?: Variant900;
   /** v3.4 b3: the integration's `/schedules` answer (Roomba+ 4.9). */
   schedules?: unknown;
+  /** v3.5: the last run left the living room out (Roomba+ 4.9.1). */
+  leftOut?: boolean;
 }
 
 async function open(page: Page, sc: Scene): Promise<void> {
@@ -82,8 +84,9 @@ async function open(page: Page, sc: Scene): Promise<void> {
   await page.addScriptTag({ content: HA_ICON });
   await page.addScriptTag({ content: readFileSync(BUNDLE, 'utf-8'), type: 'module' });
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
-  const rows: Row[] = sc.robot900 ? classic900Rows(sc.robot900)
+  const all: Row[] = sc.robot900 ? classic900Rows(sc.robot900)
     : [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
+  const rows = sc.leftOut ? all.map(leaveOut) : all;
   await page.evaluate(({ rows, days, records, household, hazards, events, primeEvents, config, schedules }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
@@ -99,7 +102,7 @@ async function open(page: Page, sc: Scene): Promise<void> {
       config: { unit_system: { length: 'km' }, version: '2026.11.0', time_zone: 'Europe/Berlin' },
       callService: async () => undefined,
       callWS: async (m: { type: string; service?: string; entity_id?: string }) => {
-        if (m.type === 'manifest/get') return { version: '4.9.1b7' };
+        if (m.type === 'manifest/get') return { version: '4.9.1' };
         if (m.type === 'call_service' && m.service === 'plan_clean') {
           return { context: {}, response: { total_sec: 1680, end: new Date(Date.now() + 1680e3).toISOString(), rooms_without_estimate: [] } };
         }
@@ -124,8 +127,20 @@ async function open(page: Page, sc: Scene): Promise<void> {
   await page.waitForTimeout(400);       // history loads, the map is measured and drawn again
 }
 
+const leaveOut = (r: Row): Row => r[0] !== 'sensor.downstairs_last_mission_summary' ? r
+  : [r[0], r[1], r[2], { ...r[3], mission_id: 'c_2', duration_min: 34, area_sqft: 330, cleaned_rooms: ['Kitchen', 'Hallway'],
+      room_coverage: { Kitchen: 0.94, Hallway: 0.88 }, rooms_to_retry: ['Living room'] }];
+
 const card = (page: Page) => page.locator('roomba-plus-card');
 const shotCard = (page: Page, name: string) => page.locator('#host').screenshot({ path: join(OUT, `${name}.png`) });
+/** A part of the card, as wide as the card and with some room around it. */
+const shotPart = async (page: Page, sel: string, name: string) => {
+  await page.evaluate(() => (document.querySelector('roomba-plus-card')!.shadowRoot!.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(200);
+  const part = (await card(page).locator(sel).boundingBox())!, host = (await page.locator('#host').boundingBox())!;
+  await page.screenshot({ path: join(OUT, `${name}.png`), animations: 'disabled', clip: { x: host.x, y: part.y - 12, width: host.width, height: part.height + 24 } });
+};
 const shotPage = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) });
 
 test.use({ deviceScaleFactor: 2 });
@@ -196,6 +211,12 @@ test('history tab', async ({ page }) => {
   await shotCard(page, 'history');
 });
 
+test('history tab, a room left out', async ({ page }) => {
+  await open(page, { leftOut: true, config: { default_tab: 'history' } });
+  await card(page).locator('[data-retry-rooms]').waitFor();
+  await shotCard(page, 'history-left-out');
+});
+
 // v3.5: the day the robot got stuck, with its rooms and buttons.
 test('history tab, a day', async ({ page }) => {
   await open(page, { config: { default_tab: 'history' } });
@@ -232,6 +253,25 @@ test('plan tab, Prime', async ({ page }) => {
   await open(page, { robots: 'two', config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
   await card(page).locator('.rpc-plan-list').waitFor();
   await shotCard(page, 'plan-prime');
+});
+
+test('plan tab, two cleanings on one day', async ({ page }) => {
+  const plans = legacySchedules() as { limits: object };
+  await open(page, { config: { default_tab: 'plan' },
+    schedules: { ...plans, format: 'classic_rooms', limits: { ...plans.limits, enabled: true, same_day_gap_h: 3 } } });
+  await card(page).locator('[data-plan-new]').click();
+  await card(page).locator('[data-plan-time]').fill('15:00');
+  await card(page).locator('[data-plan-time]').blur();
+  await card(page).locator('[data-plan-day="mon"]').click();
+  await card(page).locator('[data-plan-same-day="keep"][aria-pressed="true"]').waitFor();
+  await shotPart(page, '.rpc-plan-editor', 'plan-same-day');
+});
+
+test('plan tab, quiet hours being changed', async ({ page }) => {
+  await open(page, { robots: 'two', schedules: primeSchedules(),
+    config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
+  await card(page).locator('[data-quiet-edit]').click();
+  await shotPart(page, '.rpc-plan-quiet-block', 'quiet-hours');
 });
 
 test('settings tab with menus', async ({ page }) => {

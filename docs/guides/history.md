@@ -14,6 +14,8 @@ At the top of the **History** tab: when the robot last ran and what came of it �
 
 **Rooms it left out.** **Applies to:** robots that clean rooms, with Roomba+ 4.9.1 or later. The card lists the rooms the run skipped or did not reach and, while the robot rests, offers to clean just those — "Clean Bedroom now" — in the order you had asked for. A day's missions name them too, without the button. Where Roomba+ does not know, the card says nothing; on a Classic robot with an iRobot account that can change some minutes after the run, when iRobot's report is in. What stops or warns before a start is said there as in the clean dialog.
 
+<img src="../images/history-left-out.png" alt="The last run with a room left out: Cleaned 2 rooms in 34 min, bars for Kitchen 94 % and Hallway 88 %, Left out: Living room, and the button Clean Living room now" width="420">
+
 When more than one mission ran today, a line under it sums up the day: "Today: 3 missions · 58 m² · stuck 1×".
 
 ## The calendar
