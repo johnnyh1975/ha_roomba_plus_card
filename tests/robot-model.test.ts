@@ -481,8 +481,9 @@ describe('segmentsRole', () => {
 
   it('a floor chosen in Roomba+ while the robot was last seen on another: its rooms are offered', () => {
     const r = segmentsRole(primeCombo([['select.combo_prime_zone_select', 'prime_zone_select', 'Bath', {
-      options: ['Bath'], segment_type: { Bath: 'room' }, segment_map: { Bath: 'Upstairs' }, robot_on_map: 'Ground', segment_id: { Bath: 'u/1' } }]]), 'combo');
-    expect(r.segments.map(s => s.name)).toEqual(['Bath']);
+      // The rug: a zone whose floor Roomba+ does not know.
+      options: ['Bath', 'Rug'], segment_type: { Bath: 'room', Rug: 'zone' }, segment_map: { Bath: 'Upstairs' }, robot_on_map: 'Ground', segment_id: { Bath: 'u/1', Rug: 'zid_7' } }]]), 'combo');
+    expect(r.segments.map(s => s.name)).toEqual(['Bath', 'Rug']);
   });
 
   it('a room really called "Hall (Ground)" keeps its name', () => {
