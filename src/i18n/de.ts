@@ -437,7 +437,7 @@ export const de: TranslationDict = {
   'plan.days': 'Tage',
   'plan.active': 'Aktiv',
   'plan.onePerDay': 'Ein Lauf pro Tag: Ein Tag, der schon einen hat, bekommt stattdessen diese Uhrzeit.',
-  'plan.replaces': 'Von anderen Plänen übernommen: {days}',
+  'plan.replaces': 'Entfällt in anderen Plänen: {days}',
   'plan.save': 'Speichern',
   'plan.replaceSave': 'Ersetzen und speichern',
   'plan.cancel': 'Abbrechen',

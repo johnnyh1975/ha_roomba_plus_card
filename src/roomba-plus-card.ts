@@ -20,7 +20,7 @@ import { applyPrimarySurface } from './theme-contrast.js';
 import { resolveLook } from './look.js';
 import { maintenanceItems, todoItems } from './maintenance.js';
 import { careAttentionCount, doneKey, snoozeKey } from './zones/care-zone.js';
-import { renderAlertZone, collectAlerts } from './zones/alert-zone.js';
+import { renderAlertZone, visibleNotes } from './zones/alert-zone.js';
 import { renderHouseholdZone } from './zones/household-zone.js';
 import type { OpenPanels, PanelPlace, RetryState } from './zones/mission-view.js';
 import { renderHeader, HEADER_OPS } from './header.js';
@@ -1003,17 +1003,22 @@ class RoombaPlusCard extends HTMLElement {
     // conditions that are no alert (a low health score, rooms overdue).
     const segs = this.segs();
     // v3.3 (M1): what Care has to do — the integration's due entries and an
-    // obstacle review waiting — plus the Care alerts that are no
-    // maintenance (bin, navigation, skipped cleans, layout change).
+    // obstacle review waiting — plus the notes at its top.
     const maintItems = maintenanceItems(this._hass, this.robotName);
-    // Review F3: a full or missing bin is one thing to do — the integration
-    // lists it as "Check bin" too; the note does not count a second time.
-    const binInTodo = todoItems(maintItems).some(i => i.part === 'bin');
-    const careAlerts = collectAlerts(this._hass, caps, this.robotName)
-      .filter(a => a.category === 'health' && !(binInTodo && a.about === 'bin')).length;
-    const careTodo = careAttentionCount(this._hass, this.robotName, maintItems, Date.now(), this.config.show_alerts !== false);
-    const careBadge = careTodo > 0 || healthTabHasBadge(this._hass, caps, this.robotName);
-    const attentionCount = Math.max(careAlerts + careTodo, careBadge ? 1 : 0);
+    // Only what the tab shows counts: its notes (`show_alerts`) and the rest
+    // of it (`show_health`).
+    const withNotes = this.config.show_alerts !== false;
+    const withCare  = this.config.show_health !== false;
+    const todo = withCare ? todoItems(maintItems) : [];
+    // Review F3: a full or missing bin and a robot error are one thing to
+    // do — the integration lists them as a check too; the note does not
+    // count a second time.
+    const careNotes = visibleNotes(this._hass, this.config, caps, this.robotName)
+      .filter(a => !(a.about === 'bin' && todo.some(i => i.part === 'bin'))
+        && !(a.about === 'error' && todo.some(i => i.error !== null))).length;
+    const careTodo = withCare ? careAttentionCount(this._hass, this.robotName, maintItems, Date.now(), withNotes) : 0;
+    const careBadge = careNotes + careTodo > 0 || (withCare && healthTabHasBadge(this._hass, caps, this.robotName, withNotes));
+    const attentionCount = Math.max(careNotes + careTodo, careBadge ? 1 : 0);
     const header = renderHeader({
       hass: this._hass, config: this.config, caps,
       robotName: this.robotName,
@@ -1036,7 +1041,7 @@ class RoombaPlusCard extends HTMLElement {
 
     const badges = {
       health:  careBadge,
-      history: historyTabHasBadge(this._hass, caps, this.robotName),
+      history: withNotes && historyTabHasBadge(this._hass, caps, this.robotName),
     };
     // v3.0 A5: a wide card shows the map in its own column.
     const twoCol   = this.wide && this.viewMode !== 'household' && tabs.some(tb => tb.id === 'map');
@@ -1204,9 +1209,21 @@ class RoombaPlusCard extends HTMLElement {
     // The second click of a double click on Start: the dialog is gone, and it
     // would press what lay under it, such as "Start full clean". Not for a
     // key or a screen reader (detail 0).
-    if ((e as MouseEvent).detail > 0 && Date.now() - this.dialogClosedAt < 500) return;
+    const { detail, clientX: x, clientY: y } = e as MouseEvent;
+    const t0 = Date.now();
+    if (detail > 0 && t0 - this.dialogClosedAt < 500) return;
+    // The same for anything else that changed under the pointer: where
+    // "Cancel" of a waiting start was, "Start full clean" is now.
+    if (detail > 0) {
+      const id = focusKey(hit.el) ?? hit.key;
+      const last = this.lastClick;
+      if (last && t0 - last.t < 500 && last.id !== id && Math.hypot(x - last.x, y - last.y) < 10) return;
+      this.lastClick = { t: t0, x, y, id };
+    }
     this.dispatchClick(hit.key, hit.el);
   };
+  /** The last click that counted: when, where and on which control. */
+  private lastClick: { t: number; x: number; y: number; id: string } | null = null;
 
   /** b4 (review #8): the plan's name as it is typed, so Save knows of it
    *  before the field loses focus. Only the draft — no render needed for
@@ -1915,6 +1932,9 @@ class RoombaPlusCard extends HTMLElement {
     this.dialogOpener = focusKey(opener);
     this.draft = setTab(this.draft, tab);
     this.dialogOpen = true;
+    // The finish time counts from now: ask again, also for the same rooms.
+    this.plan = null;
+    this.planKey = '';
     this.schedulePlan();
     this.requestUpdate();
   }

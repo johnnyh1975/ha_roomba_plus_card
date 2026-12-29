@@ -537,6 +537,7 @@ export const STYLES = `
     background: rgba(220,38,38,.07); border: 1px solid rgba(220,38,38,.2);
     border-radius: 8px; padding: 10px 12px;
   }
+  .rpc-alert-box + .rpc-alert-box { margin-top: 8px; }
   .rpc-alert-icon    { font-size: var(--rpc-fs-l); flex-shrink: 0; line-height: 1.4; }
   .rpc-alert-text    { font-size: var(--rpc-fs-m); font-weight: 500; }
   .rpc-alert-sub     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }

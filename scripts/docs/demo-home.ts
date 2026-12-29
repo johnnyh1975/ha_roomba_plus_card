@@ -141,6 +141,7 @@ export function classicRows(o: DemoOptions = {}): Row[] {
     ['binary_sensor.downstairs_bin_full', 'bin_full', 'off'],
     ['sensor.downstairs_filter_remaining_hours', 'filter_remaining_hours', '38', { threshold_hours: 150, max_hours: 150 }],
     ['sensor.downstairs_brush_remaining_hours', 'brush_remaining_hours', '212', { threshold_hours: 300, max_hours: 300 }],
+    ['sensor.downstairs_part_edge_brush', 'part_edge_brush', '90'],
     // v3.3: the integration's maintenance model, as sensor.*_maintenance_status carries it.
     ['sensor.downstairs_maintenance_status', 'maintenance_status', 'due', { items: maintenanceItems() }],
     ['sensor.downstairs_mop_pad', 'mop_pad', 'reusable'],
@@ -271,11 +272,11 @@ export function missionRecords(): Record<string, unknown>[] {
   const at = (daysAgo: number, h: number) => new Date(lastStart().getTime() - (daysAgo - 1) * 86400e3 + (h - 7.5) * 3600e3).toISOString();
   return [
     { ...base, id: 'c_1', n_mssn: 301, started_at: at(9, 7.5), duration_min: 18, area_sqft: 150, result: 'stuck', initiator: 'schedule',
-      room_coverage: { Kitchen: 0.52, Hallway: 0.9 }, wifi_signal: [0, 1, 4, 6, 2], alignment_confidence: 0.8 },
+      room_coverage: { Kitchen: 0.52, Hallway: 0.9 }, wifi_signal: [2, 6, 4, 1, 0], alignment_confidence: 0.8 },
     { ...base, id: 'c_3', n_mssn: 302, started_at: at(9, 9), duration_min: 26, area_sqft: 270, result: 'completed', initiator: 'manual', evacuations: 0,
-      room_coverage: { Kitchen: 0.93 }, wifi_signal: [0, 0, 5, 6, 1] },
+      room_coverage: { Kitchen: 0.93 }, wifi_signal: [1, 6, 5, 0, 0] },
     { ...base, id: 'c_2', n_mssn: 310, started_at: at(1, 7.5), duration_min: 47, area_sqft: 495, result: 'completed', initiator: 'schedule',
-      room_coverage: LAST.rooms, wifi_signal: [0, 0, 3, 8, 2] },
+      room_coverage: LAST.rooms, wifi_signal: [2, 8, 3, 0, 0] },
   ];
 }
 

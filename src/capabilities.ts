@@ -2,7 +2,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities, MissionRecord, DaySummary
 import { robot } from './registry.js';
 import { zoneSelectId, trackerId, mapImageId, roomsOverdueId } from './entity-ids.js';
 import { favoriteList } from './favorites.js';
-import { roomsRole } from './robot-model.js';
+import { isMopRobot, roomsRole } from './robot-model.js';
 import { roomsMapUsable } from './zones/map-zone.js';
 
 /**
@@ -56,7 +56,7 @@ export function detectCapabilities(
     hasProblemZone:   e('problem_zone'),
     hasLifetimeArea:  e('cleaning_analytics_30d'),  // SC1 (v2.7.0): was recent_area_30d
     hasWearRate:      e('filter_wear_rate'),
-    isMop:            hasPad && !hasBrush,
+    isMop:            isMopRobot(R),
     hasMissionActive: b('mission_active'),
     hasMissionPhase:  e('phase'),
     // v1.3 / integration v2.1+

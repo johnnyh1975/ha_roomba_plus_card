@@ -26,8 +26,10 @@ The card runs in your browser, inside Home Assistant's frontend.
   other servers; its icons and texts are in the one file HACS installs.
 - **Links only when you tap them**: Roomba+'s care guide (served by your
   Home Assistant) and, for a robot error, iRobot's help article.
-- **In your browser** it keeps which map layers you switched on, per card
-  (`localStorage`). Nothing else, and nothing leaves the browser.
+- **In your browser** (`localStorage`) it keeps, per robot, which map layers you
+  switched off and the part of each map you last zoomed to, and the robot
+  you last chose on a card with several. Nothing else, and nothing leaves
+  the browser.
 
 The same in machine-readable form: [`disclosure.yaml`](disclosure.yaml)
 ([Barkley's format](https://ha-barkley.github.io/disclosure/)).

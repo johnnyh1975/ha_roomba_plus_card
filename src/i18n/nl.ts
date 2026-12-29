@@ -433,7 +433,7 @@ export const nl: TranslationDict = {
   'plan.days': 'Dagen',
   'plan.active': 'Actief',
   'plan.onePerDay': 'Eén beurt per dag: een dag die er al een heeft, krijgt in plaats daarvan deze tijd.',
-  'plan.replaces': 'Overgenomen van andere planningen: {days}',
+  'plan.replaces': 'Vervalt in andere planningen: {days}',
   'plan.save': 'Opslaan',
   'plan.replaceSave': 'Vervangen en opslaan',
   'plan.cancel': 'Annuleren',

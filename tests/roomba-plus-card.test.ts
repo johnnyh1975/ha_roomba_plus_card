@@ -705,6 +705,29 @@ describe('clean dialog in the card (v3.2)', () => {
     expect(q(el, '.rpc-clean-plan')?.textContent).toContain('25 min');
   });
 
+  it('opened again later, the dialog asks for the finish time anew', async () => {
+    vi.useFakeTimers();
+    const { hass } = recording();
+    hass.services = { roomba_plus: { plan_clean: {} } };
+    let asked = 0;
+    hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+      ? { context: {}, response: { total_sec: 60 * ++asked * 10, end: null, rooms_without_estimate: [] } }
+      : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg)) as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q(el, '.rpc-clean-plan')?.textContent).toContain('10 min');
+    el.closeDialog(false);
+    await vi.advanceTimersByTimeAsync(5 * 3600e3);
+    el.openDialog('rooms', null);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(q(el, '.rpc-clean-plan')?.textContent ?? '').not.toContain('10 min');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(asked).toBe(2);
+    expect(q(el, '.rpc-clean-plan')?.textContent).toContain('20 min');
+  });
+
   it('I34: "when the battery covers it" sends min_battery auto and starts no run in the header', async () => {
     vi.useFakeTimers();
     const { hass, calls } = recording();
@@ -1116,6 +1139,42 @@ describe('Care counts in the header (3.3, M1)', () => {
     await flush(10);
     expect(el.shadowRoot!.querySelector('[data-attention]')).toBeNull();
     expect(el.shadowRoot!.innerHTML).not.toContain('rpc-care-note');
+  });
+  const three = { 'binary_sensor.a_bin_full': st('on'), 'sensor.a_nav_quality': st('40'), 'sensor.a_consecutive_clean_skips': st('3') };
+  const care = async (states: Parameters<typeof makeHass>[0], config = {}) => {
+    const hass = makeHass({ 'vacuum.a': st('docked', { friendly_name: 'A' }), ...states });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false, default_tab: 'health', ...config }, hass);
+    await flush(10);
+    const all = (s: string) => [...el.shadowRoot!.querySelectorAll(s)];
+    return {
+      chip: Number(/\d+/.exec(all('[data-attention]')[0]?.textContent ?? '0')![0]),
+      notes: all('.rpc-alert-text').map(e => e.textContent!.trim()),
+      dots: ['health', 'history'].filter(id => /notes/i.test(all(`[data-tab="${id}"]`)[0]?.getAttribute('aria-label') ?? '')),
+      panel: all('#rpc-tab-panel')[0]?.textContent?.trim() ?? '',
+    };
+  };
+  it('the ⚠ counts the notes Care shows, all of them, also beside an error', async () => {
+    const calm = await care(three);
+    expect([calm.chip, calm.notes.length]).toEqual([3, 3]);
+    const err = await care({ ...three, 'vacuum.a': st('error', { friendly_name: 'A', error_code: 2 }), 'binary_sensor.a_error': st('on') });
+    expect([err.chip, err.notes.length]).toEqual([4, 4]);
+    expect(err.notes[0]).toMatch(/error/i);
+    expect((await care({ 'sensor.a_wifi_health': st('80', { weakest_bucket_observed: 1 }) }))).toMatchObject({ chip: 1, notes: [expect.stringMatching(/Wi-Fi/)] });
+  });
+  it('an error To do lists as a check too counts once', async () => {
+    const r = await care({ 'vacuum.a': st('error', { friendly_name: 'A', error_code: 2 }), 'binary_sensor.a_error': st('on'),
+      'sensor.a_maintenance_status': st('overdue', { items: [{ ...binCheck, id: 'check.main_brush', part: 'main_brush', error: 2, reason: null }] }) });
+    expect([r.chip, r.notes.length]).toEqual([1, 1]);
+  });
+  it('what the options hide is not counted and has no dot', async () => {
+    const wifi = { 'sensor.a_wifi_health': st('80', { weakest_bucket_observed: 1 }) };
+    expect(await care({ ...three, ...wifi }, { show_alerts: false })).toMatchObject({ chip: 0, notes: [], dots: [] });
+    const { ITEMS } = await import('./fixtures/maintenance');
+    expect(await care({ 'sensor.a_maintenance_status': st('overdue', { items: ITEMS }), 'sensor.a_robot_health_score': st('30') },
+      { show_health: false })).toMatchObject({ chip: 0, dots: [], panel: '' });
+    expect(await care({ ...three, 'sensor.a_maintenance_status': st('overdue', { items: ITEMS }) }, { show_health: false }))
+      .toMatchObject({ chip: 3, notes: [expect.anything(), expect.anything(), expect.anything()] });
   });
   it('F10: "Later" opens its two choices, a choice sends and closes them', async () => {
     const { ITEMS } = await import('./fixtures/maintenance');
@@ -1643,6 +1702,33 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { entity_id: 'vacuum.r', schedule_id: 'sat', enabled: true } });
+    });
+
+    it('classic_rooms from Roomba+ 4.9.3 (`limits.rooms`): rooms are shown, not changed, and stay with a new time', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { confirmed: true, time: '09:00', days: ['sat'], ids: ['sat'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'classic_rooms', can_create: true,
+        limits: { one_per_day: true, same_day_gap_h: 3, rooms: true, frequency: ['weekly'], name: false, pad_wetness: false, enabled: true },
+        schedules: [{ id: 'sat', enabled: true, days: ['sat'], time: '10:00', rooms: [{ id: 'm/1', name: 'Kitchen', kind: 'room' }] }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.r', default_tab: 'plan' }, hass);
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('[data-plan-edit]')!.textContent).toContain('Kitchen');
+      click(el, 'plan-new', 'data-plan-new');
+      await flush();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')!.textContent).not.toContain('cleans what one of your plans cleans');
+      click(el, 'plan-cancel', 'data-plan-cancel');
+      await flush();
+      click(el, 'plan-edit', 'data-plan-edit', 'sat');
+      await flush();
+      expect(el.shadowRoot!.querySelector('[data-plan-room]')).toBeNull();
+      el.planDraft = { ...el.planDraft!, time: '09:00' };
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { schedule_id: 'sat', time: '09:00:00' } });
+      expect(Object.keys(calls[0].service_data as object)).not.toContain('rooms');
     });
 
     it('review #3: with a second Prime robot in Home Assistant a Prime robot\'s plans are only shown', async () => {

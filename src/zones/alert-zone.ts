@@ -20,7 +20,7 @@ interface Alert {
   subtext?: string;
   category: AlertCategory;
   /** v3.3: what the note is about, where the To-do list can say the same. */
-  about?: 'bin';
+  about?: 'bin' | 'error';
   /** v3.3: a further line (an error's what-to-do). */
   action?: string;
   /** v3.3: iRobot's help article for an error, https only. */
@@ -80,6 +80,7 @@ export function collectAlerts(
       action: action ? action : undefined,
       helpUrl: e.helpUrl ?? undefined,
       category: 'none',
+      about: 'error',
     });
   }
 
@@ -209,10 +210,19 @@ export function hasAlertForTab(
   return collectAlerts(hass, caps, robotName).some(a => a.category === tab);
 }
 
+/** The notes the Care tab shows, the most important first. The header's ⚠
+ *  counts this list, so it never says more than the tab does. */
+export function visibleNotes(
+  hass: HomeAssistant, config: CardConfig, caps: RobotCapabilities, robotName: string,
+): Alert[] {
+  if (config.show_alerts === false) return [];
+  return collectAlerts(hass, caps, robotName).sort((a, b) => a.priority - b.priority);
+}
+
 /**
- * The most important note, or null when there is none — no hidden element,
- * which would draw the line between zones. The card keeps the last one for
- * 100 ms, so a note does not flap (see the root card).
+ * The notes, or null when there is none — no hidden element, which would
+ * draw the line between zones. The card keeps the last ones for 100 ms, so
+ * a note does not flap (see the root card).
  */
 export function renderAlertZone(
   hass: HomeAssistant,
@@ -220,20 +230,18 @@ export function renderAlertZone(
   caps: RobotCapabilities,
   robotName: string,
 ): TemplateResult | null {
-  if (config.show_alerts === false) return null;
-  const alerts = collectAlerts(hass, caps, robotName);
-  if (alerts.length === 0) return null;
-  const top = alerts.sort((a, b) => a.priority - b.priority)[0];
+  const notes = visibleNotes(hass, config, caps, robotName);
+  if (notes.length === 0) return null;
   return html`
-    <div class="rpc-zone rpc-zone5">
-      <div class="rpc-alert-box" role="status">
+    <div class="rpc-zone rpc-zone5" role="status">
+      ${notes.map(note => html`<div class="rpc-alert-box">
         <span class="rpc-alert-icon" aria-hidden="true">⚠️</span>
         <div class="rpc-alert-content">
-          <div class="rpc-alert-text">${top.text}</div>
-          ${top.subtext ? html`<div class="rpc-alert-sub">${top.subtext}</div>` : nothing}
-          ${top.action ? html`<div class="rpc-alert-sub">${top.action}</div>` : nothing}
-          ${top.helpUrl ? html`<a class="rpc-alert-link" href=${top.helpUrl} target="_blank" rel="noopener noreferrer">${t(resolveLang(hass.language), 'care.irobotHelp')}</a>` : nothing}
+          <div class="rpc-alert-text">${note.text}</div>
+          ${note.subtext ? html`<div class="rpc-alert-sub">${note.subtext}</div>` : nothing}
+          ${note.action ? html`<div class="rpc-alert-sub">${note.action}</div>` : nothing}
+          ${note.helpUrl ? html`<a class="rpc-alert-link" href=${note.helpUrl} target="_blank" rel="noopener noreferrer">${t(resolveLang(hass.language), 'care.irobotHelp')}</a>` : nothing}
         </div>
-      </div>
+      </div>`)}
     </div>`;
 }

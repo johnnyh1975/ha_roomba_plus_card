@@ -504,6 +504,42 @@ test('a double click on the dialog\'s Start does not press what lies under it', 
   expect(calls).toEqual(['clean_room']);
 });
 
+/** Two clicks at one spot, `gap` ms apart, as the second of a double click. */
+async function twice(page: Page, selector: string, gap: number): Promise<string[]> {
+  const b = (await page.locator(`roomba-plus-card ${selector}`).first().boundingBox())!;
+  await page.evaluate(() => { (window as any).__calls = []; });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(gap);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(100);
+  return page.evaluate(() => (window as any).__calls.map((c: any) => c[1]));
+}
+
+test('a double click on Cancel of a waiting start does not start a full clean; a click after a pause does', async ({ page }) => {
+  await openCard(page);
+  const wait = () => page.evaluate(() => {
+    let n = Date.now();                  // the card looks at last_updated
+    const w = window as any, el = document.querySelector('roomba-plus-card') as any;
+    const set = (waiting_start: unknown) => {
+      const v = w.__hass.states['vacuum.i7'];
+      w.__hass = { ...w.__hass, states: { ...w.__hass.states, 'vacuum.i7': { ...v, last_updated: `t${++n}`, attributes: { ...v.attributes, waiting_start } } } };
+      el.hass = w.__hass;
+    };
+    w.__hass.callService = async (...a: unknown[]) => { w.__calls.push(a); if (a[1] === 'cancel_waiting_start') set(null); };
+    set({ waiting_for: 'battery', needed_battery: 95, rooms: ['Kitchen'], until: null });
+  });
+  await wait();
+  await expect(page.locator('[data-action="cancel-waiting"]')).toBeVisible();
+  expect(await twice(page, '[data-action="cancel-waiting"]', 200)).toEqual(['cancel_waiting_start']);
+  await page.waitForTimeout(600);
+  await wait();
+  await expect(page.locator('[data-action="cancel-waiting"]')).toBeVisible();
+  expect(await twice(page, '[data-action="cancel-waiting"]', 700)).toEqual(['cancel_waiting_start', 'start']);
+});
+
 /** Shift + Tab from the zoom buttons back to a room, with the real key. Not
  *  after a mouse click on a button: WebKit then finds the way back to that
  *  same button, on any page, when the button holds an element. */

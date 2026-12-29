@@ -149,24 +149,11 @@ describe('renderSparkline()', () => {
 });
 
 describe('normalisedWifiPct()', () => {
-  // v2.0.1 bug fix (found via screenshot review, confirmed against
-  // integration source): the 5-element case is a COUNT histogram
-  // (sensor.py: "wlBars is a 5-element histogram (index = signal bucket,
-  // value = count)"), NOT already-computed percentages. The previous
-  // version of this test asserted pass-through behaviour that only
-  // "happened to work" because its fixture's counts summed to exactly
-  // 100 — a coincidence that masked the bug rather than testing for it.
-  it('5-element histogram: normalises counts to % of total reading count', () => {
-    // counts [0,1,1,0,3] sum to 5, not 100 — this is the case that exposes
-    // the bug: pass-through would wrongly return [0,1,1,0,3] (≈0%/1%/1%/0%/3%)
-    expect(normalisedWifiPct([0, 1, 1, 0, 3])).toEqual([0, 20, 20, 0, 60]);
-  });
-
-  it('5-element histogram: a fixture that sums to 100 is numerically identical to pass-through (regression coincidence guard)', () => {
-    // Retained to document the lucky-coincidence case from the original
-    // (buggy) test — both formulas agree only because this fixture's
-    // counts sum to exactly 100.
-    expect(normalisedWifiPct([0, 35, 65, 0, 0])).toEqual([0, 35, 65, 0, 0]);
+  // Five values are a histogram, strongest first (integration docs/API.md,
+  // `wifi_signal`: the share at 4, 3, 2, 1 and 0 bars); drawn weakest first.
+  it('5-element histogram: % of all readings, from the weakest to the strongest', () => {
+    expect(normalisedWifiPct([3, 1, 1, 0, 0])).toEqual([0, 0, 20, 20, 60]);
+    expect(normalisedWifiPct([0, 35, 65, 0, 0])).toEqual([0, 0, 65, 35, 0]);
   });
 
   it('5-element histogram with all-zero input: returns all zeros, not NaN from a 0/0 division', () => {
@@ -193,17 +180,13 @@ describe('normalisedWifiPct()', () => {
 // ── v2.0.1: weighted-mean signal quality from the count histogram ───────────
 describe('wifiQualityFromHistogram()', () => {
   it('matches the integration\'s own per-mission formula for a known distribution', () => {
-    // weighted mean = (0*0 + 1*1 + 2*1 + 3*0 + 4*3) / 5 = (0+1+2+0+12)/5 = 3.0
-    // quality% = 3.0 / 4 * 100 = 75.0
-    expect(wifiQualityFromHistogram([0, 1, 1, 0, 3])).toBe(75);
+    // mean bars = (4*0 + 3*1 + 2*1 + 1*0 + 0*3) / 5 = 1; 1 / 4 = 25 %
+    expect(wifiQualityFromHistogram([0, 1, 1, 0, 3])).toBe(25);
   });
 
-  it('all readings in the strongest bucket → 100%', () => {
-    expect(wifiQualityFromHistogram([0, 0, 0, 0, 5])).toBe(100);
-  });
-
-  it('all readings in the weakest bucket → 0%', () => {
-    expect(wifiQualityFromHistogram([5, 0, 0, 0, 0])).toBe(0);
+  it('strongest first: all readings at 4 bars → 100%, all at none → 0%', () => {
+    expect(wifiQualityFromHistogram([5, 0, 0, 0, 0])).toBe(100);
+    expect(wifiQualityFromHistogram([0, 0, 0, 0, 5])).toBe(0);
   });
 
   it('returns null for an all-zero histogram (no readings) rather than NaN', () => {

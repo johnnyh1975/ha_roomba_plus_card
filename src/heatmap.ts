@@ -254,7 +254,8 @@ export function renderCalendarLegend(summaries: DaySummary[], days: number, lang
  * This also means the data is a static distribution snapshot for the whole
  * mission, not a time-ordered sequence — there is no real "minimum signal
  * reading during the mission" to report. The correct metric is the
- * **weighted-mean signal quality %**, computed with the exact same formula
+ * **weighted-mean signal quality %** over the signal bars (index 0 = the
+ * strongest, 4 bars), computed with the same formula
  * the integration's own `wifi_health` sensor uses per mission
  * (`_raw_wifi_quality_pct` in sensor.py): weighted mean bucket index,
  * scaled from a 0.0–4.0 range to 0–100%.
@@ -269,7 +270,8 @@ export function wifiQualityFromHistogram(bars: number[]): number | null {
   if (!bars || bars.length !== 5) return null;
   const total = bars.reduce((a, b) => a + b, 0);
   if (total === 0) return null;
-  const weightedMean = bars.reduce((sum, count, i) => sum + i * count, 0) / total;
+  // Index 0 = 4 bars, index 4 = none.
+  const weightedMean = bars.reduce((sum, count, i) => sum + (4 - i) * count, 0) / total;
   return Math.round((weightedMean / 4) * 100 * 10) / 10; // 1 decimal, matches integration rounding
 }
 
@@ -278,7 +280,8 @@ export function wifiQualityFromHistogram(bars: number[]): number | null {
  *
  * 5-element case: returns each bucket's count as a percentage of the
  * mission's total reading count — an honest "share of time in each signal
- * level" distribution shape, left (weakest) to right (strongest). This is
+ * level" distribution shape, left (weakest) to right (strongest); the
+ * integration sends the strongest first (docs/API.md, `wifi_signal`). This is
  * NOT a time-ordered sequence; the bars represent signal-strength buckets,
  * not chronological samples.
  *
@@ -291,7 +294,7 @@ export function normalisedWifiPct(values: number[]): number[] {
   if (values.length === 5) {
     const total = values.reduce((a, b) => a + b, 0);
     if (total === 0) return [0, 0, 0, 0, 0];
-    return values.map(v => Math.round((v / total) * 100));
+    return values.map(v => Math.round((v / total) * 100)).reverse();
   }
   // Legacy time-series of 0–4 bar scalars: scale to percentage.
   const needsScale = values.every(v => v <= 4);
@@ -560,7 +563,7 @@ export function normalisedWifiFloor(raw: number): number {
   return raw <= 4 ? raw * 25 : raw;
 }
 
-export function renderSparkline(readings: number[], minVal: number): TemplateResult | typeof nothing {
+export function renderSparkline(readings: number[], quality: number): TemplateResult | typeof nothing {
   if (!readings || readings.length === 0) return nothing;
 
   // Sample down to at most 7 bars; never pad with zeros (would look like bad readings)
@@ -576,8 +579,8 @@ export function renderSparkline(readings: number[], minVal: number): TemplateRes
   const W      = bars.length * barW + (bars.length - 1) * gap;
   const H      = 16;
 
-  // Colour by minimum signal: green ≥ 60, amber 40–59, red < 40
-  const colour = minVal >= 60 ? 'var(--rpc-green)' : minVal >= 40 ? 'var(--rpc-amber)' : 'var(--rpc-red)';
+  // Colour by the signal the text beside it names: green ≥ 60, amber 40–59, red < 40
+  const colour = quality >= 60 ? 'var(--rpc-green)' : quality >= 40 ? 'var(--rpc-amber)' : 'var(--rpc-red)';
 
   return html`<svg width=${W} height=${H} viewBox="0 0 ${W} ${H}" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0">${bars.map((v, i) => {
     const barH = Math.max(2, Math.round((v / maxVal) * H));

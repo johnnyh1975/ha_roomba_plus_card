@@ -71,7 +71,7 @@ export interface HeaderProps {
   /** v2.1.0: the robot shown (multi-robot); falls back to config.entity. */
   activeRobot?: string;
   ops: OpsView;
-  /** v3.1: what the Care tab has to say (`collectAlerts`, category health). */
+  /** v3.1: how many things the Care tab shows (its notes and To do). */
   attentionCount: number;
   /** v3.2 (R4): the rooms the card sent, in order, while that run lasts
    *  (active-room-run.ts) — shown until the integration reports its own. */
@@ -686,7 +686,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
   return html`
     <div class="rpc-header rpc-tone-${m.tone}">
       <div class="rpc-robot-identity">
-        ${icon(m.isMop ? 'mdi:robot-mop' : 'mdi:robot-vacuum', m.isMop ? '🧹' : '🤖', 'rpc-robot-icon')}
+        ${icon(m.isMop ? 'mdi:robot-vacuum-variant' : 'mdi:robot-vacuum', m.isMop ? '🧹' : '🤖', 'rpc-robot-icon')}
         <span class="rpc-robot-name">${m.name}</span>
         ${m.battery ? html`<span class="rpc-battery${m.battery.low ? ' rpc-battery-low' : ''}" role="img"
             aria-label=${t(lang, 'header.battery', { level: m.battery.level })}>

@@ -437,7 +437,7 @@ export const fr: TranslationDict = {
   'plan.days': 'Jours',
   'plan.active': 'Actif',
   'plan.onePerDay': 'Un nettoyage par jour : un jour qui en a déjà un prend cette heure à la place.',
-  'plan.replaces': 'Repris d’autres plannings : {days}',
+  'plan.replaces': 'Retiré d’autres plannings : {days}',
   'plan.save': 'Enregistrer',
   'plan.replaceSave': 'Remplacer et enregistrer',
   'plan.cancel': 'Annuler',

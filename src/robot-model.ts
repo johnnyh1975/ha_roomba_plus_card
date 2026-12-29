@@ -542,6 +542,13 @@ const MODES: CleaningMode[] = ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_m
 export const SUCTION = ['low', 'light', 'normal', 'deep'];
 const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
+/** A mop without brushes (Braava), as against a Combo. Roomba+ creates the
+ *  main brush's sensor on a Braava too (its pad is counted there); the side
+ *  brush's only where there are brushes. */
+export function isMopRobot(r: RobotEntities): boolean {
+  return !!r.st('sensor', 'mop_pad') && !r.st('sensor', 'part_edge_brush');
+}
+
 export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {
   const sw = (key: CleanSwitchKey, s: HAState | undefined, id: string | null) =>
     s && id ? [{ key, id, on: s.state === 'on' }] : [];
@@ -555,7 +562,7 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const modeSel = r.st('select', 'prime_cleaning_mode');
   const modeOpts = live(modeSel) && Array.isArray(modeSel.attributes?.options)
     ? (modeSel.attributes.options as unknown[]).filter(isMode) : [];
-  const classicCombo = !isPrime && !!r.st('sensor', 'mop_pad') && !!r.st('sensor', 'brush_remaining_hours');
+  const classicCombo = !isPrime && !!r.st('sensor', 'mop_pad') && !isMopRobot(r);
   const modes: CleaningMode[] = modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
   const currentMode = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
   const primeTwoPass = r.st('switch', 'prime_two_pass');
