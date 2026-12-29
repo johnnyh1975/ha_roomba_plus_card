@@ -69,14 +69,7 @@ The pictures are made from the card itself with an invented home (`npm run docs:
 
 Issues and pull requests are welcome — say which robot you have (model, Classic or Prime) and which versions of the card and the integration. **⚙ → Card diagnostics → Copy for issue** puts the useful part on your clipboard.
 
-```bash
-npm install
-npm run build             # dist/roomba-plus-card.js
-npm test                  # unit and component tests (vitest)
-npm run test:e2e          # the built card in Chromium and WebKit (Playwright)
-npm run docs:reference    # docs/reference/options.md from the editor
-npm run docs:screenshots  # docs/images from the built card
-```
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test the card and holds its UX standard; [AGENTS.md](AGENTS.md) has the working rules.
 
 The card renders with [lit-html](https://lit.dev). Parts of it come from [Better Xiaomi Vacuum Map Card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) (MIT) — see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 

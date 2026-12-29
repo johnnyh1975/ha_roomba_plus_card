@@ -45,3 +45,10 @@ Everything about the card beyond the [start page](../README.md), by what you wan
 |---|---|
 | [Troubleshooting](TROUBLESHOOTING.md) | Missing tabs and entities, card diagnostics, history and units |
 | [Upgrading](UPGRADING.md) | What you need to know when you update |
+
+## Contribute
+
+| | |
+|---|---|
+| [Contributing](../CONTRIBUTING.md) | Build and test the card, and the UX standard |
+| [Working on the card](../AGENTS.md) | The working rules, for people and coding agents |
