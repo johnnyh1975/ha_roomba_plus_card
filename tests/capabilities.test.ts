@@ -35,12 +35,15 @@ describe('detectCapabilities()', () => {
     expect(caps.isMop).toBe(true);
   });
 
-  it('isMop = false when both pad and brush present', () => {
-    const hass = makeHass({
+  // Roomba+ creates the main brush's sensor on a Braava too; the side
+  // brush's only on a robot with brushes.
+  it('isMop with a pad: a Braava, also with the main brush\'s sensor; not a Combo', () => {
+    const braava = {
       [`sensor.${n}_mop_pad`]:              st('Wet (reusable)'),
       [`sensor.${n}_brush_remaining_hours`]: st('80', { threshold_hours: 100 }),
-    });
-    expect(detectCapabilities(hass, n, baseConfig).isMop).toBe(false);
+    };
+    expect(detectCapabilities(makeHass(braava), n, baseConfig).isMop).toBe(true);
+    expect(detectCapabilities(makeHass({ ...braava, [`sensor.${n}_part_edge_brush`]: st('90') }), n, baseConfig).isMop).toBe(false);
   });
 
   it('hasZones true from smart_zone_select', () =>

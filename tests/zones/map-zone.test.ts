@@ -570,3 +570,33 @@ describe('v3.3 — the frame the integration names (4.8, card I18)', () => {
     expect(html).not.toContain('rpc-map-coverage');
   });
 });
+
+describe('v3.6 — zoom (L12)', () => {
+  const at2 = { z: 2.5, x: 0.4, y: 0.5 };
+  const key = (html: string) => html.match(/data-map-frame="([^"]+)"/)![1];
+  it('labels that only fitted as marks get their name once the map is larger', () => {
+    const small = renderMapZone(classicMap(), baseConfig, caps, 'i7', state({ widthPx: 120 }));
+    expect(small).toContain('rpc-room-label--mark');
+    const large = renderMapTemplate(classicMap(), baseConfig, caps, 'i7', { ...state({ widthPx: 120 }), zoomOf: () => at2 });
+    expect(toHtml(large)).not.toContain('rpc-room-label--mark');
+    expect(toHtml(large)).toContain('width:250.000%');
+  });
+  it('"whole map" only while zoomed; − and + say where they end', () => {
+    const btn = (html: string, what: string) => html.match(new RegExp(`<button[^>]*data-map-zoom="${what}"[^>]*>`))?.[0];
+    const whole = renderMapZone(classicMap(), baseConfig, caps, 'i7', state());
+    expect(btn(whole, 'reset')).toBeUndefined();
+    expect(btn(whole, 'out')).toContain('aria-disabled="true"');
+    expect(btn(whole, 'in')).not.toContain('aria-disabled');
+    const max = toHtml(renderMapTemplate(classicMap(), baseConfig, caps, 'i7', { ...state(), zoomOf: () => ({ z: 4, x: 0.5, y: 0.5 }) }));
+    expect(btn(max, 'reset')).toBeDefined();
+    expect(btn(max, 'in')).toContain('aria-disabled="true"');
+  });
+  it('two floors are two maps, also where their room numbers repeat (#321); a redraw is the same map', () => {
+    const floor = (kitchen: string, extra = {}) => renderMapZone(primeCombo([
+      ['image.combo_rooms_map', 'rooms_map', 'idle', { entity_picture: '/p', calibration_points: CAL.points,
+        rooms: { 1: { outline: KITCHEN, name: kitchen, room_id: '1' }, 2: { outline: HALL, name: 'Hall', room_id: '2' } }, ...extra }],
+    ]), baseConfig, caps, 'combo', state());
+    expect(key(floor('Kitchen'))).not.toBe(key(floor('Bedroom')));
+    expect(key(floor('Kitchen'))).toBe(key(floor('Kitchen', { map_version: 2 })));
+  });
+});

@@ -56,14 +56,17 @@ Without a health score the details are always shown.
 
 **Applies to:** all robots. Hidden with `show_alerts: false`.
 
-At the top of the tab, things that are not maintenance:
+At the top of the tab, one below the other and the most important first, things that are not maintenance:
 
 - the robot's error: what happened, what to do, and **iRobot help** for its article where there is one
-- a full or missing bin (counted once on the ⚠, also when To do lists it as *Check bin*)
+- a full or missing bin
 - cleans that were blocked several times in a row
 - navigation that got worse
+- weak Wi-Fi somewhere on the last run
 - a changed layout
 - obstacles the robot photographed for review in the iRobot app
+
+The ⚠ in the header counts each of them. An error or a full bin that To do lists as a check too counts once. A hidden note does not count.
 
 A resolved error stays as a quiet line ("Last error: … · 6 days ago (resolved)").
 

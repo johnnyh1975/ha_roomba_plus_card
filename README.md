@@ -1,7 +1,7 @@
 # Roomba+ Card
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/version-3.5-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
+[![Version](https://img.shields.io/badge/version-3.6-blue.svg)](https://github.com/johnnyh1975/ha_roomba_plus_card/releases)
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johnnyh1975&repository=ha_roomba_plus_card&category=plugin)
 
 A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus). It says in one sentence how the robot is, cleans the rooms you tap in the order you tap them, and keeps the map, the history and the robot's care one tap away.
@@ -15,7 +15,7 @@ A dashboard card for iRobot robots in Home Assistant, made for the [Roomba+ inte
 
 - **Says how the robot is** — a problem first, then a start that would not go (bin full, a blocked start), then what it is doing; battery, next run and what needs care beside it. → [The header](docs/reference/header.md)
 - **Cleans rooms in your order** — tap rooms on the map or in the clean dialog; they are cleaned in that order, with options for this run only and an estimate of how long it takes. Favorites and the integration's suggestions are in the same place. A room can be skipped while the robot cleans. → [Clean rooms](docs/guides/clean-rooms.md)
-- **Shows the home** — the integration's room map with coverage, stuck spots, doors and the robot, on your theme's colours, with labels that fit. → [The map](docs/guides/map.md)
+- **Shows the home** — the integration's room map with coverage, stuck spots, doors and the robot, on your theme's colours, with labels that fit, and zoom for a closer look. → [The map](docs/guides/map.md)
 - **Keeps track** — what the last run did, with a button for the rooms it left out, and four weeks of missions in a calendar, each day with its runs, routes and coverage. → [History](docs/guides/history.md)
 - **Keeps the robot in shape** — what is due, from the integration's maintenance model, marked done with two taps; parts, care tasks, the station. → [Care](docs/guides/care.md)
 - **Plans cleanings** — when the robot cleans by itself, like a phone's alarm list; with Roomba+ 4.9 plans change here — time and days, and on Prime rooms, how often, wetness and name — and new plans are made here. → [Plan cleanings](docs/guides/plans.md)

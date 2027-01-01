@@ -55,6 +55,24 @@ describe('lastRun() — history and sensor together', () => {
   });
 });
 
+describe('Wi-Fi of a mission', () => {
+  const bars = (wifi_signal: number[]) => {
+    const r = lastRun(makeHass(), n, days(rec({ wifi_signal })))!;
+    const d = document.createElement('div'); d.innerHTML = toHtml(renderLastRun(r, ctx(), Date.parse('2026-12-25T12:00:00Z')));
+    const w = d.querySelector('.rpc-day-wifi')!;
+    return { text: w.textContent!.trim(), fill: w.querySelector('rect')!.getAttribute('fill'), heights: [...w.querySelectorAll('rect')].map(b => Number(b.getAttribute('height'))) };
+  };
+  it('mostly full bars: a high mean in green, the tall bar on the right', () => {
+    const b = bars([8, 2, 0, 0, 0]);
+    expect(b.text).toContain('95');
+    expect(b.fill).toBe('var(--rpc-green)');
+    expect(b.heights[4]).toBe(Math.max(...b.heights));
+  });
+  it('mostly no bars: red', () => {
+    expect(bars([0, 0, 0, 2, 8]).fill).toBe('var(--rpc-red)');
+  });
+});
+
 describe('lastRunSentence()', () => {
   const s = (over: Partial<LastRun>) => lastRunSentence({ ...lastRun(summary(full), n, days(rec()))!, ...over }, 'en');
   it.each([

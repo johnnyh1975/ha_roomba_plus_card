@@ -23,6 +23,7 @@ import type { PlanNote, PlanRoomOption } from './zones/plan-zone.js';
 import { firstWeekdayIndex } from './heatmap.js';
 import { renderSettingsPanel } from './zones/room-selector-zone.js';
 import { renderMapZone, MapLayer, classicMapUnaligned } from './zones/map-zone.js';
+import type { ZoomOf } from './zones/zoom-frame.js';
 
 export interface TabContentContext {
   hass: HomeAssistant;
@@ -54,6 +55,8 @@ export interface TabContentContext {
   hiddenMapLayers: Set<MapLayer>;
   /** v3.2 (U15): width of the map frame as last drawn, px. */
   mapWidthPx?: number;
+  /** v3.6: the excerpt shown of each map. */
+  zoomOf?: ZoomOf;
 
   // health state
   openPopover: string | null;
@@ -104,7 +107,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
       // or no rooms yet).
       if (caps.hasRoomsMap) {
         const map = renderMapZone(hass, config, caps, robotName,
-          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers, widthPx: ctx.mapWidthPx });
+          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers, widthPx: ctx.mapWidthPx, zoomOf: ctx.zoomOf });
         // A Classic map not yet matched to the robot's pose cannot carry
         // the heatmap and pins (different frames); 2.5 showed them, so the
         // coverage view follows below the rooms map until alignment.
@@ -124,7 +127,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
           // since no separate Map tab exists there. Standalone forces 'calendar'
           // AND suppresses the toggle, since Coverage has its own Map tab.
           historyTab: config.mode === 'companion' ? ctx.historyTab : 'calendar',
-          hazards: ctx.hazards,
+          hazards: ctx.hazards, zoomOf: ctx.zoomOf,
           suppressSubTabToggle: config.mode !== 'companion' },
         isMetric);
 
@@ -190,7 +193,7 @@ function coverageView(ctx: TabContentContext): TemplateResult {
       openDay: ctx.openDay, dayMissions: ctx.dayMissions, openDaySummary: ctx.openDaySummary,
       openExplain: ctx.openExplain, openReplay: ctx.openReplay, openMissionMap: ctx.openMissionMap,
       lifetimeExpanded: ctx.lifetimeExpanded,
-      historyTab: 'coverage', hazards: ctx.hazards,
+      historyTab: 'coverage', hazards: ctx.hazards, zoomOf: ctx.zoomOf,
       mapSelectedRooms: ctx.mapOrder,
       suppressSubTabToggle: true,
       isMapContext: true,

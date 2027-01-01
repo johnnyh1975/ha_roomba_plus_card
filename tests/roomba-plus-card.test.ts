@@ -36,8 +36,8 @@ function twoRobots(over: Partial<HomeAssistant> = {}): HomeAssistant {
 }
 
 afterEach(() => {
+  document.body.innerHTML = '';     // first: a card that goes keeps its zoom
   localStorage.clear();
-  document.body.innerHTML = '';
   vi.useRealTimers();
 });
 
@@ -705,6 +705,29 @@ describe('clean dialog in the card (v3.2)', () => {
     expect(q(el, '.rpc-clean-plan')?.textContent).toContain('25 min');
   });
 
+  it('opened again later, the dialog asks for the finish time anew', async () => {
+    vi.useFakeTimers();
+    const { hass } = recording();
+    hass.services = { roomba_plus: { plan_clean: {} } };
+    let asked = 0;
+    hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+      ? { context: {}, response: { total_sec: 60 * ++asked * 10, end: null, rooms_without_estimate: [] } }
+      : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg)) as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q(el, '.rpc-clean-plan')?.textContent).toContain('10 min');
+    el.closeDialog(false);
+    await vi.advanceTimersByTimeAsync(5 * 3600e3);
+    el.openDialog('rooms', null);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(q(el, '.rpc-clean-plan')?.textContent ?? '').not.toContain('10 min');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(asked).toBe(2);
+    expect(q(el, '.rpc-clean-plan')?.textContent).toContain('20 min');
+  });
+
   it('I34: "when the battery covers it" sends min_battery auto and starts no run in the header', async () => {
     vi.useFakeTimers();
     const { hass, calls } = recording();
@@ -726,6 +749,68 @@ describe('clean dialog in the card (v3.2)', () => {
     expect(calls.find(c => c[1] === 'clean_room')?.[2]).toEqual(
       { entity_id: 'vacuum.a', room_name: ['Kitchen'], ordered: true, min_battery: 'auto' });
     expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(false);
+  });
+
+  it('I34: one more room and Start before the new estimate: still waits for the battery', async () => {
+    vi.useFakeTimers();
+    const { hass, calls } = recording();
+    hass.services = { roomba_plus: { plan_clean: {} } };
+    hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], attributes: { ...hass.states['vacuum.a'].attributes, battery_level: 41, waiting_start: null } };
+    hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+      ? { context: {}, response: { total_sec: 1500, end: null, rooms_without_estimate: [], battery_needed: 62 } }
+      : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg)) as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await vi.advanceTimersByTimeAsync(500);
+    q(el, '[data-clean-opt="waitBattery"][data-clean-val="true"]')!.click();
+    tapRoom(el, 'Hall');
+    await vi.advanceTimersByTimeAsync(1);
+    q(el, '[data-clean-start]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(calls.find(c => c[1] === 'clean_room')?.[2]).toMatchObject({ room_name: ['Kitchen', 'Hall'], min_battery: 'auto' });
+  });
+
+  it('a room tapped while the start is under way stays picked, and the dialog open', async () => {
+    const { hass } = recording();
+    const answer = deferred<unknown>();
+    hass.callService = (() => answer.promise) as unknown as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('rooms', null);
+    tapRoom(el, 'Kitchen');
+    await flush();
+    q(el, '[data-clean-start]')!.click();
+    tapRoom(el, 'Hall');
+    answer.resolve(undefined);
+    await flush(30);
+    expect(el.draft.picked).toEqual(['name:Hall']);
+    expect(el.dialogOpen).toBe(true);
+  });
+
+  it('a slow answer to a favorite does not close a dialog opened since', async () => {
+    const { hass } = recording();
+    const answer = deferred<unknown>();
+    hass.callService = (() => answer.promise) as unknown as HomeAssistant['callService'];
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
+    el.openDialog('favorites', null);
+    const b = document.createElement('button');
+    b.setAttribute('data-fav-id', '42');
+    el.dispatchClick('fav-id', b);
+    el.closeDialog(false);
+    el.openDialog('rooms', null);
+    answer.resolve(undefined);
+    await flush(30);
+    expect(el.dialogOpen).toBe(true);
+  });
+
+  it('without rooms to choose from, Choose … opens on the favorites', async () => {
+    const { hass } = recording();
+    hass.states['vacuum.a'].attributes.favorites = [{ id: 'f1', name: 'Downstairs' }];
+    const el = await mountCard({ entity: 'vacuum.a', show_rooms: false, mode: 'companion' }, hass);
+    q(el, '[data-action="open-clean"]')!.click();
+    await flush();
+    expect(el.draft.tab).toBe('favorites');
+    expect(q(el, 'dialog')!.textContent).toContain('Downstairs');
   });
 
   it('I34: Cancel start in the header goes out as roomba_plus.cancel_waiting_start', async () => {
@@ -906,6 +991,95 @@ describe('map layers are kept per robot (v3.2, X9)', () => {
   });
 });
 
+describe('map zoom (v3.6, L12)', () => {
+  const SQUARE = [[0, 0], [4000, 0], [4000, 3000], [0, 3000]];
+  function withMaps(): HomeAssistant {
+    const hass = twoRobots();
+    for (const r of ['a', 'b']) {
+      const id = `image.${r}_rooms_map`;
+      hass.states[id] = { ...st('idle', { entity_picture: `/${r}`, alignment_pending: false,
+        calibration_points: [[0, 0], [600, 0], [600, 600]].map(([x, y]) => ({ vacuum: { x: x * 10, y: y * 10 }, map: { x, y: 600 - y } })),
+        rooms: { Kitchen: { outline: SQUARE, name: 'Kitchen', x: 2000, y: 1500 } } }), entity_id: id };
+    }
+    return hass;
+  }
+  const btn = (el: CardEl, what: string) => el.shadowRoot!.querySelector<HTMLElement>(`[data-map-zoom="${what}"]`);
+  const ctrlWheel = (el: CardEl) => el.shadowRoot!.querySelector('[data-map-frame]')!
+    // happy-dom's WheelEvent has no ctrlKey and no place
+    .dispatchEvent(Object.assign(new Event('wheel', { bubbles: true, cancelable: true }), { deltaMode: 0, deltaY: -40, ctrlKey: true, clientX: 0, clientY: 0 }));
+  const content = (el: CardEl) => el.shadowRoot!.querySelector('.rpc-map-content')!.getAttribute('style')!;
+
+  it('the buttons zoom, the excerpt is kept for that robot, "whole map" hands the focus to "+"', async () => {
+    const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b'], default_tab: 'map' }, withMaps());
+    btn(el, 'in')!.click(); await flush();
+    btn(el, 'in')!.click(); await flush();
+    expect(content(el)).toContain('width:225.000%');
+    const again = await mountCard({ entities: ['vacuum.a', 'vacuum.b'], default_tab: 'map' }, withMaps());
+    expect(content(again)).toContain('width:225.000%');
+    await again.switchRobot('vacuum.b'); await flush();
+    expect(content(again)).toContain('width:100.000%');
+    await again.switchRobot('vacuum.a'); await flush();
+    btn(again, 'reset')!.click(); await flush();
+    expect(content(again)).toContain('width:100.000%');
+    expect(btn(again, 'reset')).toBeNull();
+    expect(again.shadowRoot!.activeElement).toBe(btn(again, 'in'));
+  });
+
+  it('the arrow keys move a zoomed map and leave a whole one to the page', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
+    const press = (mod: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, ...mod });
+      btn(el, 'in')!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(press()).toBe(false);
+    btn(el, 'in')!.click(); await flush();
+    const before = content(el);
+    // Alt + → is the browser's.
+    for (const mod of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }]) expect(press(mod)).toBe(false);
+    expect(press()).toBe(true);
+    await flush();
+    expect(content(el)).not.toBe(before);
+  });
+
+  it('a render still due when the card is removed leaves no listeners behind', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
+    expect(el.zoomFrames.size).toBe(1);
+    el.requestUpdate();
+    el.remove();
+    await flush();
+    expect(el.zoomFrames.size).toBe(0);
+  });
+
+  it('a card taken off the page and put back still zooms', async () => {
+    const el = await mountCard({ entity: 'vacuum.a', default_tab: 'map' }, withMaps());
+    expect(el.zoomFrames.size).toBe(1);
+    el.remove();
+    expect(el.zoomFrames.size).toBe(0);
+    document.body.appendChild(el); await flush();
+    expect(el.zoomFrames.size).toBe(1);
+    ctrlWheel(el);
+    expect(content(el)).not.toContain('width:100.000%');
+  });
+
+  it('a gesture cut short is kept: the card removed, or another robot shown, before it ended', async () => {
+    const config = { entities: ['vacuum.a', 'vacuum.b'], default_tab: 'map' as const };
+    const el = await mountCard(config, withMaps());
+    ctrlWheel(el);
+    const width = (c: CardEl) => parseFloat(/width:([\d.]+)/.exec(content(c))![1]);
+    const a = width(el);
+    await el.switchRobot('vacuum.b'); await flush();
+    ctrlWheel(el); ctrlWheel(el);
+    const b = width(el);
+    expect(b).toBeGreaterThan(a + 10);
+    el.remove();
+    const again = await mountCard(config, withMaps());
+    expect(width(again)).toBeCloseTo(a, 1);
+    await again.switchRobot('vacuum.b'); await flush();
+    expect(width(again)).toBeCloseTo(b, 1);
+  });
+});
+
 describe('secondary text that reads (3.2.1)', () => {
   it('a theme with too light secondary text gets a readable one inside the card, the host keeps the theme', async () => {
     const hass = twoRobots();
@@ -965,6 +1139,42 @@ describe('Care counts in the header (3.3, M1)', () => {
     await flush(10);
     expect(el.shadowRoot!.querySelector('[data-attention]')).toBeNull();
     expect(el.shadowRoot!.innerHTML).not.toContain('rpc-care-note');
+  });
+  const three = { 'binary_sensor.a_bin_full': st('on'), 'sensor.a_nav_quality': st('40'), 'sensor.a_consecutive_clean_skips': st('3') };
+  const care = async (states: Parameters<typeof makeHass>[0], config = {}) => {
+    const hass = makeHass({ 'vacuum.a': st('docked', { friendly_name: 'A' }), ...states });
+    hass.callWS = entryWS() as HomeAssistant['callWS'];
+    const el = await mountCard({ entity: 'vacuum.a', show_history: false, default_tab: 'health', ...config }, hass);
+    await flush(10);
+    const all = (s: string) => [...el.shadowRoot!.querySelectorAll(s)];
+    return {
+      chip: Number(/\d+/.exec(all('[data-attention]')[0]?.textContent ?? '0')![0]),
+      notes: all('.rpc-alert-text').map(e => e.textContent!.trim()),
+      dots: ['health', 'history'].filter(id => /notes/i.test(all(`[data-tab="${id}"]`)[0]?.getAttribute('aria-label') ?? '')),
+      panel: all('#rpc-tab-panel')[0]?.textContent?.trim() ?? '',
+    };
+  };
+  it('the ⚠ counts the notes Care shows, all of them, also beside an error', async () => {
+    const calm = await care(three);
+    expect([calm.chip, calm.notes.length]).toEqual([3, 3]);
+    const err = await care({ ...three, 'vacuum.a': st('error', { friendly_name: 'A', error_code: 2 }), 'binary_sensor.a_error': st('on') });
+    expect([err.chip, err.notes.length]).toEqual([4, 4]);
+    expect(err.notes[0]).toMatch(/error/i);
+    expect((await care({ 'sensor.a_wifi_health': st('80', { weakest_bucket_observed: 1 }) }))).toMatchObject({ chip: 1, notes: [expect.stringMatching(/Wi-Fi/)] });
+  });
+  it('an error To do lists as a check too counts once', async () => {
+    const r = await care({ 'vacuum.a': st('error', { friendly_name: 'A', error_code: 2 }), 'binary_sensor.a_error': st('on'),
+      'sensor.a_maintenance_status': st('overdue', { items: [{ ...binCheck, id: 'check.main_brush', part: 'main_brush', error: 2, reason: null }] }) });
+    expect([r.chip, r.notes.length]).toEqual([1, 1]);
+  });
+  it('what the options hide is not counted and has no dot', async () => {
+    const wifi = { 'sensor.a_wifi_health': st('80', { weakest_bucket_observed: 1 }) };
+    expect(await care({ ...three, ...wifi }, { show_alerts: false })).toMatchObject({ chip: 0, notes: [], dots: [] });
+    const { ITEMS } = await import('./fixtures/maintenance');
+    expect(await care({ 'sensor.a_maintenance_status': st('overdue', { items: ITEMS }), 'sensor.a_robot_health_score': st('30') },
+      { show_health: false })).toMatchObject({ chip: 0, dots: [], panel: '' });
+    expect(await care({ ...three, 'sensor.a_maintenance_status': st('overdue', { items: ITEMS }) }, { show_health: false }))
+      .toMatchObject({ chip: 3, notes: [expect.anything(), expect.anything(), expect.anything()] });
   });
   it('F10: "Later" opens its two choices, a choice sends and closes them', async () => {
     const { ITEMS } = await import('./fixtures/maintenance');
@@ -1492,6 +1702,33 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { entity_id: 'vacuum.r', schedule_id: 'sat', enabled: true } });
+    });
+
+    it('classic_rooms from Roomba+ 4.9.3 (`limits.rooms`): rooms are shown, not changed, and stay with a new time', async () => {
+      const calls: Record<string, unknown>[] = [];
+      const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off') });
+      const ws = entryWS();
+      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+        ? (calls.push(msg), { response: { confirmed: true, time: '09:00', days: ['sat'], ids: ['sat'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'classic_rooms', can_create: true,
+        limits: { one_per_day: true, same_day_gap_h: 3, rooms: true, frequency: ['weekly'], name: false, pad_wetness: false, enabled: true },
+        schedules: [{ id: 'sat', enabled: true, days: ['sat'], time: '10:00', rooms: [{ id: 'm/1', name: 'Kitchen', kind: 'room' }] }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+      const el = await mountCard({ entity: 'vacuum.r', default_tab: 'plan' }, hass);
+      await flush(40);
+      expect(el.shadowRoot!.querySelector('[data-plan-edit]')!.textContent).toContain('Kitchen');
+      click(el, 'plan-new', 'data-plan-new');
+      await flush();
+      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')!.textContent).not.toContain('cleans what one of your plans cleans');
+      click(el, 'plan-cancel', 'data-plan-cancel');
+      await flush();
+      click(el, 'plan-edit', 'data-plan-edit', 'sat');
+      await flush();
+      expect(el.shadowRoot!.querySelector('[data-plan-room]')).toBeNull();
+      el.planDraft = { ...el.planDraft!, time: '09:00' };
+      click(el, 'plan-save', 'data-plan-save');
+      await flush(40);
+      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { schedule_id: 'sat', time: '09:00:00' } });
+      expect(Object.keys(calls[0].service_data as object)).not.toContain('rooms');
     });
 
     it('review #3: with a second Prime robot in Home Assistant a Prime robot\'s plans are only shown', async () => {

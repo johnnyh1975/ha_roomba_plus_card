@@ -96,6 +96,13 @@ export function clear(d: CleanDraft): CleanDraft {
   return { ...d, picked: [], focus: null, pendingSwitch: null, options: { ...d.options, waitBattery: null } };
 }
 
+/** After a start: what it cleans is no longer picked. Rooms tapped while the
+ *  answer was awaited stay. */
+export function started(d: CleanDraft, sent: string[]): CleanDraft {
+  const picked = d.picked.filter(k => !sent.includes(k));
+  return { ...clear(d), picked, focus: picked[picked.length - 1] ?? null };
+}
+
 export function setOption<K extends keyof RunOptions>(d: CleanDraft, k: K, v: RunOptions[K]): CleanDraft {
   return { ...d, options: { ...d.options, [k]: v } };
 }

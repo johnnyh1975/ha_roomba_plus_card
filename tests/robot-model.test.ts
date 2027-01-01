@@ -566,8 +566,18 @@ describe('cleanOptionsRole.run', () => {
       'vacuum.roomba': st('docked'),
       'sensor.roomba_mop_pad': st('reusable'),
       'sensor.roomba_brush_remaining_hours': st('120'),
+      'sensor.roomba_part_edge_brush': st('90'),
       'select.roomba_reusable_pad_wetness': st('2'),
     }), 'roomba');
+    // A Braava has the same but for the side brush: nothing to choose.
+    const braava = cleanOptionsRole(makeHass({
+      'vacuum.roomba': st('docked'),
+      'sensor.roomba_mop_pad': st('reusable'),
+      'sensor.roomba_brush_remaining_hours': st('120'),
+      'select.roomba_reusable_pad_wetness': st('2'),
+    }), 'roomba');
+    expect(braava.run.modes).toEqual([]);
+    expect(braava.run.wetness).toBe(true);
     expect(combo.run.modes).toEqual(['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop']);
     expect(combo.run.wetness).toBe(true);
     expect(combo.run.wetnessNow).toBe('2');

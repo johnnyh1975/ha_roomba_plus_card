@@ -248,28 +248,29 @@ describe('renderAlertZone() — F6a wifi floor alert (SC1: migrated to wifi_heal
     expect(html).toBe('');
   });
 
-  it('nav quality (P5) takes priority over wifi floor alert (P7) when both present', () => {
-    // Nav quality is priority 5, wifi alert is priority 7 — nav quality wins
+  it('nav quality (P5) stands above the wifi floor alert (P7)', () => {
     const hass = makeHass({
       [`sensor.${n}_nav_quality`]:  st('45'),
       [`sensor.${n}_wifi_health`]:  st('72', { weakest_bucket_observed: 1 }),  // bucket=1 → 25% → alert would fire
     });
     const html = renderAlertZone(hass, baseConfig, { ...defaultCaps, hasWifiFloor: true }, n);
-    expect(html).toContain('Navigation quality low');
-    expect(html).not.toContain('Wi-Fi');
+    expect(html).toContain('Wi-Fi');
+    expect(html.indexOf('Navigation quality low')).toBeGreaterThan(-1);
+    expect(html.indexOf('Navigation quality low')).toBeLessThan(html.indexOf('Wi-Fi'));
   });
 });
 
 // ── A3: skips alert priority interaction ──────────────────────────────────────
 describe('renderAlertZone() — A3 skips alert priority', () => {
-  it('nav quality (P5) takes priority over skips (P6)', () => {
+  it('nav quality (P5) stands above skips (P6)', () => {
     const hass = makeHass({
       [`sensor.${n}_nav_quality`]:                st('42'),
       [`sensor.${n}_consecutive_clean_skips`]:    st('3'),
     });
     const html = renderAlertZone(hass, baseConfig, { ...defaultCaps, hasConsecutiveSkips: true }, n);
-    expect(html).toContain('Navigation quality low');
-    expect(html).not.toContain('blocked from cleaning');
+    expect(html).toContain('blocked from cleaning');
+    expect(html.indexOf('Navigation quality low')).toBeGreaterThan(-1);
+    expect(html.indexOf('Navigation quality low')).toBeLessThan(html.indexOf('blocked from cleaning'));
   });
 });
 
@@ -381,13 +382,14 @@ describe('renderAlertZone() — v2.2.0 F3b layout change alert', () => {
     expect(hasAlertForTab(hass, defaultCaps, n, 'history')).toBe(false);
   });
 
-  it('lower priority than consecutive skips (P6)', () => {
+  it('stands below consecutive skips (P6)', () => {
     const html = render({
       [`binary_sensor.${n}_layout_change_detected`]: st('on'),
       [`sensor.${n}_consecutive_clean_skips`]:       st('3'),
     }, { ...defaultCaps, hasConsecutiveSkips: true });
-    expect(html).toContain('blocked from cleaning');
-    expect(html).not.toContain('Room layout');
+    expect(html).toContain('Room layout');
+    expect(html.indexOf('blocked from cleaning')).toBeGreaterThan(-1);
+    expect(html.indexOf('blocked from cleaning')).toBeLessThan(html.indexOf('Room layout'));
   });
 });
 

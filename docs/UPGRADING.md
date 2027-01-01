@@ -8,6 +8,14 @@ What you need to know, or do, when you update the card. Everything that changed 
 
 Update the card through HACS, then reload the browser (on a phone: close and reopen the app). A card that still looks old is cached; a second reload fixes it.
 
+## To 3.6
+
+**Nothing to configure.** The map zooms: two fingers, the buttons below it, or Ctrl + wheel. One finger scrolls the page as before. → [Zoom](guides/map.md#zoom)
+
+**With `mode: companion`** the header now has **Choose …** as well. It opens the clean dialog beside your map card. → [A separate map card](guides/dashboards.md#a-separate-map-card)
+
+The **Care** tab may show more notes than before, one below the other, and the number at **⚠** in the header can change with it: it now counts exactly what the tab shows. `show_alerts: false` hides the notes as before, and they no longer count.
+
 ## To 3.5
 
 **Nothing to configure.** The History tab now starts with the last run; the calendar is below it. Wi-Fi and map matching of a mission are under **Details**.

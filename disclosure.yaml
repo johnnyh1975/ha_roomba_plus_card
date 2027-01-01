@@ -29,8 +29,10 @@ login_tokens:
       or keep the token itself.
 
 # Actions only on Roomba+'s own entities and its roomba_plus.* actions
-# (vacuum, select, button); none on other apps' entities, none that change
-# Home Assistant itself.
+# (vacuum, select, switch, button), with one exception: with the option
+# `robot_selector_helper` it writes the robot chosen on the card to the
+# input_select or input_text helper named there. None that change Home
+# Assistant itself.
 home_assistant_access: []
 
 embedded_keys: []
@@ -43,6 +45,9 @@ generated_files: []
 x-browser_storage:
   - what: Which map layers are switched off, per robot
     stored_in: localStorage
+  - what: The part of each map last zoomed to, per robot
+    stored_in: localStorage
+    note: Position and zoom, under a short code made from the rooms' numbers and names.
   - what: The robot (or "All robots") last chosen on a card with several robots
     stored_in: localStorage
     note: Nothing else is kept in the browser.

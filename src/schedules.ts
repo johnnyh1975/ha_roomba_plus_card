@@ -59,6 +59,7 @@ export interface PlanLimits {
   sameDayGapH?: number | null;
   /** A plan can be off and on (`classic_legacy`: no — a day is there or not). */
   enabled: boolean;
+  /** The card can change a plan's rooms (Prime). */
   rooms: boolean;
   frequency: string[];
   name: boolean;
@@ -129,7 +130,7 @@ export function parseSchedules(json: unknown): PlanSet | null {
     format: str(j.format),
     canCreate: j.can_create === true,
     cannotCreateReason: str(j.cannot_create_reason),
-    limits: parseLimits(j.limits),
+    limits: parseLimits(j.limits, str(j.format)),
     hold: j.hold && typeof j.hold === 'object'
       ? { on: (j.hold as Record<string, unknown>).on === true, byPresence: (j.hold as Record<string, unknown>).source === 'presence_manager' }
       : null,
@@ -138,14 +139,16 @@ export function parseSchedules(json: unknown): PlanSet | null {
   };
 }
 
-function parseLimits(v: unknown): PlanLimits | null {
+function parseLimits(v: unknown, format: string | null): PlanLimits | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   return {
     onePerDay: o.one_per_day === true,
     sameDayGapH: typeof o.same_day_gap_h === 'number' && o.same_day_gap_h > 0 ? o.same_day_gap_h : null,
     enabled: o.enabled === true,
-    rooms: o.rooms === true,
+    // From 4.9.3 Classic plans take rooms too, but the card knows only the
+    // rooms of a Prime plan: there a room taken out could not be put back.
+    rooms: o.rooms === true && format === 'prime',
     frequency: Array.isArray(o.frequency) ? o.frequency.filter((f): f is string => typeof f === 'string') : [],
     name: o.name === true,
     padWetness: o.pad_wetness === true,
@@ -597,8 +600,8 @@ export function compareSaved(set: PlanSet, draft: PlanDraft, answer: SaveAnswer 
 
 /** b4 (Z5): the rooms and zones a Prime plan can clean — the robot's room
  *  list (`prime_zone_select`) with the map each is on (`segment_map`), and
- *  the map the robot is on (`robot_on_map`). Classic: none (Roomba+ does
- *  not write rooms to a Classic plan, `limits.rooms` false). */
+ *  the map the robot is on (`robot_on_map`). Classic: none
+ *  (`limits.rooms` false). */
 export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null; id: string | null }[]; mapCount: number | null } {
   const sel = robot(hass, n).st('select', 'prime_zone_select');
   // How many maps the robot has: the map select lists them after "follow

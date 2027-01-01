@@ -13,6 +13,7 @@ import { areaSqftFromEntity, localDateKey } from '../utils.js';
 import { zoneSelectMapAttr } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { renderCoverageView } from './coverage-view.js';
+import type { ZoomOf } from './zoom-frame.js';
 import { formatArea, lastRun, renderDayMission, renderLastRun, MissionViewContext, OpenPanels, RetryState } from './mission-view.js';
 
 type Part = TemplateResult | typeof nothing;
@@ -37,6 +38,8 @@ export interface HistoryZoneState {
   hazards: HazardRecord[];
   /** v3.2: rooms in the clean draft → their place in the run. */
   mapSelectedRooms?: ReadonlyMap<string, number>;
+  /** v3.6: the excerpt shown of the coverage view. */
+  zoomOf?: ZoomOf;
   /** v2.0: suppresses the internal Calendar/Coverage sub-tab toggle. */
   suppressSubTabToggle?: boolean;
   /** v2.0.2: Map tab context — only the picture, its legend and "Updated X
@@ -96,7 +99,7 @@ export function renderHistoryZone(
       ${main ? html`<div class="rpc-zone-header">${t(lang, 'history.zoneHeaderDays', { days })}</div>${renderSummary(hass, caps, n, lang)}` : nothing}
       ${toggle}
       <div class="rpc-heatmap-wrap" data-heatmap>
-        ${coverage ? renderCoverageView({ hass, config, caps, n, lang, isMetric, hazards: state.hazards, selected: state.mapSelectedRooms })
+        ${coverage ? renderCoverageView({ hass, config, caps, n, lang, isMetric, hazards: state.hazards, selected: state.mapSelectedRooms, zoomOf: state.zoomOf })
           : renderCalendar(hass, caps, state, { days, unit, lang, today, everRan: !!last })}
       </div>
       ${state.suppressDetails ? nothing : renderProblemZone(hass, caps, n, lang)}

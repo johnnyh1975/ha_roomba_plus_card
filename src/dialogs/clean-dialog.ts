@@ -50,6 +50,8 @@ export interface CleanDialogProps {
   /** The Care block of the integration exists (rooms overdue / dirty). */
   hasSuggestions: boolean;
   plan: PlanView | null;
+  /** `show_rooms: false`: no Rooms tab, unless there is nothing else. */
+  hideRooms?: boolean;
   /** Battery level now, for "start when the battery covers it". */
   battery: number | null;
   /** The vacuum is on its dock (`docked`): only there does it charge. */
@@ -74,6 +76,18 @@ export const CLEAN_RUN_OP = 'clean-run';
 export function waitOffered(p: { plan: PlanView | null; battery: number | null; readiness: ReadinessRole; docked: boolean }): number | null {
   const need = p.plan && !p.plan.loading ? p.plan.batteryNeeded : null;
   return p.docked && p.readiness.canWait && need !== null && p.battery !== null && p.battery < need ? need : null;
+}
+
+/**
+ * Whether a chosen "when the battery covers it" still counts: not only while
+ * it is offered. The estimate is asked for anew after every change of the
+ * rooms, and may fail; a start then must not turn into one at once. Roomba+
+ * works out the need itself, and refuses with a reason where it cannot.
+ */
+export function waitKept(p: Parameters<typeof waitOffered>[0], chosen: boolean): boolean {
+  if (!chosen || !p.docked || !p.readiness.canWait) return false;
+  const need = p.plan && !p.plan.loading ? p.plan.batteryNeeded : null;
+  return need === null || p.battery === null || p.battery < need;
 }
 
 const MODE_KEY: Record<CleaningMode, Parameters<typeof t>[1]> = {
@@ -291,6 +305,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
       aria-pressed=${draft.tab === id ? 'true' : 'false'}>${t(lang, key)}</button>`;
   const plan = p.plan;
   const waitNeed = req?.service === 'clean_room' ? waitOffered(p) : null;
+  const waitShown = waitNeed !== null || (req?.service === 'clean_room' && waitKept(p, !!draft.options.waitBattery));
   return html`
     <div class="rpc-clean-form">
       <div class="rpc-clean-head">
@@ -298,7 +313,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
         <button class="rpc-clean-close" data-clean-close aria-label=${t(lang, 'clean.close')}>${icon('mdi:close', '✕')}</button>
       </div>
       <div class="rpc-clean-tabs" role="group" aria-label=${t(lang, 'clean.source')}>
-        ${tab('rooms', 'clean.tabRooms')}${tab('favorites', 'clean.tabFavorites')}${tab('suggestions', 'clean.tabSuggestions')}
+        ${p.hideRooms && draft.tab !== 'rooms' ? nothing : tab('rooms', 'clean.tabRooms')}${tab('favorites', 'clean.tabFavorites')}${tab('suggestions', 'clean.tabSuggestions')}
       </div>
       <div class="rpc-clean-body">
         ${draft.tab === 'rooms' ? roomsTab(p, picked) : draft.tab === 'favorites' ? favoritesTab(p) : suggestionsTab(p)}
@@ -315,8 +330,8 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
               : formatDuration(plan.totalSec, lang)) : nothing}
             ${!plan.loading && plan.withoutEstimate.length ? html`<span class="rpc-clean-plan-note">${t(lang, 'clean.planWithout', { rooms: plan.withoutEstimate.join(', ') })}</span>` : nothing}
           </div>` : nothing}
-          ${waitNeed !== null ? html`
-            <div class="rpc-clean-plan-note">${t(lang, 'clean.batteryNeed', { needed: waitNeed, battery: p.battery ?? '' })}</div>
+          ${waitShown ? html`
+            ${waitNeed !== null ? html`<div class="rpc-clean-plan-note">${t(lang, 'clean.batteryNeed', { needed: waitNeed, battery: p.battery ?? '' })}</div>` : nothing}
             ${chips(t(lang, 'clean.startWhen'), 'rpc-clean-wait',
               [{ v: null, text: t(lang, 'clean.startNow') }, { v: 'true' as const, text: t(lang, 'clean.startCharged') }],
               draft.options.waitBattery ? 'true' : null, 'waitBattery')}` : nothing}

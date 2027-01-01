@@ -85,6 +85,8 @@ export function healthTabHasBadge(
   hass: HomeAssistant,
   caps: RobotCapabilities,
   robotName: string,
+  /** `show_alerts`: whether the tab shows its notes. */
+  notes = true,
 ): boolean {
   const n = robotName;
 
@@ -109,7 +111,7 @@ export function healthTabHasBadge(
     }
   }
 
-  if (hasAlertForTab(hass, caps, robotName, 'health')) return true;
+  if (notes && hasAlertForTab(hass, caps, robotName, 'health')) return true;
 
   return false;
 }

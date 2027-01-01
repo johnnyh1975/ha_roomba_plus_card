@@ -5,7 +5,7 @@
  * focus, start) is in tests/roomba-plus-card.test.ts.
  */
 import { describe, it, expect } from 'vitest';
-import { renderCleanDialog, precheck, startLabel, tabOwnsOp, CleanDialogProps, CLEAN_RUN_OP, waitOffered } from '../../src/dialogs/clean-dialog';
+import { renderCleanDialog, precheck, startLabel, tabOwnsOp, CleanDialogProps, CLEAN_RUN_OP, waitOffered, waitKept } from '../../src/dialogs/clean-dialog';
 import { emptyDraft, toggle, setTab, CleanDraft } from '../../src/clean-draft';
 import type { Segment, ReadinessRole } from '../../src/robot-model';
 import { toHtml, fakeOps } from '../lit-string';
@@ -128,6 +128,24 @@ describe('clean dialog — rooms tab', () => {
     // No battery level, or the estimate still loading.
     expect(offered({ battery: null })).not.toContain('waitBattery');
     expect(offered({ plan: { ...plan, loading: true } })).not.toContain('waitBattery');
+  });
+
+  it('I34: chosen, it stays while the estimate loads or is missing, and goes when the battery is enough', () => {
+    const plan = { loading: false, totalSec: 1500, end: null, withoutEstimate: [], batteryNeeded: 62 };
+    const base = { plan, battery: 41, readiness: { ...ready, canWait: true }, docked: true };
+    const chosen = { ...draftOf(K), options: { ...draftOf(K).options, waitBattery: true as const } };
+    for (const p of [{ ...plan, loading: true }, null, { ...plan, batteryNeeded: null }]) {
+      expect(waitKept({ ...base, plan: p }, true)).toBe(true);
+      expect(html(props({ ...base, plan: p, draft: chosen }))).toContain('data-clean-opt="waitBattery"');
+    }
+    expect(waitKept({ ...base, battery: 62 }, true)).toBe(false);
+    expect(waitKept({ ...base, docked: false }, true)).toBe(false);
+    expect(waitKept(base, false)).toBe(false);
+  });
+
+  it('show_rooms: false has no Rooms tab beside favorites', () => {
+    expect(html(props({ hideRooms: true, draft: { ...draftOf(), tab: 'favorites' } }))).not.toContain('data-clean-tab="rooms"');
+    expect(html(props({ draft: { ...draftOf(), tab: 'favorites' } }))).toContain('data-clean-tab="rooms"');
   });
 
   it('a refused start stays in the dialog with the reason', () => {

@@ -192,7 +192,7 @@ function renderDetails(m: MissionRecord, lang: string): Part {
     const text = m.wifi_signal.length !== 5
       ? { label: t(lang, 'history.wifiMinLabel', { pct: low }), shown: t(lang, 'history.wifiMin', { pct: low }) }
       : mean !== null ? { label: t(lang, 'history.wifiQualityLabel', { pct: mean }), shown: t(lang, 'history.wifiAvg', { pct: mean }) } : null;
-    if (text) wifi = html`<div class="rpc-day-wifi" role="img" aria-label=${text.label}><span aria-hidden="true">📶</span>${renderSparkline(bars, low)}<span>${text.shown}</span></div>`;
+    if (text) wifi = html`<div class="rpc-day-wifi" role="img" aria-label=${text.label}><span aria-hidden="true">📶</span>${renderSparkline(bars, mean ?? low)}<span>${text.shown}</span></div>`;
   }
   const align = m.alignment_confidence != null && m.alignment_confidence < 0.85
     ? html`<div class="rpc-alignment-note">${t(lang, 'history.alignmentNote', { pct: Math.round(m.alignment_confidence * 100) })}</div>` : nothing;

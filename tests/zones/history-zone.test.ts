@@ -911,6 +911,22 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
       expect(html).toContain('data-room-label="Kitchen"');
     });
 
+    it('companion mode or show_rooms: false: rooms are shown, not picked (v3.6)', () => {
+      for (const over of [{ mode: 'companion' as const }, { show_rooms: false }]) {
+        const html = renderHistoryZone(
+          makeHass({
+            [`image.${n}_coverage_map`]: coverageImageState,
+            [`image.${n}_map`]: mapImageState,
+          }),
+          { ...baseConfig, ...over }, { ...coverageCaps, hasAlignment: true }, n,
+          { ...emptyState, historyTab: 'coverage' }, false,
+        );
+        expect(html).toContain('rpc-room-poly--static');
+        expect(html).toContain('Kitchen');
+        expect(html).not.toMatch(/data-room-(poly|label)/);
+      }
+    });
+
     it('omits room overlay when caps.hasAlignment is false, even with rooms data present', () => {
       const html = renderHistoryZone(
         makeHass({

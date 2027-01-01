@@ -106,7 +106,7 @@ export async function openCard(page: Page, sc: Scenario = {}): Promise<string[]>
   const history = !sc.history ? null : {
     days: [{ date: yesterday, total: 1, completed: 0, stuck: 1, area_sqft: 300, result: 'stuck' }],
     records: [{ id: 'c_1', n_mssn: 9, started_at: `${yesterday}T11:00:00+00:00`, ended_at: null, duration_min: 31, area_sqft: 300, result: 'stuck', initiator: 'schedule',
-      zones: [], recharges: 2, evacuations: 3, error_code: 17, wifi_signal: [0, 1, 4, 6, 2], alignment_confidence: 0.7, source: 'cloud',
+      zones: [], recharges: 2, evacuations: 3, error_code: 17, wifi_signal: [2, 6, 4, 1, 0], alignment_confidence: 0.7, source: 'cloud',
       room_coverage: { 'Living room with the long name': 0.55, Kitchen: 0.9 } }],
   };
   const errors: string[] = [];

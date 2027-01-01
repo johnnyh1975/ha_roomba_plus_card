@@ -31,7 +31,7 @@ When Roomba+ gave up a waiting start in the last ten minutes, a line under *Dock
 
 When the integration holds a demand clean back until nobody is home, the header says "Floor needs cleaning — waiting for home to be empty" and the start button becomes **Start anyway**.
 
-*Choose …* opens the clean dialog → [Clean rooms](../guides/clean-rooms.md). It is not offered with `mode: companion` or when the robot has neither rooms nor favorites.
+*Choose …* opens the clean dialog → [Clean rooms](../guides/clean-rooms.md). It is not offered when the robot has neither rooms nor favorites.
 
 ## Beside the name
 

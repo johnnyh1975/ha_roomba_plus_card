@@ -286,6 +286,15 @@ test('narrow phone (320 px, dark)', async ({ page }) => {
   await shotCard(page, 'map-narrow-dark');
 });
 
+test('zoomed map (320 px, dark)', async ({ page }) => {
+  await open(page, { dark: true, width: 320 });
+  for (let i = 0; i < 2; i++) await card(page).locator('[data-map-zoom="in"]').click();
+  for (const key of ['ArrowUp', 'ArrowUp']) await card(page).locator('[data-map-zoom="in"]').press(key);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(150);
+  await shotPart(page, '.rpc-map-zone', 'map-zoomed-dark');
+});
+
 test('wide card: map beside the tabs', async ({ page }) => {
   await open(page, { width: 900, config: { default_tab: 'history' } });
   await shotCard(page, 'wide');

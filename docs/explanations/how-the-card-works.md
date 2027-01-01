@@ -40,14 +40,14 @@ Only what you tap, as normal Home Assistant actions:
 | Clean the rooms a run left out | `roomba_plus.retry_missed_rooms` |
 | Quiet hours | `roomba_plus.set_quiet_hours`; *Do not disturb*: `switch.turn_on` / `turn_off` |
 | A setting in ⚙ | `switch.turn_on` / `turn_off`, `select.select_option` |
-| A part cleaned or replaced in Care | `roomba_plus.reset_…` |
+| A part cleaned or replaced in Care | `roomba_plus.maintenance_done` |
 | Switching robots, with `robot_selector_helper` | `input_select.select_option` or `input_text.set_value` on your helper |
 
 A refused action shows the integration's reason in the card, in your language. The card checks once, when it loads, which versions of Home Assistant and the integration it is talking to.
 
 ## What it keeps
 
-Two things, in your browser's local storage: which map layers you switched off, per robot, for the last 50 robots; and, on a card with several robots, which one you looked at last. Nothing else is stored, nothing leaves your Home Assistant, and a private window just forgets both.
+Three things, in your browser's local storage: which map layers you switched off, per robot, for the last 50 robots; the part of the map you zoomed to, for up to eight maps of each of them; and, on a card with several robots, which one you looked at last. Nothing else is stored, nothing leaves your Home Assistant, and a private window just forgets them.
 
 ## Under the hood
 

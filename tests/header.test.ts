@@ -64,12 +64,12 @@ describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused
     expect(html).not.toContain('Choose …');
   });
 
-  it('docked + companion mode: Choose … hidden even with hasSmartZones', () => {
+  it('docked + companion mode: Choose … is there too (v3.6)', () => {
     const html = render(
       { 'vacuum.roomba': st('docked') },
       { config: { ...baseConfig, mode: 'companion' }, caps: { ...defaultCaps, hasSmartZones: true } },
     );
-    expect(html).not.toContain('Choose …');
+    expect(html).toContain('Choose …');
   });
 
   it('cleaning: shows Pause and Return home (2 buttons)', () => {

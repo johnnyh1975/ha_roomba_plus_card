@@ -537,6 +537,7 @@ export const STYLES = `
     background: rgba(220,38,38,.07); border: 1px solid rgba(220,38,38,.2);
     border-radius: 8px; padding: 10px 12px;
   }
+  .rpc-alert-box + .rpc-alert-box { margin-top: 8px; }
   .rpc-alert-icon    { font-size: var(--rpc-fs-l); flex-shrink: 0; line-height: 1.4; }
   .rpc-alert-text    { font-size: var(--rpc-fs-m); font-weight: 500; }
   .rpc-alert-sub     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }
@@ -756,11 +757,11 @@ export const STYLES = `
   }
   .rpc-room-poly {
     fill: var(--primary-color, #2563eb); fill-opacity: 0.08;
-    stroke: var(--primary-color, #2563eb); stroke-opacity: 0.35; stroke-width: 0.4;
+    stroke: var(--primary-color, #2563eb); stroke-opacity: 0.35; stroke-width: calc(0.4px / var(--rpc-zoom, 1));
     cursor: pointer; pointer-events: auto;
   }
   .rpc-room-poly:hover       { fill-opacity: 0.16; stroke-opacity: 0.6; }
-  .rpc-room-poly--selected   { fill-opacity: 0.28; stroke-opacity: 0.9; stroke-width: 0.6; }
+  .rpc-room-poly--selected   { fill-opacity: 0.28; stroke-opacity: 0.9; stroke-width: calc(0.6px / var(--rpc-zoom, 1)); }
   .rpc-room-label {
     position: absolute; transform: translate(-50%, -50%);
     font-size: var(--rpc-fs-s); padding: 1px 5px; border-radius: 8px;
@@ -811,7 +812,25 @@ export const STYLES = `
   .rpc-diag-need { font-style: italic; font-size: var(--rpc-fs-s); }
   .rpc-diag-warn { color: var(--rpc-orange-text, var(--warning-color, #b45309)); margin: 4px 0 6px; line-height: 1.4; }
   .rpc-diag-derived { color: var(--secondary-text-color); margin-bottom: 8px; }
-  .rpc-map-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .rpc-map-layers > .rpc-pass-chip { margin: 0 6px 6px 0; }
+  /* v3.6 (L12) — zoom. The content is made larger than its frame and moved;
+     "clip", because a hidden box can still be scrolled by a focused label. */
+  [data-map-frame] { overflow: hidden; overflow: clip; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .rpc-map-content { position: absolute; }
+  .rpc-map-zoomed { cursor: grab; }
+  .rpc-map-dragging, .rpc-map-dragging * { cursor: grabbing !important; }
+  /* The buttons float, so on a phone the chips use the room below them. */
+  .rpc-map-controls { display: flow-root; margin-top: 8px; }
+  .rpc-map-zoom { float: right; display: flex; gap: 6px; margin: 0 0 6px 6px; }
+  .rpc-map-zoom-btn {
+    display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+    border: var(--rpc-chip-border-width) solid var(--rpc-chip-border); border-radius: var(--rpc-chip-radius);
+    background: var(--rpc-chip-rest-bg); color: var(--primary-text-color); font: inherit; font-size: var(--rpc-fs-l); cursor: pointer;
+    touch-action: manipulation;
+  }
+  .rpc-map-zoom-btn[aria-disabled] { opacity: .4; cursor: default; }
+  .rpc-map-zoom-hint { display: none; }
+  @media (any-pointer: coarse) { .rpc-map-zoom-hint { display: block; } }
   .rpc-map-floor { margin-bottom: 8px; }
   /* v3.2 (X2, U11): a picked room is a pill — name on the card colour, its
      number on a badge, a strong ring; colours from room-pill-palette. */
@@ -942,7 +961,7 @@ export const STYLES = `
   }
   .rpc-zone-keepout {
     fill: var(--rpc-red, #dc2626); fill-opacity: 0.12;
-    stroke: var(--rpc-red, #dc2626); stroke-opacity: 0.6; stroke-width: 0.4;
+    stroke: var(--rpc-red, #dc2626); stroke-opacity: 0.6; stroke-width: calc(0.4px / var(--rpc-zoom, 1));
     stroke-dasharray: 2 1;
   }
   .rpc-door-marker {

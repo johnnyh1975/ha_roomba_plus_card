@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { openCard, centre, ROOMS, Turn } from './harness';
 
 const inside = (p: { x: number; y: number }, b: { x: number; y: number; width: number; height: number }) =>
@@ -383,3 +383,380 @@ for (const lang of ['de', 'pl', 'fr'] as const) {
     expect(await fits('.rpc-plan')).toEqual([]);
   });
 }
+
+// ── v3.6 (L12): zoom ──────────────────────────────────────────────────
+
+const frameOf = (page: Page) => page.locator('roomba-plus-card [data-map-frame]');
+const zoomOf = (page: Page) => page.locator('roomba-plus-card .rpc-map-content').evaluate(c => c.getBoundingClientRect().width / c.parentElement!.getBoundingClientRect().width);
+const picked = (page: Page) => page.locator('roomba-plus-card .rpc-map-selbar-item').evaluateAll(xs => xs.map(x => x.textContent!.replace(/^\d+/, '')));
+
+/** The room under a page point, worked out from where the content lies: the
+ *  polygons' own boxes, not what the browser says is under the pointer. */
+const roomAt = (page: Page, x: number, y: number) => page.locator('roomba-plus-card polygon[data-room-poly]').evaluateAll((ps, p) =>
+  ps.filter(e => { const r = e.getBoundingClientRect(); return p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom; })
+    .map(e => e.getAttribute('data-room-poly')), { x, y });
+
+for (const turn of [0, 90] as Turn[]) {
+  test(`zoomed and moved, a tap picks the room under it, and the labels stay on their rooms (${turn}°)`, async ({ page }) => {
+    const errors = await openCard(page, { turn, mirror: turn === 90 });
+    const card = page.locator('roomba-plus-card');
+    for (let i = 0; i < 2; i++) await card.locator('[data-map-zoom="in"]').click();
+    expect(await zoomOf(page)).toBeCloseTo(2.25, 1);
+    const f = (await frameOf(page).boundingBox())!;
+    // Drag towards a corner: the excerpt moves, and the drag's own click picks nothing.
+    const from = { x: f.x + f.width * 0.3, y: f.y + f.height * 0.3 };
+    const kitchen = (await card.locator('polygon[data-room-poly="Kitchen"]').boundingBox())!;
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
+    await page.mouse.up();
+    const after = (await card.locator('polygon[data-room-poly="Kitchen"]').boundingBox())!;
+    expect(after.x - kitchen.x).toBeCloseTo(40, 0);
+    expect(after.y - kitchen.y).toBeCloseTo(30, 0);
+    expect(await picked(page)).toEqual([]);
+    for (const name of Object.keys(ROOMS)) {
+      const label = await centre(page, `roomba-plus-card [data-room-label="${name}"]`);
+      expect(inside(label, (await card.locator(`polygon[data-room-poly="${name}"]`).boundingBox())!), name).toBe(true);
+    }
+    // The robot's marker keeps its place in the kitchen and its size.
+    const robot = (await card.locator('.rpc-map-robot').boundingBox())!;
+    expect(inside({ x: robot.x + robot.width / 2, y: robot.y + robot.height / 2 }, after)).toBe(true);
+    expect(robot.width).toBeLessThan(26);
+    const p = { x: f.x + f.width * 0.85, y: f.y + f.height * 0.8 };
+    const there = await roomAt(page, p.x, p.y);
+    expect(there).toHaveLength(1);
+    await page.waitForTimeout(80);
+    await page.mouse.click(p.x, p.y);
+    expect(await picked(page)).toEqual(there);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Ctrl + wheel zooms where the pointer is; the wheel alone scrolls the page', async ({ page }) => {
+  await openCard(page);
+  const f = (await frameOf(page).boundingBox())!;
+  const p = { x: f.x + f.width * 0.8, y: f.y + f.height * 0.2 };
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.wheel(0, -30);
+  await page.waitForTimeout(100);
+  expect(await zoomOf(page)).toBeCloseTo(1, 2);
+  const p2 = await frameOf(page).evaluate((el, at) => {
+    const r = el.getBoundingClientRect(), x = r.left + r.width * at.fx, y = r.top + r.height * at.fy;
+    const c = el.querySelector('.rpc-map-content')!;
+    const share = () => { const b = c.getBoundingClientRect(); return [(x - b.left) / b.width, (y - b.top) / b.height]; };
+    const before = share();
+    const e = new WheelEvent('wheel', { deltaY: -30, ctrlKey: true, clientX: x, clientY: y, bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    return { before, after: share(), prevented: e.defaultPrevented };
+  }, { fx: 0.8, fy: 0.2 });
+  expect(p2.prevented).toBe(true);
+  expect(await zoomOf(page)).toBeGreaterThan(1.2);
+  p2.after.forEach((v, i) => expect(v).toBeCloseTo(p2.before[i], 3));
+});
+
+test('a slow trackpad pinch, in steps under 2 %, zooms in from the whole map', async ({ page }) => {
+  await openCard(page);
+  await frameOf(page).evaluate(el => {
+    const r = el.getBoundingClientRect();
+    for (let i = 0; i < 60; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY: -1.5, ctrlKey: true, clientX: r.left + 9, clientY: r.top + 9, bubbles: true, cancelable: true }));
+  });
+  expect(await zoomOf(page)).toBeCloseTo(Math.exp(0.9), 1);
+});
+
+test('a press let go outside the map is over: a later drag from elsewhere leaves the map', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  for (let i = 0; i < 2; i++) await card.locator('[data-map-zoom="in"]').click();
+  const content = card.locator('.rpc-map-content');
+  const f = (await frameOf(page).boundingBox())!;
+  const y = f.y + f.height / 2;
+  const before = await content.getAttribute('style');
+  await page.mouse.move(f.x + 2, y);
+  await page.mouse.down();
+  await page.mouse.move(1, f.y + f.height + 200);
+  await page.mouse.up();
+  await page.mouse.down();
+  await page.mouse.move(f.x + 100, y);
+  await page.mouse.move(f.x + 200, y);
+  await page.mouse.up();
+  expect(await content.getAttribute('style')).toBe(before);
+});
+
+test('a double click on the dialog\'s Start does not press what lies under it', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[data-action="open-clean"]').click();
+  await card.locator('dialog [data-clean-seg]').first().click();
+  const s = (await card.locator('[data-clean-start]').boundingBox())!;
+  const h = (await card.locator('[data-action="start"]').boundingBox())!;
+  await page.evaluate(dy => { document.getElementById('host')!.style.marginTop = `${dy}px`; }, s.y + s.height / 2 - h.y - h.height / 2);
+  const under = (await card.locator('[data-action="start"]').boundingBox())!;
+  const x = Math.max(s.x, under.x) + 8, y = under.y + under.height / 2;
+  expect(inside({ x, y }, under) && inside({ x, y }, s)).toBe(true);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(100);
+  const calls = await page.evaluate(() => (window as any).__calls.map((c: any) => c[1]));
+  expect(calls).toEqual(['clean_room']);
+});
+
+/** Two clicks at one spot, `gap` ms apart, as the second of a double click. */
+async function twice(page: Page, selector: string, gap: number): Promise<string[]> {
+  const b = (await page.locator(`roomba-plus-card ${selector}`).first().boundingBox())!;
+  await page.evaluate(() => { (window as any).__calls = []; });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(gap);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(100);
+  return page.evaluate(() => (window as any).__calls.map((c: any) => c[1]));
+}
+
+test('a double click on Cancel of a waiting start does not start a full clean; a click after a pause does', async ({ page }) => {
+  await openCard(page);
+  const wait = () => page.evaluate(() => {
+    let n = Date.now();                  // the card looks at last_updated
+    const w = window as any, el = document.querySelector('roomba-plus-card') as any;
+    const set = (waiting_start: unknown) => {
+      const v = w.__hass.states['vacuum.i7'];
+      w.__hass = { ...w.__hass, states: { ...w.__hass.states, 'vacuum.i7': { ...v, last_updated: `t${++n}`, attributes: { ...v.attributes, waiting_start } } } };
+      el.hass = w.__hass;
+    };
+    w.__hass.callService = async (...a: unknown[]) => { w.__calls.push(a); if (a[1] === 'cancel_waiting_start') set(null); };
+    set({ waiting_for: 'battery', needed_battery: 95, rooms: ['Kitchen'], until: null });
+  });
+  await wait();
+  await expect(page.locator('[data-action="cancel-waiting"]')).toBeVisible();
+  expect(await twice(page, '[data-action="cancel-waiting"]', 200)).toEqual(['cancel_waiting_start']);
+  await page.waitForTimeout(600);
+  await wait();
+  await expect(page.locator('[data-action="cancel-waiting"]')).toBeVisible();
+  expect(await twice(page, '[data-action="cancel-waiting"]', 700)).toEqual(['cancel_waiting_start', 'start']);
+});
+
+/** Shift + Tab from the zoom buttons back to a room, with the real key. Not
+ *  after a mouse click on a button: WebKit then finds the way back to that
+ *  same button, on any page, when the button holds an element. */
+async function tabBackTo(page: Page, room: string): Promise<void> {
+  const card = page.locator('roomba-plus-card');
+  const at = () => card.evaluate(el => {
+    const a = el.shadowRoot!.activeElement;
+    return a && (a.getAttribute('data-room-label') ?? a.getAttribute('data-map-zoom') ?? a.className);
+  });
+  if (!await card.locator('[data-room-label]:focus').count()) await card.locator('[data-map-zoom="in"]').focus();
+  const way = [await at()];
+  while (way[way.length - 1] !== room && way.length < 15) {
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForTimeout(50);       // the focus may follow the key a moment later
+    way.push(await at());
+  }
+  expect(way[way.length - 1], `the way back: ${way.join(' < ')}`).toBe(room);
+}
+
+test('keyboard: a room outside the excerpt comes into view with the focus, without shifting the map in its frame', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  for (let i = 0; i < 4; i++) await card.locator('[data-map-zoom="in"]').press('Enter');
+  expect(await zoomOf(page)).toBeCloseTo(4, 1);
+  await expect(card.locator('[data-map-zoom="in"]')).toHaveAttribute('aria-disabled', 'true');
+  const f = (await frameOf(page).boundingBox())!;
+  for (const name of Object.keys(ROOMS).reverse()) {
+    await tabBackTo(page, name);
+    expect(inside(await centre(page, `roomba-plus-card [data-room-label="${name}"]`), f), name).toBe(true);
+    expect(await frameOf(page).evaluate(e => [e.scrollLeft, e.scrollTop])).toEqual([0, 0]);
+  }
+});
+
+test('a press on a label that is mostly cut off picks its room; the map does not move under it', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  for (let i = 0; i < 2; i++) await card.locator('[data-map-zoom="in"]').click();
+  const f = (await frameOf(page).boundingBox())!;
+  const at = await centre(page, 'roomba-plus-card [data-room-label="Office"]');
+  // Drag until the label's centre is 6 px outside the right edge.
+  const y = f.y + f.height * 0.4, dx = f.x + f.width + 6 - at.x;
+  await page.mouse.move(f.x + 60, y);
+  await page.mouse.down();
+  await page.mouse.move(f.x + 60 + dx, y + 1, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);       // well after the drag
+  const label = (await card.locator('[data-room-label="Office"]').boundingBox())!;
+  expect(label.x + label.width / 2).toBeGreaterThan(f.x + f.width);
+  const before = await card.locator('.rpc-map-content').getAttribute('style');
+  await page.mouse.click(f.x + f.width - 4, label.y + label.height / 2, { delay: 60 });
+  expect(await picked(page)).toEqual(['Office']);
+  expect(await card.locator('.rpc-map-content').getAttribute('style')).toBe(before);
+});
+
+test('the focus coming back to a tapped label, or with the window, leaves the map where it is', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  const label = card.locator('[data-room-label="Living"]');
+  const style = () => card.locator('.rpc-map-content').getAttribute('style');
+  const away = () => frameOf(page).evaluate(el => {   // Ctrl + wheel takes no focus away
+    const r = el.getBoundingClientRect();
+    for (const deltaY of [40, 40, 40, 40, -40, -40, -40, -40]) el.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: true, clientX: r.right - 2, clientY: r.bottom - 2, bubbles: true, cancelable: true }));
+  });
+  await label.click();
+  await label.evaluate(b => (b as HTMLElement).focus());
+  await away();
+  await page.waitForTimeout(800);
+  const zoomed = await style();
+  expect(inside(await centre(page, 'roomba-plus-card [data-room-label="Living"]'), (await frameOf(page).boundingBox())!)).toBe(false);
+  await label.evaluate(b => { (b as HTMLElement).blur(); (b as HTMLElement).focus({ preventScroll: true }); });
+  expect(await style()).toBe(zoomed);
+  // From the keyboard, but the window went and came back: the label stays the active element.
+  await label.evaluate(b => (b as HTMLElement).blur());
+  await tabBackTo(page, 'Living');
+  await away();
+  await page.waitForTimeout(400);
+  const again = await style();
+  expect(inside(await centre(page, 'roomba-plus-card [data-room-label="Living"]'), (await frameOf(page).boundingBox())!)).toBe(false);
+  await label.evaluate(b => {
+    const say = (type: string) => b.dispatchEvent(new FocusEvent(type, { bubbles: true, composed: true }));
+    say('focusout'); say('focusin');
+  });
+  expect(await style()).toBe(again);
+});
+
+test('the click after a drag picks nothing, however late it comes and wherever the browser sends it', async ({ page }) => {
+  await openCard(page);
+  const card = page.locator('roomba-plus-card');
+  for (let i = 0; i < 2; i++) await card.locator('[data-map-zoom="in"]').click();
+  // A slow tablet, and a browser that sends the click to the room, not to the frame that captured the pointer.
+  await card.evaluate(el => {
+    el.shadowRoot!.addEventListener('pointerup', () => {
+      const end = Date.now() + 600;
+      while (Date.now() < end) { /* busy */ }
+      el.shadowRoot!.querySelector('polygon[data-room-poly="Kitchen"]')!.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, composed: true, cancelable: true }));
+    }, { once: true });
+  });
+  const f = (await frameOf(page).boundingBox())!;
+  const p = { x: f.x + f.width / 2, y: f.y + f.height / 2 };
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + 30, p.y + 20, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  expect(await picked(page)).toEqual([]);
+  // The keyboard's click right after it still picks.
+  await card.locator('[data-room-label="Kitchen"]').press('Enter');
+  await expect.poll(() => picked(page)).toEqual(['Kitchen']);
+});
+
+test('mode: companion: a tap in History › Coverage picks nothing, and Choose … starts with no room', async ({ page }) => {
+  await openCard(page);
+  await page.evaluate(async () => {
+    const el = document.querySelector('roomba-plus-card') as any, h = (window as any).__hass ?? el._hass;
+    const { entity_picture, rooms } = h.states['image.i7_rooms_map'].attributes;
+    const add = (id: string, key: string, attributes: Record<string, unknown>) => {
+      h.states[id] = { entity_id: id, state: 'idle', attributes };
+      h.entities[id] = { entity_id: id, device_id: h.entities['vacuum.i7'].device_id, platform: 'roomba_plus', translation_key: key };
+    };
+    add('image.i7_coverage_map', 'coverage_map', { entity_picture, frame: 'pose', x_min_mm: 0, x_max_mm: 10000, y_min_mm: 0, y_max_mm: 8000, cell_size_mm: 100 });
+    add('image.i7_map', 'map', { entity_picture, rooms });
+    el.setConfig({ type: 'custom:roomba-plus-card', entity: 'vacuum.i7', mode: 'companion', default_tab: 'history' });
+    el.hass = { ...h, entities: { ...h.entities }, states: { ...h.states } };
+  });
+  const card = page.locator('roomba-plus-card');
+  await card.locator('[data-history-tab="coverage"]').click();
+  await expect(card.locator('[data-map-frame] polygon')).toHaveCount(Object.keys(ROOMS).length);
+  const f = (await frameOf(page).boundingBox())!;
+  await page.mouse.click(f.x + f.width * 0.3, f.y + f.height * 0.7);
+  await card.locator('[data-map-zoom="in"]').click();
+  expect(await zoomOf(page)).toBeCloseTo(1.5, 1);
+  await card.locator('[data-action="open-clean"]').click();
+  await expect(card.locator('dialog')).toBeVisible();
+  await expect(card.locator('dialog [data-clean-focus]')).toHaveCount(0);
+});
+
+test.describe('fingers', () => {
+  // Real touches need Chromium's own protocol; WebKit runs the rest.
+  test.skip(({ browserName }) => browserName !== 'chromium', 'touch input through CDP');
+  test.use({ hasTouch: true });
+
+  test('a pinch goes on when the card draws again without the element under a finger', async ({ page }) => {
+    await openCard(page, { width: 320 });
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...xs: number[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, y, id })) });
+    const redraw = (more: string) => page.evaluate(m => {
+      const el = document.querySelector('roomba-plus-card') as any, h = el._hass, states = structuredClone(h.states);
+      if (m) states['image.i7_rooms_map'].attributes.rooms['5'] = { name: m, outline: [[6000, 3300], [7600, 3300], [7600, 4300], [6000, 4300]], x: 6800, y: 3800 };
+      states['sensor.i7_battery'].state = m ? '51' : '52';
+      el.hass = { ...h, states };
+    }, more);
+    let y = 0;
+    await redraw('Bathroom');
+    const dot = page.locator('roomba-plus-card .rpc-room-dot');
+    await expect(dot).toHaveCount(1);
+    const d = (await dot.boundingBox())!;
+    const x = d.x + d.width / 2;
+    y = d.y + d.height / 2;
+    await touch('touchStart', x);
+    await touch('touchStart', x, x + 40);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', x - i * 4, x + 40 + i * 8);
+    await redraw('');
+    await expect(dot).toHaveCount(0);
+    for (let i = 6; i <= 9; i++) await touch('touchMove', x - i * 4, x + 40 + i * 8);
+    expect(await zoomOf(page)).toBeCloseTo(3.7, 1);
+    await touch('touchEnd');
+  });
+
+  test('two fingers zoom and move the map and pick nothing; one finger scrolls the page; a double tap beside the rooms shows all', async ({ page }) => {
+    await openCard(page);
+    await page.evaluate(() => { document.body.style.paddingBottom = '2000px'; });
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...pts: [number, number][]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const f = (await frameOf(page).boundingBox())!;
+    const cx = f.x + f.width / 2, cy = f.y + f.height / 2;
+
+    await touch('touchStart', [cx - 30, cy]);
+    await touch('touchStart', [cx - 30, cy], [cx + 30, cy]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [cx - 30 - i * 5, cy + i * 2], [cx + 30 + i * 5, cy + i * 2]);
+    await touch('touchEnd');
+    expect(await zoomOf(page)).toBeCloseTo(2, 1);
+    expect(await picked(page)).toEqual([]);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    // A pinch has no click of its own; a screen reader's (no pointer, detail 0) counts.
+    const living = page.locator('roomba-plus-card [data-room-label="Living"]');
+    await living.evaluate(b => (b as HTMLElement).click());
+    expect(await picked(page)).toEqual(['Living']);
+    await living.evaluate(b => (b as HTMLElement).click());
+    expect(await picked(page)).toEqual([]);
+
+    // One finger, on the zoomed map: the page moves, the map does not.
+    const before = await page.locator('roomba-plus-card .rpc-map-content').getAttribute('style');
+    await touch('touchStart', [cx, cy]);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', [cx, cy - i * 12]); await page.waitForTimeout(16); }
+    await touch('touchEnd');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(40);
+    expect(await page.locator('roomba-plus-card .rpc-map-content').getAttribute('style')).toBe(before);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(450);
+
+    // Tapping still picks.
+    const spot = { x: cx + 40, y: cy + 60 };
+    const there = await roomAt(page, spot.x, spot.y);
+    await page.touchscreen.tap(spot.x, spot.y);
+    await expect.poll(() => picked(page)).toEqual(there);
+
+    // The strip beside the rooms, right and below: go to that corner.
+    for (const key of ['ArrowRight', 'ArrowDown']) for (let i = 0; i < 6; i++) await page.locator('roomba-plus-card [data-map-zoom="in"]').press(key);
+    const now = (await frameOf(page).boundingBox())!;       // the keys may have scrolled the page
+    const free = { x: now.x + now.width - 4, y: now.y + now.height - 4 };
+    expect(await roomAt(page, free.x, free.y)).toEqual([]);
+    // Once more than needed: by then another room lies there.
+    for (let i = 0; i < 3; i++) await page.touchscreen.tap(free.x, free.y);
+    await expect.poll(() => zoomOf(page)).toBeCloseTo(1, 2);
+    expect(await picked(page)).toEqual(there);
+    await expect(page.locator('roomba-plus-card [data-map-zoom="reset"]')).toHaveCount(0);
+  });
+});
