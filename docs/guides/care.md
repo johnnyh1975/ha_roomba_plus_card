@@ -56,6 +56,8 @@ Without a health score the details are always shown.
 
 **Applies to:** all robots. Hidden with `show_alerts: false`.
 
+<img src="../images/care-notes.png" alt="The Care tab with three notes below each other: bin full, navigation quality low, the robot blocked from cleaning three times in a row; To do with Clean wheels; the header's ⚠ says 4" width="420">
+
 At the top of the tab, one below the other and the most important first, things that are not maintenance:
 
 - the robot's error: what happened, what to do, and **iRobot help** for its article where there is one
