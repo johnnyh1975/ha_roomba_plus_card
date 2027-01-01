@@ -562,8 +562,11 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const modeSel = r.st('select', 'prime_cleaning_mode');
   const modeOpts = live(modeSel) && Array.isArray(modeSel.attributes?.options)
     ? (modeSel.attributes.options as unknown[]).filter(isMode) : [];
-  const classicCombo = !isPrime && !!r.st('sensor', 'mop_pad') && !isMopRobot(r);
-  const modes: CleaningMode[] = modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
+  // A Braava has nothing to choose: up to Roomba+ 4.9.3 its mode select
+  // lists vacuuming too, although the robot reports that it only mops.
+  const mopOnly = isMopRobot(r);
+  const classicCombo = !isPrime && !!r.st('sensor', 'mop_pad');
+  const modes: CleaningMode[] = mopOnly ? [] : modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
   const currentMode = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
   const primeTwoPass = r.st('switch', 'prime_two_pass');
   // The passes select's options are "Auto", "One pass", "Two passes" up to
