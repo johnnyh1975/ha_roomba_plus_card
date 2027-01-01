@@ -43,6 +43,7 @@ import { t, resolveLang } from './i18n/index.js';
 
 type Lang = string;
 import { icon, batteryMdi } from './icons.js';
+import { START_OPS } from './operation.js';
 
 type VacuumState = 'cleaning' | 'paused' | 'returning' | 'docked' | 'idle' | 'error' | 'unavailable';
 
@@ -51,14 +52,15 @@ export interface OpsView {
   pending(key: string): boolean;
   busy(key: string): boolean;
   slow(key: string): boolean;
+  anySlow(keys: string[]): boolean;
   anyPending(keys?: string[]): boolean;
   error(): { key: string; message: string } | null;
 }
 
-/** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting', 'skip-room', 'retry-rooms',
-  // What the clean dialog starts: one start at a time.
-  'favorite', 'press:*', 'repeat-last', 'reset:overdue-clean', 'reset:auto-clean-dirty'];
+/** What stops a run or takes it over. */
+const HALT_OPS = ['pause', 'return_home', 'stop'];
+/** Operation keys the header's buttons wait for. */
+export const HEADER_OPS = [...START_OPS, ...HALT_OPS, 'locate', 'cancel-waiting', 'skip-room'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -616,11 +618,11 @@ function headerActions(a: {
   // button (a start queued during a mission waits for its end).
   const cancelWait = a.waiting ? [act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕')] : [];
   if (vacState === 'cleaning') {
-    return [act('pause', 'header.pause', 'mdi:pause', '⏸', true), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'), ...cancelWait];
+    return [act('pause', 'header.pause', 'mdi:pause', '⏸', !props.picking), act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'), ...cancelWait];
   }
   if (a.recharging) return [act('return_home', 'header.cancelMission', 'mdi:close', '✕'), ...cancelWait];
   if (vacState === 'paused') {
-    return [act('resume', 'header.resume', 'mdi:play', '▶', true),
+    return [act('resume', 'header.resume', 'mdi:play', '▶', !props.picking),
       act('return_home', 'header.returnHome', 'mdi:home-import-outline', '🏠'),
       act('stop', 'header.stop', 'mdi:stop', '⏹')];
   }
@@ -653,7 +655,10 @@ export function renderHeader(props: HeaderProps, m: HeaderModel = headerModel(pr
   const lang = resolveLang(props.hass.language);
   const { ops } = props;
   const anyPending = ops.anyPending(HEADER_OPS);
-  const waiting = HEADER_OPS.some(k => ops.slow(k));
+  const waiting = ops.anySlow(HEADER_OPS);
+  // A start can take long to answer, and the robot is off by then: what
+  // stops it waits only for its own kind.
+  const halting = ops.anyPending(HALT_OPS);
   // v3.4 b3: a refused plan change shows in the plan editor, where it was tapped.
   const err0 = ops.error();
   const err = err0 && !err0.key.startsWith('plan:') ? err0 : null;
@@ -687,7 +692,7 @@ export function renderHeader(props: HeaderProps, m: HeaderModel = headerModel(pr
         const busy = ops.busy(a.action);
         return html`<button class="rpc-btn${a.primary ? ' rpc-btn-primary' : ''}${busy ? ' rpc-btn-loading' : ''}"
           data-action=${a.action}
-          ?disabled=${anyPending && a.action !== 'open-clean'}
+          ?disabled=${HALT_OPS.includes(a.action) ? halting : anyPending && a.action !== 'open-clean'}
           aria-busy=${busy ? 'true' : 'false'}
           aria-haspopup=${a.haspopup ? 'dialog' : nothing}>
           ${busy ? spinner() : icon(a.mdi, a.emoji)}<span>${a.label}</span>

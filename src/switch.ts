@@ -8,3 +8,6 @@ import { t } from './i18n/index.js';
 
 export const switchFace = (on: boolean, lang: string): TemplateResult => html`<span
   class="rpc-switch${on ? ' rpc-switch--on' : ''}" aria-hidden="true"></span>${t(lang, on ? 'settings.on' : 'settings.off')}`;
+
+/** In place of a switch whose state nobody knows: neither "On" nor "Off". */
+export const switchAway = (lang: string): TemplateResult => html`<span class="rpc-switch-away">${t(lang, 'header.stateUnavailable')}</span>`;

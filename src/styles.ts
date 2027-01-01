@@ -283,7 +283,7 @@ export const STYLES = `
 
   /* v2.0 C1-HEALTH — robot health score */
   .rpc-health-score {
-    display: flex; align-items: baseline; gap: 10px;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
     padding: 8px 2px 4px;
   }
   .rpc-health-score--calibrating { align-items: center; }
@@ -293,7 +293,7 @@ export const STYLES = `
   .rpc-health-score-value { font-size: var(--rpc-fs-xl); font-weight: 700; line-height: 1; }
   /* A1 — navigation health detail */
   .rpc-nav-health { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
-  .rpc-nav-header { display: flex; align-items: center; gap: 8px; }
+  .rpc-nav-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rpc-nav-label { font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color); }
   .rpc-nav-score { display: flex; align-items: baseline; gap: 1px; }
   .rpc-nav-score-value { font-size: var(--rpc-fs-xl); font-weight: 700; line-height: 1; }
@@ -333,13 +333,6 @@ export const STYLES = `
     font-size: var(--rpc-fs-m);
     margin-bottom: 6px;
   }
-
-  /* v2.0 C2-MAINT — maintenance calendar */
-
-  /* v2.0 — ⚙ tab maintenance service links */
-  /* v2.0.1: per-row "last reset" line, mirroring the Health tab's
-     maintenance calendar rows so all four rows (wheel/contact/bin/battery)
-     show consistent recency information instead of only three of them. */
 
   /* v1.3 — coverage "Building history…" skeleton text */
   .rpc-coverage-building {
@@ -481,6 +474,7 @@ export const STYLES = `
   }
   .rpc-alert-box + .rpc-alert-box { margin-top: 8px; }
   .rpc-alert-icon    { font-size: var(--rpc-fs-l); flex-shrink: 0; line-height: 1.4; }
+  .rpc-alert-content { min-width: 0; overflow-wrap: anywhere; }
   .rpc-alert-text    { font-size: var(--rpc-fs-m); font-weight: 500; }
   .rpc-alert-sub     { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 2px; }
   .rpc-alert-link    { display: inline-block; font-size: var(--rpc-fs-m); color: var(--rpc-blue-text); padding: 10px 0; }
@@ -557,6 +551,7 @@ export const STYLES = `
   .rpc-plan-quiet-times { display: flex; flex-wrap: wrap; gap: 10px 20px; }
   .rpc-plan-same-day { font-size: var(--rpc-fs-m); }
   .rpc-left-out { font-size: var(--rpc-fs-m); margin-top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .rpc-left-out .rpc-btn { width: auto; margin-top: 0; }
   .rpc-plan-quiet-window.rpc-plan-off { text-decoration: line-through; color: var(--secondary-text-color); }
   .rpc-plan-note { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rpc-plan-good { margin-top: 4px; font-size: var(--rpc-fs-m); }
@@ -1090,6 +1085,7 @@ export const STYLES = `
   /* U35: targets */
   .rpc-btn, .rpc-tab-btn, .rpc-household-back { min-height: var(--rpc-target); }
   .rpc-pass-chip, .rpc-setting-toggle, .rpc-clean-seg, .rpc-clean-chip, .rpc-clean-tab { min-height: var(--rpc-target); }
+  .rpc-switch-away { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); min-height: var(--rpc-target); display: inline-flex; align-items: center; }
   .rpc-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   .rpc-map-selbar .rpc-btn-text { min-width: var(--rpc-target); min-height: var(--rpc-target); margin: 0; }
   .rpc-household-back { display: inline-flex; align-items: center; gap: 4px; }

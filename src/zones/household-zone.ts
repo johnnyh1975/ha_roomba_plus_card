@@ -20,7 +20,7 @@ const renderSkeletonRows = () => [0, 1].map(i => html`
 const pctClass = (pct: number): string => pct >= 90 ? 'rpc-cov-green' : pct >= 70 ? 'rpc-cov-amber' : 'rpc-cov-red';
 
 /** No service calls belong to a robot's row. */
-const NO_OPS: OpsView = { pending: () => false, busy: () => false, slow: () => false, anyPending: () => false, error: () => null };
+const NO_OPS: OpsView = { pending: () => false, busy: () => false, slow: () => false, anySlow: () => false, anyPending: () => false, error: () => null };
 
 export interface HouseholdProps {
   hass: HomeAssistant;
@@ -69,6 +69,9 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
 
   const robots = Array.isArray(data?.robots) ? data!.robots : [];
   const shown = new Set<HouseholdRobotSummary>();
+  // Roomba+ counts maintenance and trends; a robot in trouble now is not
+  // "healthy" either.
+  let trouble = false;
   const rows = ids.map(id => {
     const entry = entries.get(id);
     const n = id.replace('vacuum.', '');
@@ -78,6 +81,7 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
     });
     const row = robots.find(r => entry ? r.entry_id === entry : r.name === m.name);
     if (row) shown.add(row);
+    if (m.tone === 'error' || m.tone === 'warn' || hass.states[id]?.state === 'unavailable') trouble = true;
     const last = lastRun(hass, n, null);
     return html`
       <button class="rpc-household-robot" data-household-robot=${id}>
@@ -99,7 +103,7 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
   return html`
     <div class="rpc-zone rpc-zone7">
       <div class="rpc-zone-header">${data?.period_days ? t(lang, 'household.zoneHeaderWithDays', { days: String(data.period_days) }) : t(lang, 'household.zoneHeader')}</div>
-      ${!fleet ? nothing : fleet.robots_needing_attention.length === 0
+      ${!fleet || (trouble && fleet.robots_needing_attention.length === 0) ? nothing : fleet.robots_needing_attention.length === 0
         ? html`<div class="rpc-household-fleet-health rpc-household-fleet-ok">${t(lang, 'household.allHealthy', { count: fleet.robot_count })}</div>`
         : html`<div class="rpc-household-fleet-health rpc-household-fleet-warn">${t(lang, 'household.needAttentionList', { count: fleet.robots_needing_attention.length, total: fleet.robot_count, names: fleet.robots_needing_attention.join(', ') })}</div>`}
       ${rows}

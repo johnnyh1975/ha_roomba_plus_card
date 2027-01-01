@@ -25,7 +25,8 @@ export function fakeOps(o: { pending?: string[]; busy?: string[]; slow?: string[
     pending: k => pending.has(k),
     busy: k => (o.busy ?? []).includes(k) || (o.slow ?? []).includes(k),
     slow: k => (o.slow ?? []).includes(k),
-    anyPending: keys => keys ? keys.some(k => pending.has(k)) : pending.size > 0,
+    anySlow: keys => keys.some(k => (o.slow ?? []).includes(k)),
+    anyPending: keys => keys ? [...pending].some(k => keys.some(p => p.endsWith('*') ? k.startsWith(p.slice(0, -1)) : p === k)) : pending.size > 0,
     error: () => (o.error ? { key: o.errorKey ?? 'start', message: o.error } : null),
   };
 }

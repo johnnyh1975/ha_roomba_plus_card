@@ -184,6 +184,6 @@ export function forRun(o: RunOptions, run: CleanOptionsRole['run']): RunOptions 
   const mode = o.mode ?? run.currentMode;
   const wetness = o.wetness && run.wetness && mode !== 'vacuum' && Number(o.wetness) <= run.wetnessLevels ? o.wetness : null;
   const suction = o.suction && run.suction && mode !== 'mop' && run.suction.options.includes(o.suction) ? o.suction : null;
-  return { ...o, wetness, suction, smartScrub: o.smartScrub && run.smartScrub ? true : null };
+  return { ...o, mode: o.mode ?? run.sendMode ?? null, wetness, suction, smartScrub: o.smartScrub && run.smartScrub ? true : null };
 }
 

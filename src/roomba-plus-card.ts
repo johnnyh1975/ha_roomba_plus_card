@@ -18,7 +18,7 @@ import { renderAlertZone, visibleNotes } from './zones/alert-zone.js';
 import { renderHouseholdZone } from './zones/household-zone.js';
 import type { OpenPanels, PanelPlace, RetryState } from './zones/mission-view.js';
 import { renderHeader, headerModel, HEADER_OPS } from './header.js';
-import { Operations } from './operation.js';
+import { Operations, LATE_OP } from './operation.js';
 import { CleanController, type CleanHost } from './clean-controller.js';
 import { focusKey } from './focus-key.js';
 import { PlanController, type PlanHost } from './plan-controller.js';
@@ -93,6 +93,10 @@ class RoombaPlusCard extends HTMLElement {
   private householdEntriesKnown = false;
   private entriesTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
+  /** The control whose focus was lost because it was disabled. */
+  private focusWaits: string | null = null;
+  /** Whether the last render showed the Plan tab. */
+  private plansShown = false;
   private readonly skipTap = new TwoTap(() => this.requestUpdate());
   /** v3.5: what was just sent and must not go out twice — `skip:` and
    *  `retry:` + robot, until when. Only their own button waits; Pause and
@@ -477,7 +481,6 @@ class RoombaPlusCard extends HTMLElement {
       : [this.config.entity];
   }
 
-  /** F3: Reset all per-robot state — called when switching active robot. */
   /** v3.7: the mark on a map whose text shows under it. */
   private mapTip: string | null = null;
 
@@ -487,7 +490,7 @@ class RoombaPlusCard extends HTMLElement {
     queueMicrotask(() => queueMicrotask(() => {
       for (const sel of selectors) {
         const el = this.root.querySelector<HTMLElement>(sel);
-        if (el) { el.focus(); return; }
+        if (el) { el.focus({ preventScroll: true }); return; }
       }
     }));
   }
@@ -500,6 +503,7 @@ class RoombaPlusCard extends HTMLElement {
     if (day) this.root.querySelector<HTMLElement>(`[data-date="${day}"]`)?.focus();
   }
 
+  /** Another robot: forget what belongs to the last one. */
   private resetRobotState(): void {
     this.apiClient         = null;
     this.history.reset();
@@ -593,7 +597,9 @@ class RoombaPlusCard extends HTMLElement {
 
   /** v3.5: hold the button of what was just sent, unless it was refused. */
   private holdSent(op: 'skip' | 'retry', robotId: string, ms: number): void {
-    if (this.ops.error()?.key === `${op}-room` || this.ops.error()?.key === `${op}-rooms`) return;
+    // Refused, also after a change of robot.
+    const err = this.ops.error()?.key;
+    if (err === `${op}-room` || err === `${op}-rooms` || err === LATE_OP) return;
     this.sentUntil.set(`${op}:${robotId}`, Date.now() + ms);
     this.requestUpdate();
     setTimeout(() => this.requestUpdate(), ms + 50);
@@ -828,7 +834,10 @@ class RoombaPlusCard extends HTMLElement {
         : nothing,
       alertZone,
     };
-    if (panelTab === 'plan' && !this.tabCollapsed) this.plans.maybeLoad();
+    const plansShown = panelTab === 'plan' && !this.tabCollapsed && this.viewMode === 'robot';
+    if (plansShown && !this.plansShown) this.plans.shown();
+    this.plansShown = plansShown;
+    if (plansShown) this.plans.maybeLoad();
     const tabPanel = this.tabCollapsed || panelTab === null ? nothing : html`
       <div class="rpc-tab-panel" id=${TAB_PANEL_ID} role="tabpanel" aria-labelledby=${tabButtonId(panelTab)}>
         ${renderTabContent(panelTab, tabCtx)}
@@ -869,11 +878,34 @@ class RoombaPlusCard extends HTMLElement {
     this.syncZoom();
     // v3.1 (U30): the header and the tab bar keep their elements across
     // renders; where a control was drawn anew, the one of the same name
-    // markup changes; the control that had focus there gets it back.
+    // gets the focus back.
     // v3.7: also where a list moved up and another entry has its element now.
     if (refocus && !this.root.activeElement?.matches(refocus)) {
       this.root.querySelector<HTMLElement>(refocus)?.focus();
     }
+    this.keepFocus(refocus);
+  }
+
+  /** A control that is disabled while its command runs drops the focus to
+   *  the page. It gets it back when it can be used again, unless the focus
+   *  went elsewhere meanwhile. In the header the button may have become
+   *  another one (Pause, then Resume): then the first one there. */
+  private keepFocus(key: string | null): void {
+    if (key) {
+      const el = this.root.querySelector<HTMLElement>(key);
+      this.focusWaits = !el || el.matches(':disabled') ? key : null;
+      if (this.focusWaits === null || el) return;
+    }
+    const waits = this.focusWaits;
+    if (!waits) return;
+    const page = document.activeElement;
+    if (this.root.activeElement || (page && page !== document.body && page !== this)) { this.focusWaits = null; return; }
+    const el = this.root.querySelector<HTMLElement>(waits)
+      ?? (waits.startsWith('[data-action') ? this.root.querySelector<HTMLElement>('.rpc-actions .rpc-btn') : null);
+    if (!el) { this.focusWaits = null; return; }
+    if (el.matches(':disabled')) return;
+    this.focusWaits = null;
+    el.focus({ preventScroll: true });
   }
 
   private robotBarShown(): boolean {
@@ -929,8 +961,6 @@ class RoombaPlusCard extends HTMLElement {
   // longer needed. One stopPropagation at the top guards against nested
   // re-dispatch within the shadow root.
   // ─────────────────────────────────────────────────────────────────────────
-
-  /** A double click is one tap, not a question and its answer. */
 
   private readonly handleDelegatedClick = (e: Event): void => {
     const target = e.target as Element | null;
@@ -1460,9 +1490,6 @@ class RoombaPlusCard extends HTMLElement {
     return { ...check, pending: this.ops.anyPending(HEADER_OPS) || this.justSent('retry'), busy: this.ops.busy('retry-rooms') };
   }
 
-  /** Start what the dialog holds: `clean_room` (rooms, Classic zones) in the
-   *  tapped order, or `clean_zone` (Prime zones). Closes the dialog on
-   *  success; a refusal stays in it with the integration's reason. */
   /** Repeat the last mission. */
   private async runRepeatLast(): Promise<void> {
     await this.runService('repeat-last', 'button', 'press', { entity_id: (robot(this._hass, this.robotName).id('button', 'repeat_mission') ?? '') });

@@ -450,9 +450,10 @@ describe('renderHealthZone() — v2.0 C1-HEALTH robot health score', () => {
     expect(html).not.toContain('rpc-health-score-value');
   });
 
-  it('shows "Calibrating…" placeholder when state is unavailable', () => {
+  it('an unavailable score is unavailable, not calibrating', () => {
     const html = render({ [`sensor.${n}_robot_health_score`]: st('unavailable') }, capsWithScore);
-    expect(html).toContain('Calibrating');
+    expect(html).toContain('Unavailable');
+    expect(html).not.toContain('Calibrating');
   });
 
   it('absent entirely when hasRobotHealthScore is false', () => {
@@ -720,7 +721,7 @@ describe('renderHealthZone() — v2.2.0 F3 health score trend (integration ≥ 3
   it('shows declining trend in amber', () => {
     const html = render({ ...score, [`sensor.${n}_health_score_trend`]: st('declining') }, capsScore);
     expect(html).toContain('↘ declining');
-    expect(html).toContain('#d97706');
+    expect(html).toContain('var(--rpc-amber-text)');
   });
 
   it('shows stable trend', () => {

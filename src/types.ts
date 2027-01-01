@@ -96,7 +96,6 @@ export interface RobotCapabilities {
   // ── Tier 2 — API-field-based (false until loadHistory completes) ──────────
   /** dirt_density present in first format=summary record (v2.3+) */
   hasDirtDensity: boolean;
-  // ── Config-based ──────────────────────────────────────────────────────────
   // ── v1.6 / integration v2.3–v2.4 ──────────────────────────────────────────
   /** vacuum.* last_cleaned_rooms attribute — non-empty array (integration v2.3 CR4) */
   hasCleanedRooms: boolean;

@@ -112,6 +112,12 @@ describe('renderHouseholdZone() — v2.5.0 FLEET-1 fleet-health rollup', () => {
     expect(html).toContain('All 2 robots healthy');
   });
 
+  it('not "all healthy" above a robot with an error', () => {
+    const data: HouseholdSummary = { ...sampleData, fleet_health: { robot_count: 2, robots_needing_attention: [] } };
+    const first = multiConfig.entities![0];
+    expect(renderHouseholdZone(makeHass({ [first]: st('error') }), multiConfig, data, false)).not.toContain('healthy');
+  });
+
   it('singular "1 robot healthy" for a single-robot fleet_health count', () => {
     const data: HouseholdSummary = {
       ...sampleData,

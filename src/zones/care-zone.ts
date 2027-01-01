@@ -23,12 +23,9 @@ import { formatState, timeSince, isMetricSystem } from '../utils.js';
 import { PHASE, STATION_PHASES } from '../slugs.js';
 import { primeDockRole, statusRole } from '../robot-model.js';
 import { icon } from '../icons.js';
-import { switchFace } from '../switch.js';
-import {
-  MaintItem, MaintLevel, todoItems, partItems, taskItems, itemTitle, partName,
-  doneAction, remainingText, fallbackWearRate, dueText, levelWord, isSnoozed, careRemindersOn,
-} from '../maintenance.js';
-import { live } from '../values.js';
+import { switchFace, switchAway } from '../switch.js';
+import { MaintItem, MaintLevel, todoItems, partItems, taskItems, itemTitle, partName, doneAction, remainingText, fallbackWearRate, dueText, levelWord, isSnoozed, careRemindersOn, maintenanceStatusId } from '../maintenance.js';
+import { live, switchState } from '../values.js';
 
 export interface CareProps {
   hass: HomeAssistant;
@@ -231,7 +228,11 @@ export function renderCareTasks(p: CareProps): TemplateResult | typeof nothing {
 /** Without the integration's maintenance status there is nothing to show
  *  but how to get it. */
 export function renderCareMissing(p: CareProps): TemplateResult | typeof nothing {
-  return p.items === null ? html`<div class="rpc-care-missing" role="note">${t(p.lang, 'care.noModel')}</div>` : nothing;
+  if (p.items !== null) return nothing;
+  // There, but without a state: Home Assistant is starting, or Roomba+ is.
+  const id = maintenanceStatusId(p.hass, p.n);
+  const away = !!id && p.hass.states[id]?.state === 'unavailable';
+  return html`<div class="rpc-care-missing" role="note">${t(p.lang, away ? 'care.modelAway' : 'care.noModel')}</div>`;
 }
 
 // ── Station (M4) ────────────────────────────────────────────────────────────
@@ -276,7 +277,7 @@ export function renderCareStation(p: CareProps): TemplateResult | typeof nothing
     return html`<button class="rpc-btn rpc-btn-secondary${busy ? ' rpc-btn-loading' : ''}" data-press-entity=${id}
       ?disabled=${lock !== null || busy} aria-describedby=${lock ? 'rpc-station-lock' : nothing}>${label}</button>`;
   };
-  const dryOn = dock?.padDrySwitch ? hass.states[dock.padDrySwitch]?.state === 'on' : false;
+  const dryOn = dock?.padDrySwitch ? switchState(hass.states[dock.padDrySwitch]) : false;
   return html`<section class="rpc-care-station" aria-labelledby="rpc-care-station-h">
     <div class="rpc-zone-header" id="rpc-care-station-h">${t(lang, 'care.station')}</div>
     ${line(cleanBase)}
@@ -287,8 +288,8 @@ export function renderCareStation(p: CareProps): TemplateResult | typeof nothing
       ${line(dock.padDryId)}
       ${dock.padDrySwitch ? html`<div class="rpc-setting-item">
           <span class="rpc-setting-label" id="rpc-pad-drying">${t(lang, 'health.dockPadDrying')}</span>
-          <button class="rpc-setting-toggle${dryOn ? ' rpc-setting-on' : ''}" role="switch" data-switch-entity=${dock.padDrySwitch}
-            aria-checked=${dryOn ? 'true' : 'false'} aria-labelledby="rpc-pad-drying">${switchFace(dryOn, lang)}</button></div>` : nothing}
+          ${dryOn === null ? switchAway(lang) : html`<button class="rpc-setting-toggle${dryOn ? ' rpc-setting-on' : ''}" role="switch" data-switch-entity=${dock.padDrySwitch}
+            aria-checked=${dryOn ? 'true' : 'false'} aria-labelledby="rpc-pad-drying">${switchFace(dryOn, lang)}</button>`}</div>` : nothing}
       ${dock.emptyBinButton || dock.washPadButton ? html`<div class="rpc-dock-actions">
           ${btn(dock.emptyBinButton, t(lang, 'health.dockEmptyBin'))}
           ${btn(dock.washPadButton, t(lang, 'health.dockWashPad'))}

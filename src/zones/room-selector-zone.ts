@@ -3,7 +3,7 @@ import { HomeAssistant, CardConfig } from '../types.js';
 import { cleanOptionsRole, CleanSwitchKey, passesValue } from '../robot-model.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { entitySelect } from '../entity-select.js';
-import { switchFace } from '../switch.js';
+import { switchFace, switchAway } from '../switch.js';
 
 /** v3.3 (K2): up to integration 4.8.0b3 the passes select's options are
  *  English display texts ("Auto", "One pass", "Two passes"), which Home
@@ -60,11 +60,11 @@ export function renderSettingsPanel(
           return html`
           <div class="rpc-setting-item">
             <span class="rpc-setting-label" id="${labelId}">${t(lang, SWITCH_LABEL[s.key])}</span>
-            <button class="rpc-setting-toggle${s.on ? ' rpc-setting-on' : ''}"
+            ${s.on === null ? switchAway(lang) : html`<button class="rpc-setting-toggle${s.on ? ' rpc-setting-on' : ''}"
                     role="switch" aria-checked="${s.on}" aria-labelledby="${labelId}"
                     data-switch-entity="${s.id}">
               ${switchFace(s.on, lang)}
-            </button>
+            </button>`}
           </div>`;
         })}
         ${opts.carpetBoost ? html`

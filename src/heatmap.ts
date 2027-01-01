@@ -287,7 +287,7 @@ export function normalisedWifiPct(values: number[]): number[] {
 }
 
 /**
- * v2.0 C7-ROOM-BOUNDS: numeric variant of mmToImagePct for SVG polygon
+ * v2.0 C7-ROOM-BOUNDS: percentages as numbers, for SVG polygon
  * point lists (`points="x1,y1 x2,y2 ..."` needs raw numbers, not CSS
  * percentage strings). Same transform, same mm-space convention — the
  * `rooms` attribute on image.*_map gives outline coordinates in
@@ -315,7 +315,7 @@ export function mmToImagePctNum(
  *   px     = (x_cell_centre - x_min) * scale          ← cell's LEFT edge
  *   py     = (y_max - y_cell_centre) * scale          ← cell's TOP edge (y-flip)
  *
- * The x/y_min/max_mm attributes are cell CENTRES, unpadded. mmToImagePct()
+ * The x/y_min/max_mm attributes are cell CENTRES, unpadded. mmToImagePctNum()
  * above stretched each axis independently over 0–100 %, which is only right
  * for a square floor plan — on any other shape everything drawn on top
  * (hazard pins, room outlines) drifted along the shorter axis, and sat half
