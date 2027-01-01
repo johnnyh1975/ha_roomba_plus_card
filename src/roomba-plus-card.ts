@@ -899,7 +899,9 @@ class RoombaPlusCard extends HTMLElement {
     const waits = this.focusWaits;
     if (!waits) return;
     const page = document.activeElement;
-    if (this.root.activeElement || (page && page !== document.body && page !== this)) { this.focusWaits = null; return; }
+    // A button just disabled still counts as focused until the next frame.
+    const active = this.root.activeElement;
+    if ((active && !active.matches(':disabled')) || (page && page !== document.body && page !== this)) { this.focusWaits = null; return; }
     const el = this.root.querySelector<HTMLElement>(waits)
       ?? (waits.startsWith('[data-action') ? this.root.querySelector<HTMLElement>('.rpc-actions .rpc-btn') : null);
     if (!el) { this.focusWaits = null; return; }
