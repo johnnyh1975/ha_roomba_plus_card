@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { renderAlertZone as template, hasAlertForTab, collectAlerts } from '../../src/zones/alert-zone';
+import { renderAlertZone as template, collectAlerts } from '../../src/zones/alert-zone';
 import { makeHass, defaultCaps, baseConfig, st } from '../helpers';
 import { toHtml } from '../lit-string';
 
@@ -313,55 +313,20 @@ describe('renderAlertZone() — error sensor unknown state (B5)', () => {
   });
 });
 
-// ── v2.0: alert category tagging (tab badge source of truth) ───────────────
-describe('hasAlertForTab() — category tagging shared with renderAlertZone()', () => {
-  it('wifi floor alert is tagged history, not health', () => {
-    const hass = makeHass({ [`sensor.${n}_wifi_health`]: st('72', { weakest_bucket_observed: 1 }) });
-    const caps = { ...defaultCaps, hasWifiFloor: true };
-    expect(hasAlertForTab(hass, caps, n, 'history')).toBe(true);
-    expect(hasAlertForTab(hass, caps, n, 'health')).toBe(false);
+// ── which notes give the Care tab its dot ───────────────────────────────────
+const dot = (hass: ReturnType<typeof makeHass>, caps = defaultCaps) => collectAlerts(hass, caps, n).some(a => a.badge);
+describe('the Care tab\'s dot', () => {
+  it('Wi-Fi, skipped cleans and navigation give one; maintenance due is counted elsewhere', () => {
+    expect(dot(makeHass({ [`sensor.${n}_wifi_health`]: st('72', { weakest_bucket_observed: 1 }) }), { ...defaultCaps, hasWifiFloor: true })).toBe(true);
+    expect(dot(makeHass({ [`sensor.${n}_consecutive_clean_skips`]: st('3') }), { ...defaultCaps, hasConsecutiveSkips: true })).toBe(true);
+    expect(dot(makeHass({ [`sensor.${n}_nav_quality`]: st('40') }))).toBe(true);
+    expect(dot(makeHass({ [`binary_sensor.${n}_maintenance_due`]: st('on') }))).toBe(false);
+    expect(dot(makeHass())).toBe(false);
   });
-
-  it('consecutive skips alert is tagged health, not history', () => {
-    const hass = makeHass({ [`sensor.${n}_consecutive_clean_skips`]: st('3') });
-    const caps = { ...defaultCaps, hasConsecutiveSkips: true };
-    expect(hasAlertForTab(hass, caps, n, 'health')).toBe(true);
-    expect(hasAlertForTab(hass, caps, n, 'history')).toBe(false);
-  });
-
-  it('v3.3: maintenance due is no alert of any tab (Care counts the integration\'s entries)', () => {
-    const hass = makeHass({ [`binary_sensor.${n}_maintenance_due`]: st('on') });
-    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(false);
-  });
-
-  it('navigation quality alert is tagged health', () => {
-    const hass = makeHass({ [`sensor.${n}_nav_quality`]: st('40') });
-    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(true);
-  });
-
-  it('error alert (priority 1) is tagged neither history nor health — already live in header', () => {
-    const hass = makeHass({ [`sensor.${n}_last_error_code`]: st('17', {}) });
-    expect(hasAlertForTab(hass, defaultCaps, n, 'history')).toBe(false);
-    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(false);
-  });
-
-  it('false for both tabs when no alerts are active', () => {
-    const hass = makeHass();
-    expect(hasAlertForTab(hass, defaultCaps, n, 'history')).toBe(false);
-    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(false);
-  });
-
-  it('a lower-priority category alert is still flagged even when a higher-priority alert of a different category is also active', () => {
-    // Regression guard for the refactor: renderAlertZone only ever shows
-    // the single highest-priority alert as banner text, but badges must
-    // reflect ALL active categories independently of which one "wins" the
-    // banner slot.
-    const hass = makeHass({
-      [`sensor.${n}_last_error_code`]: st('17', {}),               // priority 1, category 'none'
-      [`sensor.${n}_wifi_health`]: st('72', { weakest_bucket_observed: 1 }), // priority 7, category 'history'
-    });
-    const caps = { ...defaultCaps, hasWifiFloor: true };
-    expect(hasAlertForTab(hass, caps, n, 'history')).toBe(true);
+  it('an error alone gives none (the header says it), but hides no other note\'s', () => {
+    const error = { [`sensor.${n}_last_error_code`]: st('17', {}) };
+    expect(dot(makeHass(error))).toBe(false);
+    expect(dot(makeHass({ ...error, [`sensor.${n}_wifi_health`]: st('72', { weakest_bucket_observed: 1 }) }), { ...defaultCaps, hasWifiFloor: true })).toBe(true);
   });
 });
 
@@ -378,8 +343,7 @@ describe('renderAlertZone() — v2.2.0 F3b layout change alert', () => {
 
   it('is tagged health for the tab badge', () => {
     const hass = makeHass({ [`binary_sensor.${n}_layout_change_detected`]: st('on') });
-    expect(hasAlertForTab(hass, defaultCaps, n, 'health')).toBe(true);
-    expect(hasAlertForTab(hass, defaultCaps, n, 'history')).toBe(false);
+    expect(dot(hass, defaultCaps)).toBe(true);
   });
 
   it('stands below consecutive skips (P6)', () => {

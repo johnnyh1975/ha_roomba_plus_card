@@ -36,9 +36,9 @@ import { robot } from './registry.js';
 import { statusRole, errorRole, readinessRole, connectivityRole, batteryRole } from './robot-model.js';
 import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary } from './types.js';
 import { timeSince, formatState, areaSqftFromEntity, isMetricSystem, whenText } from './utils.js';
+import { areaText, known, metricArea, nextRunAt } from './values.js';
 import { PHASE, STATION_PHASES } from './slugs.js';
 import { trackerId } from './entity-ids.js';
-import { schedulePause } from './schedules.js';
 import { t, resolveLang } from './i18n/index.js';
 
 type Lang = string;
@@ -56,7 +56,9 @@ export interface OpsView {
 }
 
 /** Operation keys the header's buttons run under. */
-export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting', 'skip-room', 'retry-rooms'];
+export const HEADER_OPS = ['start', 'pause', 'resume', 'return_home', 'stop', 'locate', 'retry', 'clean-run', 'cancel-waiting', 'skip-room', 'retry-rooms',
+  // What the clean dialog starts: one start at a time.
+  'favorite', 'press:*', 'repeat-last', 'reset:overdue-clean', 'reset:auto-clean-dirty'];
 
 export interface HeaderProps {
   hass: HomeAssistant;
@@ -138,18 +140,6 @@ function st(hass: HomeAssistant, entityId: string): string {
   return hass.states[entityId]?.state ?? 'unavailable';
 }
 
-const known = (s: string | undefined): s is string => !!s && s !== 'unavailable' && s !== 'unknown';
-
-function formatArea(sqft: number, unit: 'auto' | 'sqft' | 'm2', isMetric: boolean, locale: string): string {
-  const useMetric = unit === 'm2' || (unit === 'auto' && isMetric);
-  const n = useMetric ? Math.round(sqft * 0.0929) : Math.round(sqft);
-  return `${formatNumber(n, locale)} ${useMetric ? 'm²' : 'ft²'}`;
-}
-
-function formatNumber(n: number, locale: string): string {
-  try { return new Intl.NumberFormat(locale).format(n); } catch { return String(n); }
-}
-
 /**
  * Whether a mission cleaned: every completed one, and one with another
  * result that ran — at least a minute, and a cleaned area that is not
@@ -190,35 +180,15 @@ export function ordinal(n: number, lang = 'en'): string {
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
 }
 
-/** The next scheduled run: Classic `next_clean` (timestamp), else the
- *  schedule calendar's next event (both generations). */
+/** The next scheduled run in words, the same as on the Plan tab. */
 export function nextRun(hass: HomeAssistant, n: string, locale: string, now = Date.now()): string | null {
-  // v3.4 (review P2): a paused schedule has no next run — `next_clean`
-  // does not know the pause, the Plan tab says "Paused".
-  if (schedulePause(hass, n).held) return null;
-  const R = robot(hass, n);
-  const nextSensor = R.st('sensor', 'next_clean');
-  // Roomba+ 4.9.0b2: `next_clean` is `unknown` while the schedule is held,
-  // with `held: true` — then the calendar's next event is no run either.
-  if (nextSensor?.attributes?.held === true) return null;
-  const next = nextSensor?.state;
-  let when: Date | null = known(next) ? new Date(next) : null;
-  // The sensor is an instant: shown in HA's time zone. The calendar's
-  // `start_time` is HA's local wall time without offset ("YYYY-MM-DD
-  // HH:MM:SS"): read and shown as wall time, no zone either way.
-  let timeZone: string | undefined = hass.config?.time_zone;
-  if (!when || Number.isNaN(when.getTime())) {
-    const cal = R.st('calendar', 'schedule');
-    const start = cal?.state === 'off' ? cal.attributes?.start_time : undefined;
-    when = typeof start === 'string' ? new Date(start.replace(' ', 'T')) : null;
-    timeZone = undefined;
-  }
-  if (!when || Number.isNaN(when.getTime()) || when.getTime() < now) return null;
+  const next = nextRunAt(hass, n, now);
+  if (!next) return null;
   // v3.4: "Tomorrow, 08:30" — the same words as the Plan tab.
   try {
-    return whenText(when, locale, timeZone, now);
+    return whenText(next.when, locale, next.timeZone, now);
   } catch {
-    return when.toLocaleString();
+    return next.when.toLocaleString();
   }
 }
 
@@ -232,8 +202,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
   const rawState = st(hass, entityId);
   const vacState = (rawState === 'unknown' ? 'unavailable' : rawState) as VacuumState;
   const attrs = hass.states[entityId]?.attributes ?? {};
-  const isMetric = isMetricSystem(hass);
-  const unit = config.area_unit ?? 'auto';
+  const metric = metricArea(config, isMetricSystem(hass));
   const unavailable = vacState === 'unavailable';
 
   const R = robot(hass, n);
@@ -435,10 +404,10 @@ export function headerModel(props: HeaderProps): HeaderModel {
       }
       const area = typeof attrs.mission_area_sqft === 'number' ? attrs.mission_area_sqft : null;
       if (caps.hasArea && area !== null && area > 0) {
-        metrics.push(t(lang, 'header.areaCleaned', { area: formatArea(area, unit, isMetric, locale) }));
+        metrics.push(t(lang, 'header.areaCleaned', { area: areaText(area, metric, locale) }));
       } else if (caps.hasArea) {
         const today = areaSqftFromEntity(hass.states[R.id('sensor', 'area_cleaned_today') ?? '']);
-        if (!Number.isNaN(today) && today > 0) metrics.push(t(lang, 'header.areaToday', { area: formatArea(today, unit, isMetric, locale) }));
+        if (!Number.isNaN(today) && today > 0) metrics.push(t(lang, 'header.areaToday', { area: areaText(today, metric, locale) }));
       }
     }
   } else if (rank === 'ready' || rank === 'blocked') {

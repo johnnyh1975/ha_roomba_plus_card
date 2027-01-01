@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { availableTabs, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar as renderTabBarTemplate, tabKeyTarget } from '../src/tabs';
+import { availableTabs, defaultTab, startsCollapsed, healthTabHasBadge, renderTabBar as renderTabBarTemplate, tabKeyTarget } from '../src/tabs';
 import { toHtml } from './lit-string';
 const renderTabBar = (...a: Parameters<typeof renderTabBarTemplate>) => toHtml(renderTabBarTemplate(...a));
 import { makeHass, defaultCaps, baseConfig, st } from './helpers';
@@ -140,28 +140,20 @@ describe('healthTabHasBadge()', () => {
   });
 });
 
-describe('historyTabHasBadge()', () => {
-  const n = 'roomba';
-
-  it('true when the wifi floor alert is active (weakest_bucket_observed < 2)', () => {
-    const hass = makeHass({ [`sensor.${n}_wifi_health`]: st('72', { weakest_bucket_observed: 1 }) });
-    expect(historyTabHasBadge(hass, { ...defaultCaps, hasWifiFloor: true }, n)).toBe(true);
+describe('the Wi-Fi note: the dot is where the text is (Care), not on History', () => {
+  const dot = (bucket: number) => healthTabHasBadge(makeHass({ 'sensor.roomba_wifi_health': st('72', { weakest_bucket_observed: bucket }) }),
+    { ...defaultCaps, hasWifiFloor: true }, 'roomba');
+  it('a dropped signal gives Care its dot, a fine one does not', () => {
+    expect(dot(1)).toBe(true);
+    expect(dot(3)).toBe(false);
   });
+});
 
-  it('false when wifi signal is fine', () => {
-    const hass = makeHass({ [`sensor.${n}_wifi_health`]: st('88', { weakest_bucket_observed: 3 }) });
-    expect(historyTabHasBadge(hass, { ...defaultCaps, hasWifiFloor: true }, n)).toBe(false);
-  });
-
-  it('false when hasWifiFloor is false', () => {
-    const hass = makeHass({ [`sensor.${n}_wifi_health`]: st('72', { weakest_bucket_observed: 1 }) });
-    expect(historyTabHasBadge(hass, defaultCaps, n)).toBe(false);
-  });
-
-  it('does not fire for health-category alerts (e.g. maintenance due)', () => {
-    const hass = makeHass({ [`binary_sensor.${n}_maintenance_due`]: st('on') });
-    expect(historyTabHasBadge(hass, defaultCaps, n)).toBe(false);
-  });
+it('a health score shown as 60 has no dot: 59.6 is rounded first', () => {
+  const dot = (score: string) => healthTabHasBadge(makeHass({ 'sensor.roomba_robot_health_score': st(score) }),
+    { ...defaultCaps, hasRobotHealthScore: true }, 'roomba');
+  expect(dot('59.6')).toBe(false);
+  expect(dot('59.4')).toBe(true);
 });
 
 describe('renderTabBar() — collapsed (v3.0.1 #31)', () => {

@@ -195,9 +195,9 @@ function renderOverlays(p: CoverageViewProps, extent: CoverageExtent): TemplateR
       const pos = pct(r.x, r.y);
       const tip = accessTips[r.name] || nothing;
       if (!selectable) return html`<div class="rpc-room-label rpc-room-label--static" style="left:${pos.left};top:${pos.top}"
-        title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric)}</div>`;
+        title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric, lang)}</div>`;
       return html`<div class="rpc-room-label${selected?.has(r.name) ? ' rpc-room-label--selected' : ''}" style="left:${pos.left};top:${pos.top}"
-        data-room-label=${r.name} title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric)}</div>`;
+        data-room-label=${r.name} title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric, lang)}</div>`;
     })}`;
 
   // v2.3.0 ZONE-OVERLAY — observed-obstacle circles and keep-out polygons.

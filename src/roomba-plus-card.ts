@@ -26,7 +26,7 @@ import { PlanController, type PlanHost } from './plan-controller.js';
 import { HistoryController } from './history-controller.js';
 import { Subscriptions } from './subscriptions.js';
 import { callService, describeServiceError } from './service.js';
-import { availableTabs, planTabFor, defaultTab, startsCollapsed, healthTabHasBadge, historyTabHasBadge, renderTabBar, tabButtonId, tabKeyTarget, TAB_PANEL_ID, TabId } from './tabs.js';
+import { availableTabs, planTabFor, defaultTab, startsCollapsed, healthTabHasBadge, renderTabBar, tabButtonId, tabKeyTarget, TAB_PANEL_ID, TabId } from './tabs.js';
 import { resolveClick, resolveKeydownTarget, ClickActionKey } from './actions-resolver.js';
 import { buildConfigFormSchema, stubConfig, computeLabel, computeHelper } from './config-form.js';
 import { shouldReloadForEvent } from './mission-events.js';
@@ -70,7 +70,8 @@ class RoombaPlusCard extends HTMLElement {
   /** v3.1 (B3): the robot's history (loads, reloads, time-out). */
   readonly history = new HistoryController(() => this.requestUpdate());
   /** v3.1 (B2): every service call — pending, spinner, still waiting, refused. */
-  readonly ops = new Operations(() => this.requestUpdate());
+  readonly ops = new Operations(() => this.requestUpdate(), undefined,
+    () => String(this._hass?.states[this.activeRobot]?.attributes?.friendly_name ?? this.activeRobot));
   // v2.0 — tab architecture
   private activeTab: TabId | null = null;   // null until first render picks the default
   /** v3.0.1 (#31): tab panel collapsed — set by tapping the open tab or by
@@ -309,6 +310,8 @@ class RoombaPlusCard extends HTMLElement {
     this.zoomFrames.clear();
     this.keepZoom();
     this.subs.clear();
+    // Put back later, the dialog would be there without its modal state.
+    this.clean.close(false);
     this.clearAllTimers();
     if (this.entriesTimer !== null) { clearTimeout(this.entriesTimer); this.entriesTimer = null; }
     this.householdEntriesFor = '';      // looked up anew when the card is back
@@ -767,8 +770,7 @@ class RoombaPlusCard extends HTMLElement {
     for (const p of pickedList(this.clean.draft, segs.segments)) if (p.segment && p.n !== null) mapOrder.set(p.segment.name, p.n);
 
     const badges = {
-      health:  careBadge,
-      history: withNotes && historyTabHasBadge(this._hass, caps, this.robotName),
+      health: careBadge,
     };
     // v3.0 A5: a wide card shows the map in its own column.
     const twoCol   = this.wide && this.viewMode !== 'household' && tabs.some(tb => tb.id === 'map');
@@ -1391,9 +1393,10 @@ class RoombaPlusCard extends HTMLElement {
   }
 
   /** v3.1 (B2, B4): one service call as an operation — pending, spinner,
-   *  "still waiting", and a refusal in the integration's words. */
-  private runService(key: string, domain: string, service: string, data: Record<string, unknown>, holdMs?: number): Promise<unknown> {
-    return this.ops.run(key, () => callService(this._hass, domain, service, data), {
+   *  "still waiting", and a refusal in the integration's words. True once it
+   *  was answered without one; undefined when refused or the card moved on. */
+  private runService(key: string, domain: string, service: string, data: Record<string, unknown>, holdMs?: number): Promise<true | undefined> {
+    return this.ops.run<true>(key, async () => { await callService(this._hass, domain, service, data); return true; }, {
       holdMs,
       describeError: e => describeServiceError(this._hass, e),
     });

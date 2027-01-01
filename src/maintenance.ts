@@ -21,6 +21,7 @@ import { robot } from './registry.js';
 import { t, TranslationKey } from './i18n/index.js';
 import { humanizeSlug, careLinkUrl, httpsUrl } from './utils.js';
 import { CLEAN_BASE } from './slugs.js';
+import { areaText } from './values.js';
 
 export type MaintLevel = 'ok' | 'soon' | 'due' | 'overdue';
 export type MaintAction = 'replace' | 'clean' | 'check';
@@ -241,8 +242,7 @@ export function remainingText(item: MaintItem, lang: string, areaMetric = true,
     case 'pad_washes': return t(lang, 'care.leftPadWashes', { count });
     case 'charge_cycles': return t(lang, 'care.leftCycles', { count });
     case 'sqft': {
-      const n = areaMetric ? Math.round(item.remaining * 0.09290304) : count;
-      return t(lang, 'care.leftArea', { area: `${new Intl.NumberFormat(lang).format(Math.max(0, n))} ${areaMetric ? 'm²' : 'ft²'}` });
+      return t(lang, 'care.leftArea', { area: areaText(Math.max(0, item.remaining), areaMetric, lang) });
     }
     default: return null;
   }

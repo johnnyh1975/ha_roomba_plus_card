@@ -18,9 +18,8 @@ import { favoriteList, FavoriteItem } from './favorites.js';
 import { OFFLINE_PHASES, READINESS } from './slugs.js';
 import { batterySensorId } from './entity-ids.js';
 import { httpsUrl } from './utils.js';
+import { live, num, stateNumber } from './values.js';
 
-const live = (s: HAState | undefined): s is HAState =>
-  !!s && s.state !== 'unavailable' && s.state !== 'unknown';
 
 // ── status ────────────────────────────────────────────────────────────────
 
@@ -473,8 +472,8 @@ export interface BatteryRole {
 export function batteryRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): BatteryRole | null {
   const id = batterySensorId(hass, n);
   const s = id ? hass.states[id] : undefined;
-  const raw = live(s) ? parseFloat(s.state) : Number(hass.states[r.vacuumId]?.attributes?.battery_level);
-  if (!Number.isFinite(raw)) return null;
+  const raw = live(s) ? stateNumber(s) : num(hass.states[r.vacuumId]?.attributes?.battery_level);
+  if (raw === null) return null;
   const phase = statusRole(hass, n, r).phase;
   return { level: Math.max(0, Math.min(100, Math.round(raw))), charging: phase === 'charging' || phase === 'charging_mid_mission' };
 }

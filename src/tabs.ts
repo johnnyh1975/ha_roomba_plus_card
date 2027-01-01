@@ -12,7 +12,7 @@
  */
 import { robot } from './registry.js';
 import { CardConfig, RobotCapabilities, HomeAssistant } from './types.js';
-import { hasAlertForTab } from './zones/alert-zone.js';
+import { collectAlerts } from './zones/alert-zone.js';
 import { html, TemplateResult } from 'lit-html';
 import { t } from './i18n/index.js';
 import { icon } from './icons.js';
@@ -73,13 +73,9 @@ export function startsCollapsed(config: CardConfig): boolean {
 }
 
 /**
- * Whether the Health tab should show its attention badge. Fires on:
- * robot_health_score < 60, any maintenance calendar sensor more than 90
- * days old, or any active alert tagged category: 'health' (maintenance due,
- * filter/brush wear rate, navigation quality, consecutive clean skips —
- * see alert-zone.ts collectAlerts() for the shared source of truth on
- * those thresholds, so this never drifts out of sync with the Health tab's
- * own alert banner).
+ * Whether the Care tab has its dot: a health score below 60, rooms that are
+ * overdue, or a note the tab shows (alert-zone.ts collectAlerts, the same
+ * list). An error alone does not: the header says it already.
  */
 export function healthTabHasBadge(
   hass: HomeAssistant,
@@ -93,7 +89,8 @@ export function healthTabHasBadge(
   if (caps.hasRobotHealthScore) {
     const entity = robot(hass, n).st('sensor', 'robot_health_score');
     if (entity && entity.state !== 'unknown' && entity.state !== 'unavailable') {
-      const score = parseFloat(entity.state);
+      // Rounded as the tab shows it: 59.6 is "60" there.
+      const score = Math.round(parseFloat(entity.state));
       if (!isNaN(score) && score < 60) return true;
     }
   }
@@ -111,23 +108,9 @@ export function healthTabHasBadge(
     }
   }
 
-  if (notes && hasAlertForTab(hass, caps, robotName, 'health')) return true;
+  if (notes && collectAlerts(hass, caps, robotName).some(a => a.badge)) return true;
 
   return false;
-}
-
-/**
- * Whether the History tab should show its attention badge. v2.0: currently
- * fires only on the WiFi floor alert (the v2.0 plan's explicit example —
- * "a WiFi floor problem gets a badge on History"), via the same shared
- * collectAlerts() source of truth alert-zone.ts uses for its banner text.
- */
-export function historyTabHasBadge(
-  hass: HomeAssistant,
-  caps: RobotCapabilities,
-  robotName: string,
-): boolean {
-  return hasAlertForTab(hass, caps, robotName, 'history');
 }
 
 /** The id of the tab button and of the panel it controls (WAI-ARIA tabs). */

@@ -4,8 +4,9 @@ import { headerModel, OpsView, Tone } from '../header.js';
 import { detectCapabilities } from '../capabilities.js';
 import { batteryMdi, icon } from '../icons.js';
 import { pastText } from '../utils.js';
+import { areaText, metricArea } from '../values.js';
 import { t, resolveLang } from '../i18n/index.js';
-import { formatArea, lastRun, missionTier } from './mission-view.js';
+import { lastRun, missionTier } from './mission-view.js';
 import { missionResultText } from '../heatmap.js';
 
 /** v2.5.0 — placeholders while the summary loads. */
@@ -45,9 +46,8 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
   const ids = config.entities ?? [];
   if (ids.length < 2) return html``;
   const lang = resolveLang(hass.language);
-  const unit = config.area_unit ?? 'auto';
-  const useMetric = unit === 'm2' || (unit === 'auto' && isMetric);
-  const area = (sqft: number | null | undefined): string => sqft == null ? '' : formatArea(sqft, useMetric);
+  const useMetric = metricArea(config, isMetric);
+  const area = (sqft: number | null | undefined): string => sqft == null ? '' : areaText(sqft, useMetric, lang);
   const sum = (missions: number, sqft: number | null | undefined, ...more: string[]): string =>
     [t(lang, 'household.missionCount', { count: missions }), area(sqft), ...more].filter(Boolean).join(' · ');
 

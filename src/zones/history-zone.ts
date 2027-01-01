@@ -10,11 +10,12 @@ import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary, MissionRecord
 import { robot } from '../registry.js';
 import { renderHeatmap, renderSkeletonHeatmap, renderCalendarLegend, firstWeekdayIndex, missionResultText } from '../heatmap.js';
 import { areaSqftFromEntity, localDateKey } from '../utils.js';
+import { areaText, metricArea } from '../values.js';
 import { zoneSelectMapAttr } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { renderCoverageView } from './coverage-view.js';
 import type { ZoomOf } from './zoom-frame.js';
-import { formatArea, lastRun, renderDayMission, renderLastRun, MissionViewContext, OpenPanels, RetryState } from './mission-view.js';
+import { lastRun, renderDayMission, renderLastRun, MissionViewContext, OpenPanels, RetryState } from './mission-view.js';
 
 type Part = TemplateResult | typeof nothing;
 
@@ -70,8 +71,7 @@ export function renderHistoryZone(
   const n    = robotName;
   const lang = resolveLang(hass.language);
   const days = config.history_days ?? 28;
-  const unit = config.area_unit ?? 'auto';
-  const useMetric = unit === 'm2' || (unit === 'auto' && isMetric);
+  const useMetric = metricArea(config, isMetric);
   const ctx: MissionViewContext = {
     hass, config, lang, useMetric,
     // v2.5.0: region_icons lives on the zone select, never on the vacuum.
@@ -100,7 +100,7 @@ export function renderHistoryZone(
       ${toggle}
       <div class="rpc-heatmap-wrap" data-heatmap>
         ${coverage ? renderCoverageView({ hass, config, caps, n, lang, isMetric, hazards: state.hazards, selected: state.mapSelectedRooms, zoomOf: state.zoomOf })
-          : renderCalendar(hass, caps, state, { days, unit, lang, today, everRan: !!last })}
+          : renderCalendar(hass, caps, state, { days, unit: config.area_unit ?? 'auto', lang, today, everRan: !!last })}
       </div>
       ${state.suppressDetails ? nothing : renderProblemZone(hass, caps, n, lang)}
       ${state.suppressDetails || !state.openDay ? nothing : keyed(state.openDay, renderDay(state.openDay, state, today, n, ctx))}
@@ -114,7 +114,7 @@ function renderToday(data: DaySummary[] | null, today: string, c: MissionViewCon
   if (!d || d.total < 2) return nothing;
   const parts = [
     t(c.lang, 'history.aggregateMissionCount', { count: d.total }),
-    d.area_sqft != null ? formatArea(d.area_sqft, c.useMetric) : '',
+    d.area_sqft != null ? areaText(d.area_sqft, c.useMetric, c.lang) : '',
     d.stuck > 0 ? t(c.lang, 'history.timesStuck', { count: d.stuck }) : '',
   ].filter(Boolean).join(' · ');
   return html`<div class="rpc-today-line">${t(c.lang, 'history.today', { parts })}</div>`;
@@ -187,7 +187,7 @@ function renderDay(day: string, state: HistoryZoneState, today: string, n: strin
     // The API sent no per-mission detail — the day's sum, and that said.
     body = html`
       <div class="rpc-day-aggregate">
-        <div>${t(lang, 'history.aggregateMissionCount', { count: summary.total })} · ${missionResultText(String(summary.result), lang)}${summary.area_sqft != null ? t(lang, 'history.aggregateAreaTotal', { area: formatArea(summary.area_sqft, c.useMetric) }) : ''}</div>
+        <div>${t(lang, 'history.aggregateMissionCount', { count: summary.total })} · ${missionResultText(String(summary.result), lang)}${summary.area_sqft != null ? t(lang, 'history.aggregateAreaTotal', { area: areaText(summary.area_sqft, c.useMetric, c.lang) }) : ''}</div>
         <div class="rpc-day-no-detail">${t(lang, 'history.noPerMissionDetail')}</div>
       </div>`;
   }
@@ -221,11 +221,11 @@ function renderLifetime(hass: HomeAssistant, config: CardConfig, n: string, lang
   const dirt = ([['optical_dirt_detections', 'history.dirtOptical'], ['piezo_dirt_detections', 'history.dirtPiezo'], ['scrubs_count', 'history.dirtScrubEvents']] as const)
     .map(([key, text]) => ({ v: count(key), text }))
     .filter(d => !Number.isNaN(d.v))
-    .map(d => t(lang, d.text, { count: d.v.toLocaleString() }));
+    .map(d => t(lang, d.text, { count: d.v }));
   const totals = [
-    Number.isNaN(missions) ? '' : t(lang, 'history.lifetimeMissions', { count: missions.toLocaleString() }),
-    Number.isNaN(area) ? '' : formatArea(area, useMetric),
-    Number.isNaN(hours) ? '' : t(lang, 'history.lifetimeHours', { hours: hours.toLocaleString() }),
+    Number.isNaN(missions) ? '' : t(lang, 'history.lifetimeMissions', { count: missions }),
+    Number.isNaN(area) ? '' : areaText(area, useMetric, lang),
+    Number.isNaN(hours) ? '' : t(lang, 'history.lifetimeHours', { hours: hours }),
   ].filter(Boolean);
   if (!totals.length && !dirt.length) return nothing;
   return html`

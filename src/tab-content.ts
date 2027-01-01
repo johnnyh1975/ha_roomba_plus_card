@@ -12,6 +12,7 @@ import { CardConfig, HomeAssistant, DaySummary, MissionRecord, HazardRecord, Rob
 import { html, nothing, TemplateResult } from 'lit-html';
 import { TabId } from './tabs.js';
 import { resolveLang } from './i18n/index.js';
+import { metricArea } from './values.js';
 import { renderHistoryZone } from './zones/history-zone.js';
 import type { OpenPanels, RetryState } from './zones/mission-view.js';
 import { renderHealthTop, renderHealthRooms, renderHealthDetails } from './zones/health-zone.js';
@@ -140,7 +141,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
       const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
         armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, checkSnooze: ctx.care?.checkSnooze,
         pending: ctx.care?.pending ?? (() => false),
-        areaMetric: config.area_unit === 'm2' || (config.area_unit !== 'sqft' && isMetric),
+        areaMetric: metricArea(config, isMetric),
         hoursAsDays: config.care_time_unit === 'days' };
       return html`<div class="rpc-zone rpc-zone3 rpc-care">
         ${ctx.alertZone ?? nothing}

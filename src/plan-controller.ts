@@ -33,7 +33,7 @@ export interface PlanHost {
   readonly ops: Operations;
   client(): MissionApiClient;
   requestUpdate(): void;
-  runService(key: string, domain: string, service: string, data: Record<string, unknown>): Promise<unknown>;
+  runService(key: string, domain: string, service: string, data: Record<string, unknown>): Promise<true | undefined>;
   /** A first tap that asks; `sameTap()` is true while a second is a double click. */
   arm(): void;
   sameTap(): boolean;
@@ -492,8 +492,10 @@ export class PlanController {
     if (!draft || !quietReady(draft)) return;
     const robotAtStart = this.host.robotId;
     this.setNote(null);
-    await this.host.runService('plan:quiet', 'roomba_plus', 'set_quiet_hours', { entity_id: robotAtStart, start: `${draft.start}:00`, end: `${draft.end}:00` });
-    if (this.host.robotId !== robotAtStart || this.host.ops.error()?.key === 'plan:quiet') return;
+    // Without an answer (refused, or the card moved on and forgot the call)
+    // nothing is known to be sent.
+    const ok = await this.host.runService('plan:quiet', 'roomba_plus', 'set_quiet_hours', { entity_id: robotAtStart, start: `${draft.start}:00`, end: `${draft.end}:00` });
+    if (!ok || this.host.robotId !== robotAtStart) return;
     if (this.quietDraft === draft) this.quietDraft = null;
     const before = this.quietSent?.robot === robotAtStart ? this.quietSent.before : JSON.stringify(this.set?.quietHours ?? []);
     this.quietSent = { robot: robotAtStart, start: draft.start, end: draft.end, before, until: Date.now() + 20 * 60 * 1000 };
