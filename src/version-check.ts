@@ -93,6 +93,9 @@ export function compareVersions(a: unknown, b: unknown): number | null {
   return 0;
 }
 
+/** Whether `have` is `from` or later; no while it is not known. */
+export const atLeast = (have: unknown, from: string): boolean => (compareVersions(have, from) ?? -1) >= 0;
+
 export interface VersionProblem {
   component: 'ha' | 'integration';
   have: string;

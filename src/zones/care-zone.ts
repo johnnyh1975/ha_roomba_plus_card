@@ -28,6 +28,7 @@ import {
   MaintItem, MaintLevel, todoItems, partItems, taskItems, itemTitle, partName,
   doneAction, remainingText, fallbackWearRate, dueText, levelWord, isSnoozed, careRemindersOn,
 } from '../maintenance.js';
+import { live } from '../values.js';
 
 export interface CareProps {
   hass: HomeAssistant;
@@ -263,7 +264,7 @@ export function renderCareStation(p: CareProps): TemplateResult | typeof nothing
   const line = (id: string | null) => {
     if (!id) return nothing;
     const s = hass.states[id];
-    if (!s || s.state === 'unknown' || s.state === 'unavailable') return nothing;
+    if (!live(s)) return nothing;
     const name = String(s.attributes?.friendly_name ?? '');
     const dev = String(hass.states[R.vacuumId]?.attributes?.friendly_name ?? '');
     const label = dev && name.startsWith(dev + ' ') ? name.slice(dev.length + 1) : name;

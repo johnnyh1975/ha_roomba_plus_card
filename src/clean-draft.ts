@@ -136,11 +136,6 @@ export function pickedList(d: CleanDraft, segments: Segment[]): Picked[] {
   });
 }
 
-/** The number a segment carries in the run, or null when not picked. */
-export function numberOf(d: CleanDraft, key: string, segments: Segment[]): number | null {
-  return pickedList(d, segments).find(p => p.key === key)?.n ?? null;
-}
-
 export interface CleanRequest {
   service: 'clean_room' | 'clean_zone';
   data: Record<string, unknown>;
@@ -192,9 +187,3 @@ export function forRun(o: RunOptions, run: CleanOptionsRole['run']): RunOptions 
   return { ...o, wetness, suction, smartScrub: o.smartScrub && run.smartScrub ? true : null };
 }
 
-/** Drop stale keys (after a start, or when the user asks). */
-export function dropStale(d: CleanDraft, segments: Segment[]): CleanDraft {
-  const map = byKey(segments);
-  const picked = d.picked.filter(k => map.has(k));
-  return { ...d, picked, focus: d.focus && map.has(d.focus) ? d.focus : (picked[picked.length - 1] ?? null) };
-}

@@ -40,7 +40,7 @@ import { robot } from './registry.js';
  * without the attribute (older integrations); with several and none marked
  * active, none is chosen — offering rooms from a map the robot is not on
  * cleans nothing (or the wrong floor), which is worse than no picker.
- * Prime robots have their own select (rooms.ts handles both).
+ * Prime robots have their own select (robot-model.ts handles both).
  */
 export function zoneSelectId(hass: HomeAssistant, n: string): string | null {
   const r = robot(hass, n);

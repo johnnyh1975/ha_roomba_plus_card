@@ -222,21 +222,6 @@ export function renderCalendarLegend(summaries: DaySummary[], days: number, lang
  * @returns         Inline SVG string, colour-coded by floor signal.
  */
 /**
- * Normalise a wlBars reading array to percentage scale (0–100).
- *
- * The iRobot cloud API returns wlBars as a 5-element bucket histogram —
- * confirmed from Amendment 8d (CR3 debug, June 2026). Each index represents
- * a signal-strength bucket; values are percentages summing to ~100.
- * e.g. [0, 35, 65, 0, 0] = all readings in buckets 1 and 2.
- *
- * Format detection:
- *   length === 5  → histogram (pass through — values already 0–100%)
- *   length !== 5  → legacy scalar time-series (0–4 bar readings → ×25 to %)
- *
- * The legacy path is retained for backward compatibility with any pre-v2.2
- * integration records that stored raw 0–4 scalar values.
- */
-/**
  * v2.0.1 bug fix (found via screenshot review — "0% min" wifi sparkline
  * label, traced to the source rather than guessed at).
  *
@@ -299,29 +284,6 @@ export function normalisedWifiPct(values: number[]): number[] {
   // Legacy time-series of 0–4 bar scalars: scale to percentage.
   const needsScale = values.every(v => v <= 4);
   return needsScale ? values.map(v => v * 25) : values;
-}
-
-/**
- * Convert dock-relative mm coordinates to image-relative percentage positions.
- * Used to place hazard pins on the coverage map image.
- *
- * @param xMm   Dock-relative x in mm (pose space)
- * @param yMm   Dock-relative y in mm (pose space)
- * @param xMin  Image spatial extent x_min_mm (from image entity attribute)
- * @param xMax  Image spatial extent x_max_mm
- * @param yMin  Image spatial extent y_min_mm
- * @param yMax  Image spatial extent y_max_mm
- * @returns     { left, top } CSS percentage strings for absolute positioning
- *
- * Note: y-axis is inverted — y increases downward in CSS but upward in pose space.
- */
-export function mmToImagePct(
-  xMm: number, yMm: number,
-  xMin: number, xMax: number, yMin: number, yMax: number,
-): { left: string; top: string } {
-  const left = ((xMm - xMin) / (xMax - xMin) * 100).toFixed(1) + '%';
-  const top  = ((yMax - yMm) / (yMax - yMin) * 100).toFixed(1) + '%'; // y-axis inverted
-  return { left, top };
 }
 
 /**

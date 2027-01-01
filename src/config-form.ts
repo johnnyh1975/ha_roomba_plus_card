@@ -7,8 +7,8 @@
  * Map, Advanced. The legacy show_* booleans gate content within tabs and
  * stay under Advanced.
  *
- * `show_settings` is intentionally absent: it is the @deprecated alias for
- * mode:'companion' and must not be offered alongside the `mode` selector.
+ * `show_settings` is not offered: it hides the Settings tab in old
+ * configurations, and `mode` is the choice beside it.
  */
 
 import { t, resolveLang, TranslationKey } from './i18n/index.js';

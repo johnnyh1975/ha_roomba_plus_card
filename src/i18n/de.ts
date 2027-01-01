@@ -18,7 +18,6 @@ export const de: TranslationDict = {
   'header.stateReturning': 'Fährt zur Station',
   'header.stateDocked': 'In der Station',
   'header.stateIdle': 'Bereit',
-  'header.stateError': 'Fehler',
   'header.stateUnavailable': 'Nicht verfügbar',
   'header.stateNoContact': 'Kein Kontakt zum Roboter',
   'header.unknownError': 'Unbekannter Fehler',

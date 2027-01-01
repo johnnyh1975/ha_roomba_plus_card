@@ -15,8 +15,8 @@ function render(
   stateOpts: Partial<HealthZoneState> = {},
 ) {
   const healthState: HealthZoneState = {
-    openPopover: null, resetting: null, resetError: null, legendShown: false,
-    healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+    openPopover: null, 
+    healthDetailsExpanded: false, navDetailsExpanded: false,
     ...stateOpts,
   };
   return renderHealthZone(makeHass(states), baseConfig, caps, n, healthState);
@@ -25,7 +25,7 @@ function render(
 describe('renderHealthZone() — visibility', () => {
   it('returns empty string when show_health: false', () => {
     const html = renderHealthZone(makeHass(), { ...baseConfig, show_health: false }, defaultCaps, n,
-      { openPopover: null, resetting: null, resetError: null, legendShown: false, healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false });
+      { openPopover: null, healthDetailsExpanded: false, navDetailsExpanded: false });
     expect(html).toBe('');
   });
 
@@ -42,7 +42,7 @@ describe('renderHealthZone() — Wave A4 mop config', () => {
         [`sensor.${n}_mop_behavior`]:         st('Standard'),
         [`sensor.${n}_filter_remaining_hours`]: st('100', { threshold_hours: 200 }),
       },
-      { ...defaultCaps, hasPad: true, isMop: true, hasMopBehavior: true },
+      { ...defaultCaps, isMop: true, hasMopBehavior: true },
     );
     expect(html).toContain('Wet (reusable)');
     expect(html).toContain('Standard intensity');
@@ -69,8 +69,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('82'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('Health');
     expect(html).toContain('82%');
@@ -83,8 +83,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_estimated_battery_eol`]: st('42'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true, hasBatteryEol: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'retention', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('~42 days remaining');
   });
@@ -96,8 +96,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_estimated_battery_eol`]: st('0'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true, hasBatteryEol: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'retention', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('end of life');
   });
@@ -107,8 +107,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_filter_remaining_hours`]: st('200', { threshold_hours: 500 }),
     });
     const html = renderHealthZone(hass, baseConfig, defaultCaps, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toContain('data-bar="retention"');
   });
@@ -120,8 +120,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_battery_cycles`]: st('247'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'retention', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('247 charge cycles');
   });
@@ -132,8 +132,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('100'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toMatch(/data-bar="retention"[\s\S]*?rpc-bar-hours/);
   });
@@ -150,8 +150,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('100'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     // The fill must be a <div class="rpc-bar-fill">, not a <span>
     expect(html).toContain('<div class="rpc-bar-fill"');
@@ -163,8 +163,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('100'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'retention', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toContain('data-service="reset_battery"');
     expect(html).toContain('Parts: Battery → Replaced');
@@ -180,8 +180,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('72'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toBe('');
     expect(html).toContain('data-bar="retention"');
@@ -192,8 +192,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_cleaning_performance`]: st('stable', { coverage_pct: 91 }),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toBe('');
   });
@@ -205,8 +205,8 @@ describe('renderHealthZone() — F6a battery retention bar', () => {
       [`sensor.${n}_charge_cycles`]: st('247'),   // stale key — should not be read
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'retention', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toContain('247 charge cycles');
   });
@@ -223,8 +223,8 @@ describe('renderHealthZone() — F6a coverage pct bar', () => {
       [`sensor.${n}_missions_last_30d`]: st('15'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('78%');
     expect(html).toContain('last mission');
@@ -238,8 +238,8 @@ describe('renderHealthZone() — F6a coverage pct bar', () => {
       [`sensor.${n}_missions_last_30d`]: st('7'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('Building history');
     expect(html).not.toContain('last mission');
@@ -257,8 +257,8 @@ describe('renderHealthZone() — F6a coverage bar skeleton fallback (L1)', () =>
       // missions_last_30d intentionally absent
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('Building history');
     expect(html).not.toContain('last mission');
@@ -271,8 +271,8 @@ describe('renderHealthZone() — F6a coverage bar skeleton fallback (L1)', () =>
       [`sensor.${n}_missions_last_30d`]: st('14'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('last mission');
     expect(html).toContain('data-bar="coverage"');
@@ -290,8 +290,8 @@ describe('renderHealthZone() — F6a retention popover close button (B1)', () =>
       [`sensor.${n}_battery_capacity_retention`]: st('78'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: 'retention', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'retention', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('data-close="retention"');
     expect(html).not.toContain('data-bar-close');
@@ -310,8 +310,8 @@ describe('renderHealthZone() — B4 orphaned separator regression', () => {
       // battery_capacity_retention intentionally absent
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toContain('rpc-health-battery-sep');
   });
@@ -322,8 +322,8 @@ describe('renderHealthZone() — B4 orphaned separator regression', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('unavailable'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).not.toContain('rpc-health-battery-sep');
   });
@@ -334,8 +334,8 @@ describe('renderHealthZone() — B4 orphaned separator regression', () => {
       [`sensor.${n}_battery_capacity_retention`]: st('82'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasBatteryRetention: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('rpc-health-battery-sep');
   });
@@ -352,8 +352,8 @@ describe('renderHealthZone() — F6a coverage bar popover', () => {
       [`sensor.${n}_missions_last_30d`]: st('15'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('data-bar="coverage"');
     expect(html).toContain('role="button"');
@@ -366,8 +366,8 @@ describe('renderHealthZone() — F6a coverage bar popover', () => {
       [`sensor.${n}_missions_last_30d`]: st('20'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: 'coverage', resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: 'coverage', 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('Floor Coverage');
     expect(html).toContain('72% of your usual cleaned area');
@@ -383,8 +383,8 @@ describe('renderHealthZone() — F6a coverage bar popover', () => {
       [`sensor.${n}_missions_last_30d`]: st('12'),
     });
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasCoveragePct: true }, n, {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     });
     expect(html).toContain('width:100%');
     expect(html).toContain('103%');
@@ -394,8 +394,8 @@ describe('renderHealthZone() — F6a coverage bar popover', () => {
 // ── F14: Energy row ───────────────────────────────────────────────────────────
 describe('renderHealthZone() — F14 energy row', () => {
   const baseHealthState: HealthZoneState = {
-    openPopover: null, resetting: null, resetError: null, legendShown: false,
-    healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+    openPopover: null, 
+    healthDetailsExpanded: false, navDetailsExpanded: false,
   };
 
   it('energy row renders when hasEnergyConsumption and entity present', () => {
@@ -532,8 +532,8 @@ describe('renderHealthZone() — C5-ANOMALY banner (integration 3.0.0)', () => {
 // ── A1 (v2.1.0): navigation health detail ────────────────────────────────────
 describe('renderHealthZone() — A1 navigation health', () => {
   const navState: HealthZoneState = {
-    openPopover: null, resetting: null, resetError: null, legendShown: false,
-    healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+    openPopover: null, 
+    healthDetailsExpanded: false, navDetailsExpanded: false,
   };
   const navCaps = { ...defaultCaps, hasNavStats: true };
 
@@ -1063,8 +1063,8 @@ describe('renderHealthZone() — v2.5.0 I18N end-to-end', () => {
       language: 'de',
     };
     const healthState: HealthZoneState = {
-      openPopover: null, resetting: null, resetError: null, legendShown: false,
-      healthDetailsExpanded: false, openMaintPopover: null, navDetailsExpanded: false,
+      openPopover: null, 
+      healthDetailsExpanded: false, navDetailsExpanded: false,
     };
     const html = renderHealthZone(hass, baseConfig, { ...defaultCaps, hasRobotHealthScore: true }, n, healthState);
     expect(html).toContain('Wird kalibriert'); // health.calibrating

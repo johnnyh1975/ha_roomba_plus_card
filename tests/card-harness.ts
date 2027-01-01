@@ -39,6 +39,12 @@ export async function mountCard(config: Partial<CardConfig>, hass: HomeAssistant
   return el;
 }
 
+/** Half a second on for every open question, so that the next tap is a
+ *  second one and not a double click (two-tap.ts). */
+export function laterTap(el: CardEl): void {
+  for (const tap of [el.skipTap, el.maintTap, el.confirmTap, el.plans.deleteTap]) tap.at -= 600;
+}
+
 /** Let pending promise callbacks run (several rounds: chained awaits). */
 export async function flush(rounds = 10): Promise<void> {
   for (let i = 0; i < rounds; i++) await Promise.resolve();

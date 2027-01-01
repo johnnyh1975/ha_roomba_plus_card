@@ -12,12 +12,8 @@
  * hold-action, switch-entity, cycle-entity, fav-entity) stay in the shell and
  * are NOT represented here.
  *
- * Two cases keep a foot in the shell because they need data the reducer can't
- * compute purely:
- *   - 'bar' legend flip needs a DOM query (`[data-wear-legend]` present?);
- *     the shell passes the boolean in via `wearLegendPresent`.
- *   - 'heatmap-cell' needs the day's summary + per-mission records; the shell
- *     computes those and passes them in via the payload.
+ * 'heatmap-cell' needs the day's summary and missions: the shell works them
+ * out and passes them in the payload.
  */
 
 /** The subset of card state these reducers read and write. */
@@ -27,11 +23,8 @@ export interface ClickState {
   tabCollapsed: boolean;
   viewMode: 'robot' | 'household';
   openPopover: string | null;
-  resetError: string | null;
-  legendShown: boolean;
   healthDetailsExpanded: boolean;
   navDetailsExpanded: boolean;
-  openMaintPopover: string | null;
   settingsPanelOpen: boolean;
   lifetimeExpanded: boolean;
   historyTab: 'calendar' | 'coverage';
@@ -53,7 +46,7 @@ export type ClickPatch = Partial<ClickState>;
 /** Pure reducer keys — the click cases that are state-only flips. */
 export type PureClickKey =
   | 'tab' | 'household-back' | 'close'
-  | 'health-details-toggle' | 'nav-details-toggle' | 'maint' | 'close-maint' | 'close-day'
+  | 'health-details-toggle' | 'nav-details-toggle' | 'close-day'
   | 'settings-toggle' | 'lifetime-toggle' | 'history-tab' | 'bar' | 'heatmap-cell';
 
 /** Is this click key handled by a pure reducer (vs. an effectful shell case)? */
@@ -62,7 +55,7 @@ export function isPureClickKey(key: string): key is PureClickKey {
 }
 const PURE_KEYS = new Set<string>([
   'tab', 'household-back', 'close',
-  'health-details-toggle', 'nav-details-toggle', 'maint', 'close-maint', 'close-day',
+  'health-details-toggle', 'nav-details-toggle', 'close-day',
   'settings-toggle', 'lifetime-toggle', 'history-tab', 'bar', 'heatmap-cell',
 ]);
 
@@ -73,7 +66,6 @@ export interface ClickPayload {
    *  lives in its own column and the bar highlights its first tab. */
   shownTab?: string | null;
   bar?: string;           // bar
-  maint?: string;         // maint
   historyTab?: 'calendar' | 'coverage';
   // heatmap-cell: the date tapped + shell-computed summary/missions for it
   date?: string;
@@ -117,14 +109,6 @@ export function clickReducer(key: PureClickKey, state: ClickState, payload: Clic
     case 'nav-details-toggle':
       return { navDetailsExpanded: !state.navDetailsExpanded };
 
-    case 'maint': {
-      const k = payload.maint!;
-      return { openMaintPopover: state.openMaintPopover === k ? null : k };
-    }
-
-    case 'close-maint':
-      return { openMaintPopover: null };
-
     case 'close-day':
       return { openDay: null, dayMissions: null, openDaySummary: null, ...dayPanelsClosed(state) };
 
@@ -143,14 +127,8 @@ export function clickReducer(key: PureClickKey, state: ClickState, payload: Clic
       };
 
     case 'bar': {
-      // Popover toggle + resetError clear. The legend-shown flip is handled by
-      // the shell AFTER render (it needs the freshly-drawn DOM), so it is
-      // deliberately NOT part of this pure patch.
       const k = payload.bar!;
-      return {
-        openPopover: state.openPopover === k ? null : k,
-        resetError: null,
-      };
+      return { openPopover: state.openPopover === k ? null : k };
     }
 
     case 'heatmap-cell': {

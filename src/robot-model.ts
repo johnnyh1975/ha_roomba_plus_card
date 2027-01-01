@@ -8,8 +8,7 @@
  * generations (battery, rooms overdue, mission progress, …) stay simple
  * registry lookups in the zones; only what DIFFERS lives here.
  *
- * Facts per role: integration 4.2.19 entity inventory (scratchpad
- * inventory_v30.md), file:line cited in the builders.
+ * Facts per role: integration 4.2.19, file:line cited in the builders.
  */
 import type { HomeAssistant, HAState } from './types.js';
 import { robot, RobotEntities, Generation } from './registry.js';
@@ -88,6 +87,10 @@ export interface ErrorRole {
 
 const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null;
 
+/** An error's name from `last_error_code`: its `label` from Roomba+ 4.8 on,
+ *  else its `description`. The same while the error is live and after. */
+export const errorName = (a: Record<string, unknown>): string | null => text(a.label) ?? text(a.description);
+
 export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): ErrorRole {
   const vacuum = hass.states[r.vacuumId];
   const none: ErrorRole = {
@@ -140,7 +143,7 @@ export function errorRole(hass: HomeAssistant, n: string, r: RobotEntities = rob
   return {
     active: true,
     code: usable ? last.state : (vcode != null && vcode !== 0 ? String(vcode) : null),
-    title: label ?? text(la.description)
+    title: errorName(la)
       ?? (live(errSensor) ? errSensor.state
         : (typeof vacuum?.attributes?.error === 'string' ? vacuum.attributes.error as string : null)),
     description: label ? text(la.description) : null,

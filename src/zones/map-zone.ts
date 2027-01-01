@@ -51,6 +51,8 @@ import { entitySelect } from '../entity-select.js';
 import { layoutLabels, LabelInput } from '../label-layout.js';
 import { MapTips, FURNITURE } from './map-tip.js';
 import { ZoomOf, noZoom, roomsMapKey, zoomButtons, zoomContent, zoomHint } from './zoom-frame.js';
+import { num } from '../values.js';
+import { DoorMarkerEntry, FurnitureCandidate } from '../types.js';
 
 export type MapLayer = 'coverage' | 'stuck' | 'details' | 'robot';
 
@@ -152,9 +154,8 @@ function mapModel(hass: HomeAssistant, n: string): MapModel | null {
  */
 export function trackerMapPosition(attrs: Record<string, unknown> | undefined): { x: number; y: number } | null {
   const a = attrs ?? {};
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  if (num(a.map_x_mm) && num(a.map_y_mm)) return { x: a.map_x_mm as number, y: a.map_y_mm as number };
-  if (num(a.x_mm) && num(a.y_mm)) return { x: a.y_mm as number, y: a.x_mm as number };
+  if (num(a.map_x_mm) !== null && num(a.map_y_mm) !== null) return { x: a.map_x_mm as number, y: a.map_y_mm as number };
+  if (num(a.x_mm) !== null && num(a.y_mm) !== null) return { x: a.y_mm as number, y: a.x_mm as number };
   return null;
 }
 
@@ -179,8 +180,7 @@ export function trackerMapPosition(attrs: Record<string, unknown> | undefined): 
  */
 export function trackerOwnPose(attrs: Record<string, unknown> | undefined): boolean {
   const a = attrs ?? {};
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  return num(a.x_mm) && num(a.y_mm) && a.position_source !== 'request';
+  return num(a.x_mm) !== null && num(a.y_mm) !== null && a.position_source !== 'request';
 }
 
 /**
@@ -193,8 +193,7 @@ export function trackerOwnPose(attrs: Record<string, unknown> | undefined): bool
  */
 export function trackerFrame(attrs: Record<string, unknown> | undefined): string | null {
   const a = attrs ?? {};
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  if (!num(a.map_x_mm) && !num(a.x_mm)) return null;
+  if (num(a.map_x_mm) === null && num(a.x_mm) === null) return null;
   if (typeof a.frame === 'string') return a.frame;
   return trackerOwnPose(a) ? 'pose' : 'cloud_map';
 }
@@ -398,9 +397,9 @@ export function renderMapZone(
 
   // ── details: door markers, furniture candidates (Classic, aligned) ──
   const doors = model.poseSpace && Array.isArray(model.attrs.door_markers)
-    ? (model.attrs.door_markers as { cx: number; cy: number; label: string; mission_count: number }[]) : [];
+    ? (model.attrs.door_markers as DoorMarkerEntry[]) : [];
   const furniture = model.poseSpace && Array.isArray(model.attrs.furniture_candidates)
-    ? (model.attrs.furniture_candidates as { x_mm: number; y_mm: number }[]) : [];
+    ? (model.attrs.furniture_candidates as FurnitureCandidate[]) : [];
   if (doors.length || furniture.length) available.add('details');
   const details = on('details') ? [
     ...doors.map((m, i) => {

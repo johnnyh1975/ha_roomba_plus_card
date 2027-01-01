@@ -73,7 +73,7 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
     const entry = entries.get(id);
     const n = id.replace('vacuum.', '');
     const m = headerModel({
-      hass, config, caps: detectCapabilities(hass, n, config, null, null), robotName: n, activeRobot: id,
+      hass, config, caps: detectCapabilities(hass, n), robotName: n, activeRobot: id,
       todayMissionCount: null, missionData: null, canChoose: false, ops: NO_OPS, attentionCount: 0,
     });
     const row = robots.find(r => entry ? r.entry_id === entry : r.name === m.name);

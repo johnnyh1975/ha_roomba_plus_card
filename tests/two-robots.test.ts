@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeHass, st } from './helpers';
-import { mountCard, flush, deferred, entryOf, jsonResponse } from './card-harness';
+import { mountCard, flush, laterTap, deferred, entryOf, jsonResponse } from './card-harness';
 import { _resetIntegrationVersionCache } from '../src/version-check';
 import type { HAState, HomeAssistant } from '../src/types';
 
@@ -58,7 +58,7 @@ async function household(o: Options = {}) {
     for (const s of selectors) {
       const b = q(s);
       expect(b, `${s} is there`).not.toBeNull();
-      el.armedAt -= 600;                 // a second tap, not a double click
+      laterTap(el);                 // a second tap, not a double click
       b!.click();
       await flush(40);
     }

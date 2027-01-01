@@ -19,7 +19,6 @@ export const en = {
   'header.stateReturning': 'Returning to dock',
   'header.stateDocked': 'Docked',
   'header.stateIdle': 'Idle',
-  'header.stateError': 'Error',
   'header.stateUnavailable': 'Unavailable',
   'header.stateNoContact': 'No contact with robot',
   'header.unknownError': 'Unknown error',

@@ -20,7 +20,6 @@ export const STYLES = `
     --rpc-red:        var(--error-color,           #db4437);
     --rpc-blue:       var(--primary-color,         #2563eb);
     --rpc-grey-light: var(--divider-color,         #e5e7eb);
-    --rpc-grey-mid:   var(--disabled-text-color,   #9ca3af);
     /* Heatmap empty-cell colour follows the card's secondary surface */
     --rpc-cell-empty: var(--secondary-background-color, #e5e7eb);
     /* v3.2 (integration I21): one surface under every map — the
@@ -54,9 +53,6 @@ export const STYLES = `
     --rpc-bar-row-height: 44px;
     --rpc-bar-radius:     3px;
     --rpc-dot-size:       8px;
-    --rpc-cell-size:      20px;
-    --rpc-cell-touch:     24px;
-    --rpc-cell-gap:       3px;
   }
 
   /* v3.3: the look of Home Assistant's own cards, Bubble Card's or
@@ -199,7 +195,6 @@ export const STYLES = `
   }
 
   /* Metrics */
-  .rpc-metric { display: flex; flex-direction: column; gap: 2px; }
 
 
 
@@ -223,7 +218,7 @@ export const STYLES = `
     min-height: 36px; font-family: inherit;
   }
   .rpc-btn:hover:not(:disabled) { opacity: 0.85; }
-  .rpc-btn:disabled, .rpc-btn-disabled { opacity: 0.45; cursor: default; }
+  .rpc-btn:disabled { opacity: 0.45; cursor: default; }
   .rpc-btn-loading { opacity: 0.7; cursor: wait; }
   .rpc-btn-primary { width: 100%; padding: 10px; font-size: var(--rpc-fs-m); }
   .rpc-btn-secondary {
@@ -248,7 +243,6 @@ export const STYLES = `
     width: 16px; height: 16px; flex-shrink: 0;
     animation: rpc-spin 0.8s linear infinite;
   }
-  .rpc-spinner-sm { width: 12px; height: 12px; }
   @keyframes rpc-spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
 
   /* Option chips (map layers, clean dialog options) */
@@ -272,22 +266,8 @@ export const STYLES = `
   .rpc-bar-fill  { height: 100%; border-radius: var(--rpc-bar-radius); transition: width 0.4s ease; }
   .rpc-bar-pct   { font-size: var(--rpc-fs-m); font-weight: 600; min-width: 36px; text-align: right; flex-shrink: 0; }
   .rpc-bar-hours { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); min-width: 30px; flex-shrink: 0; }
-  .rpc-bar-arrow { font-size: var(--rpc-fs-m); font-weight: 600; flex-shrink: 0; }
-  .rpc-bar-cleanbase-state { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); flex: 1; }
-  .rpc-bar-cleanbase-state--warn { color: var(--rpc-amber-text); font-weight: 500; }
-  .rpc-bar-days { font-size: var(--rpc-fs-m); font-weight: 500; flex: 1; }
 
   /* Wear legend */
-  .rpc-wear-legend {
-    display: flex; flex-direction: column; gap: 3px;
-    background: var(--secondary-background-color, #f3f4f6);
-    border-radius: 6px; padding: 8px 10px; margin: 8px 0;
-    font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
-  }
-  .rpc-wear-legend-title {
-    font-weight: 600; color: var(--primary-text-color);
-    margin-bottom: 2px; font-size: var(--rpc-fs-m);
-  }
 
   /* Wave A4 — Mop config row */
   .rpc-health-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 6px 0; }
@@ -355,43 +335,11 @@ export const STYLES = `
   }
 
   /* v2.0 C2-MAINT — maintenance calendar */
-  .rpc-maint-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.08)); margin: 8px 0 6px; }
-  .rpc-maint-header {
-    font-size: var(--rpc-fs-s); font-weight: 600; color: var(--secondary-text-color, #9ca3af);
-    margin-bottom: 4px;
-  }
-  .rpc-maint-row {
-    display: flex; align-items: center; justify-content: space-between;
-    min-height: 36px; cursor: pointer; padding: 2px 2px;
-  }
-  .rpc-maint-row:hover { background: var(--secondary-background-color, rgba(0,0,0,.04)); }
-  .rpc-maint-label { font-size: var(--rpc-fs-m); }
-  .rpc-maint-val   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color, #9ca3af); }
-  .rpc-maint-service {
-    font-family: monospace; font-size: var(--rpc-fs-m); background: var(--secondary-background-color, rgba(0,0,0,.05));
-    padding: 4px 6px; border-radius: 4px; margin-top: 2px; word-break: break-all;
-  }
 
   /* v2.0 — ⚙ tab maintenance service links */
-  .rpc-maint-link-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 4px 2px 0; font-size: var(--rpc-fs-m);
-  }
-  .rpc-maint-link-label   { color: var(--primary-text-color); }
-  .rpc-maint-link-service {
-    font-family: monospace; font-size: var(--rpc-fs-s); color: var(--secondary-text-color, #9ca3af);
-  }
   /* v2.0.1: per-row "last reset" line, mirroring the Health tab's
      maintenance calendar rows so all four rows (wheel/contact/bin/battery)
      show consistent recency information instead of only three of them. */
-  .rpc-maint-link-lastreset {
-    font-size: var(--rpc-fs-s); color: var(--secondary-text-color, #9ca3af);
-    padding: 0 2px 8px;
-  }
-  .rpc-maint-link-hint {
-    font-size: var(--rpc-fs-s); color: var(--secondary-text-color, #9ca3af);
-    margin-top: 4px; font-style: italic;
-  }
 
   /* v1.3 — coverage "Building history…" skeleton text */
   .rpc-coverage-building {
@@ -428,13 +376,6 @@ export const STYLES = `
     min-width: var(--rpc-target); min-height: var(--rpc-target); margin: -10px -12px -10px 0;
   }
   .rpc-popover-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.1)); margin: 8px -12px; }
-  .rpc-popover-row {
-    display: flex; justify-content: space-between;
-    font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 6px;
-  }
-  .rpc-popover-row span:last-child { color: var(--primary-text-color); font-weight: 500; }
-  .rpc-popover-bar-track { height: 8px; background: var(--rpc-grey-light); border-radius: 4px; overflow: hidden; margin: 8px 0; }
-  .rpc-popover-bar-fill  { height: 100%; border-radius: 4px; }
 
   /* Day popover */
   .rpc-day-count   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-bottom: 8px; }
@@ -494,9 +435,7 @@ export const STYLES = `
   .rpc-dock-line--warn { color: var(--rpc-amber-text); }
   .rpc-dock-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
   .rpc-dock-actions .rpc-btn { width: auto; flex: 0 0 auto; margin: 0; padding: 5px 12px; font-size: var(--rpc-fs-m); }
-  .rpc-part-value { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); min-width: 72px; text-align: right; white-space: nowrap; }
   .rpc-dock-label { font-size: var(--rpc-fs-s); font-weight: 700; color: var(--secondary-text-color); margin-bottom: 2px; }
-  .rpc-dock-tank { margin-bottom: 2px; }
   .rpc-dock-counters { color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
   .rpc-dock-lifetime-note { opacity: .7; }
   /* v2.3.0 — Rooms-Overdue widget */
@@ -997,7 +936,6 @@ export const STYLES = `
   .rpc-alignment-note { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); margin-top: 2px; }
 
   /* ── v1.6 — Status zone: destination + cleaned rooms + demand ─────────────── */
-  .rpc-mission-dest   { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); margin-top: 4px; padding-left: 2px; }
 
 
 
@@ -1151,7 +1089,7 @@ export const STYLES = `
 
   /* U35: targets */
   .rpc-btn, .rpc-tab-btn, .rpc-household-back { min-height: var(--rpc-target); }
-  .rpc-pass-chip, .rpc-layer-chip, .rpc-setting-toggle, .rpc-clean-seg, .rpc-clean-chip, .rpc-clean-tab { min-height: var(--rpc-target); }
+  .rpc-pass-chip, .rpc-setting-toggle, .rpc-clean-seg, .rpc-clean-chip, .rpc-clean-tab { min-height: var(--rpc-target); }
   .rpc-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   .rpc-map-selbar .rpc-btn-text { min-width: var(--rpc-target); min-height: var(--rpc-target); margin: 0; }
   .rpc-household-back { display: inline-flex; align-items: center; gap: 4px; }

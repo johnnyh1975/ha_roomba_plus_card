@@ -15,7 +15,6 @@ export const it: TranslationDict = {
   'header.stateReturning': 'Ritorno alla base',
   'header.stateDocked': 'Sulla base',
   'header.stateIdle': 'Inattivo',
-  'header.stateError': 'Errore',
   'header.stateUnavailable': 'Non disponibile',
   'header.stateNoContact': 'Nessun contatto con il robot',
   'header.unknownError': 'Errore sconosciuto',

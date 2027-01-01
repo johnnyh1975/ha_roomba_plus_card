@@ -22,6 +22,7 @@ import {
 import { quietReady, type PlanNote } from './zones/plan-zone.js';
 import { callServiceWithResponse, describeServiceError } from './service.js';
 import { t, resolveLang } from './i18n/index.js';
+import { TwoTap } from './two-tap.js';
 
 /** What the controller needs from the card. */
 export interface PlanHost {
@@ -34,9 +35,6 @@ export interface PlanHost {
   client(): MissionApiClient;
   requestUpdate(): void;
   runService(key: string, domain: string, service: string, data: Record<string, unknown>): Promise<true | undefined>;
-  /** A first tap that asks; `sameTap()` is true while a second is a double click. */
-  arm(): void;
-  sameTap(): boolean;
 }
 
 /** Per entity registry: more than one Prime robot of Roomba+ (review 2 #8). */
@@ -56,8 +54,8 @@ export class PlanController {
   draft: PlanDraft | null = null;
   /** v3.5 (P1): the quiet hours being changed. One editor at a time. */
   quietDraft: { start: string; end: string } | null = null;
-  deleteArmed = false;
-  private deleteTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly deleteTap = new TwoTap(() => this.host.requestUpdate());
+  get deleteArmed(): boolean { return this.deleteTap.armed !== null; }
   note: PlanNote | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.5 (P1): quiet hours just saved. Roomba+ reads them again only every
@@ -74,13 +72,13 @@ export class PlanController {
     this.sig = '';
     this.draft = null;
     this.quietDraft = null;
-    this.disarmDelete();
+    this.deleteTap.disarm();
     this.setNote(null);
   }
 
   /** The card is removed: no timer runs on. */
   clearTimers(): void {
-    this.disarmDelete();
+    this.deleteTap.disarm();
     if (this.noteTimer !== null) { clearTimeout(this.noteTimer); this.noteTimer = null; }
   }
 
@@ -98,7 +96,7 @@ export class PlanController {
       const w = this.set?.quietHours[0];
       this.quietDraft = this.quietDraft ? null : { start: w?.start ?? '22:00', end: w?.end ?? '07:00' };
       this.draft = null;
-      this.disarmDelete();
+      this.deleteTap.disarm();
       this.setNote(null);
       this.host.requestUpdate();
       if (this.quietDraft) queueMicrotask(() => this.host.root.querySelector<HTMLElement>('[data-quiet-time="start"]')?.focus());
@@ -127,7 +125,7 @@ export class PlanController {
     case 'plan-new': {
       const k = key === 'plan-new' ? 'new' : ds.planEdit!;
       this.quietDraft = null;
-      this.disarmDelete();
+      this.deleteTap.disarm();
       this.setNote(null);
       if (this.host.ops.error()?.key.startsWith('plan:')) this.host.ops.dismissError();
       if (this.draft?.key === k) {
@@ -190,7 +188,7 @@ export class PlanController {
     case 'plan-cancel': {
       const back = this.draft && this.draft.key !== 'new' ? `[data-plan-edit="${this.draft.key}"]` : '[data-plan-new]';
       this.draft = null;
-      this.disarmDelete();
+      this.deleteTap.disarm();
       if (this.host.ops.error()?.key.startsWith('plan:')) this.host.ops.dismissError();
       this.host.requestUpdate();
       queueMicrotask(() => this.host.root.querySelector<HTMLElement>(back)?.focus());
@@ -203,16 +201,7 @@ export class PlanController {
 
     case 'plan-delete':
       // D8: the first tap arms, the second deletes.
-      if (!this.deleteArmed) {
-        this.deleteArmed = true;
-        this.host.arm();
-        this.deleteTimer = setTimeout(() => { this.deleteArmed = false; this.deleteTimer = null; this.host.requestUpdate(); }, 5000);
-        this.host.requestUpdate();
-        return true;
-      }
-      if (this.host.sameTap()) return true;
-      this.disarmDelete();
-      void this.remove();
+      if (this.deleteTap.tap('delete')) void this.remove();
       return true;
       default:
         return false;
@@ -328,7 +317,7 @@ export class PlanController {
       const writing = this.host.ops.pending('plan:save') || this.host.ops.pending('plan:delete');
       if (open && !writing && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
         this.draft = null;
-        this.disarmDelete();
+        this.deleteTap.disarm();
         // A refusal shown in that editor goes to the line above the plans
         // (review b3 #5: a create went through, a delete did not).
         const err = this.host.ops.error();
@@ -397,11 +386,6 @@ export class PlanController {
     const several = vacs.filter(id => robotIndex(hass, id).generation === 'prime').length > 1;
     SEVERAL_PRIME.set(entities, several);
     return several;
-  }
-
-  private disarmDelete(): void {
-    if (this.deleteTimer !== null) { clearTimeout(this.deleteTimer); this.deleteTimer = null; }
-    this.deleteArmed = false;
   }
 
   /** v3.4 b3: run schedule actions one after the other, as one operation.

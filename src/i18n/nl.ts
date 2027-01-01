@@ -14,7 +14,6 @@ export const nl: TranslationDict = {
   'header.stateReturning': 'Terug naar station',
   'header.stateDocked': 'In het station',
   'header.stateIdle': 'Inactief',
-  'header.stateError': 'Fout',
   'header.stateUnavailable': 'Niet beschikbaar',
   'header.stateNoContact': 'Geen contact met de robot',
   'header.unknownError': 'Onbekende fout',

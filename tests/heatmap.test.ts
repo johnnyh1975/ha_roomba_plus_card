@@ -105,7 +105,7 @@ describe('renderHeatmap()', () => {
 });
 
 // ── v1.3 F6b: renderSparkline ─────────────────────────────────────────────────
-import { normalisedWifiPct, wifiQualityFromHistogram, normalisedWifiFloor, mmToImagePct } from '../src/heatmap';
+import { normalisedWifiPct, wifiQualityFromHistogram, normalisedWifiFloor } from '../src/heatmap';
 
 describe('renderSparkline()', () => {
   it('returns an SVG element with 7 bars for 7 readings', () => {
@@ -199,30 +199,6 @@ describe('wifiQualityFromHistogram()', () => {
 
   it('returns null for an empty array', () => {
     expect(wifiQualityFromHistogram([])).toBeNull();
-  });
-});
-
-describe('mmToImagePct()', () => {
-  it('maps centre of extent to 50%', () => {
-    const result = mmToImagePct(0, 0, -1000, 1000, -1000, 1000);
-    expect(result.left).toBe('50.0%');
-    expect(result.top).toBe('50.0%');
-  });
-
-  it('maps xMm=xMin to left=0%', () => {
-    const result = mmToImagePct(-1000, 0, -1000, 1000, -1000, 1000);
-    expect(result.left).toBe('0.0%');
-  });
-
-  it('inverts y-axis: yMm=yMax maps to top=0% (top of image)', () => {
-    // y increases upward in pose space but downward in CSS — yMax is top of image
-    const result = mmToImagePct(0, 1000, -1000, 1000, -1000, 1000);
-    expect(result.top).toBe('0.0%');
-  });
-
-  it('inverts y-axis: yMm=yMin maps to top=100% (bottom of image)', () => {
-    const result = mmToImagePct(0, -1000, -1000, 1000, -1000, 1000);
-    expect(result.top).toBe('100.0%');
   });
 });
 

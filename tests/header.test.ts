@@ -59,7 +59,7 @@ describe('renderHeader() — state-contextual buttons (v2.0: max 2, 3 for paused
   it('docked + hasZones true via EPHEMERAL zone_select but hasSmartZones false: Choose … hidden', () => {
     const html = render(
       { 'vacuum.roomba': st('docked') },
-      { caps: { ...defaultCaps, hasZones: true, hasSmartZones: false } },
+      { caps: { ...defaultCaps, hasSmartZones: false } },
     );
     expect(html).not.toContain('Choose …');
   });
@@ -229,7 +229,7 @@ describe('renderHeader() — v2.0 recharge-aware line', () => {
 
 // ── v2.1.0 A1 — connectivity indicator ──────────────────────────────────────
 describe('renderHeader() — A1 connectivity indicator', () => {
-  const caps = { ...defaultCaps, hasConnectivity: true };
+  const caps = { ...defaultCaps };
 
   it('hidden when cloud connected and MQTT fresh', () => {
     const html = render({
@@ -474,7 +474,7 @@ describe('renderHeader() — v2.5.0 I18N end-to-end', () => {
 // The phase sensor reports slugs since integration 4.1 (`emptying_bin`, not
 // the raw MQTT `evac` the header compared against — that branch never fired).
 describe('renderHeader() — v2.5.0 F2 phase slugs', () => {
-  const caps = { ...defaultCaps, hasMissionPhase: true };
+  const caps = { ...defaultCaps };
 
   it('emptying_bin → "Emptying bin" header state, no misleading actions', () => {
     for (const vac of ['returning', 'docked']) {
