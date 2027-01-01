@@ -159,7 +159,7 @@ describe('b3: what the format can store', () => {
   const limits = { one_per_day: true, rooms: false, frequency: ['weekly'], name: false, pad_wetness: false, enabled: false };
   it('/schedules limits are read; none in an answer means none known', () => {
     expect(parseSchedules({ format: 'classic_legacy', limits, schedules: [] })!.limits)
-      .toEqual({ onePerDay: true, sameDayGapH: null, enabled: false, rooms: false, frequency: ['weekly'], name: false, padWetness: false });
+      .toEqual({ onePerDay: true, sameDayGapH: null, enabled: false, rooms: false, roomsOptional: false, frequency: ['weekly'], name: false, padWetness: false });
     expect(parseSchedules({ schedules: [] })!.limits).toBeNull();
   });
   it('only plans the integration sent as data, in a format it writes, can be changed', () => {

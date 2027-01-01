@@ -240,6 +240,18 @@ test('plan tab, changing a plan', async ({ page }) => {
   await shotCard(page, 'plan-edit');
 });
 
+// A Classic plan with rooms (Roomba+ 4.9.3).
+test('plan tab, the rooms of a Classic plan', async ({ page }) => {
+  const plans = legacySchedules() as { limits: object };
+  await open(page, { config: { default_tab: 'plan' }, schedules: { ...plans, format: 'classic_rooms',
+    limits: { ...plans.limits, enabled: true, rooms: true, same_day_gap_h: 3 },
+    schedules: [{ id: 'mon-wed-fri', enabled: true, days: ['mon', 'wed', 'fri'], time: '08:30', next_run: null,
+      rooms: [{ id: 'ground/1', name: 'Kitchen', kind: 'room' }, { id: 'ground/2', name: 'Hallway', kind: 'room' }] }] } });
+  await card(page).locator('[data-plan-edit="mon-wed-fri"]').click();
+  await card(page).locator('[data-plan-room]').nth(2).waitFor();
+  await shotCard(page, 'plan-edit-rooms');
+});
+
 // b4: a Prime plan opened — its rooms in order, how often, wetness, name.
 test('plan tab, a Prime plan opened', async ({ page }) => {
   await open(page, { robots: 'two', schedules: primeSchedules(),

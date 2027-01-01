@@ -1708,31 +1708,91 @@ describe('Plan tab (v3.4)', () => {
       expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { entity_id: 'vacuum.r', schedule_id: 'sat', enabled: true } });
     });
 
-    it('classic_rooms from Roomba+ 4.9.3 (`limits.rooms`): rooms are shown, not changed, and stay with a new time', async () => {
-      const calls: Record<string, unknown>[] = [];
-      const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off') });
-      const ws = entryWS();
-      hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
-        ? (calls.push(msg), { response: { confirmed: true, time: '09:00', days: ['sat'], ids: ['sat'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
-      hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'classic_rooms', can_create: true,
-        limits: { one_per_day: true, same_day_gap_h: 3, rooms: true, frequency: ['weekly'], name: false, pad_wetness: false, enabled: true },
-        schedules: [{ id: 'sat', enabled: true, days: ['sat'], time: '10:00', rooms: [{ id: 'm/1', name: 'Kitchen', kind: 'room' }] }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
-      const el = await mountCard({ entity: 'vacuum.r', default_tab: 'plan' }, hass);
-      await flush(40);
-      expect(el.shadowRoot!.querySelector('[data-plan-edit]')!.textContent).toContain('Kitchen');
-      click(el, 'plan-new', 'data-plan-new');
-      await flush();
-      expect(el.shadowRoot!.querySelector('.rpc-plan-editor')!.textContent).not.toContain('cleans what one of your plans cleans');
-      click(el, 'plan-cancel', 'data-plan-cancel');
-      await flush();
-      click(el, 'plan-edit', 'data-plan-edit', 'sat');
-      await flush();
-      expect(el.shadowRoot!.querySelector('[data-plan-room]')).toBeNull();
-      el.plans.draft = { ...el.plans.draft!, time: '09:00' };
-      click(el, 'plan-save', 'data-plan-save');
-      await flush(40);
-      expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { schedule_id: 'sat', time: '09:00:00' } });
-      expect(Object.keys(calls[0].service_data as object)).not.toContain('rooms');
+    describe('classic_rooms from Roomba+ 4.9.3 (`limits.rooms`): rooms can be changed', () => {
+      const LR = { one_per_day: true, same_day_gap_h: 3, rooms: true, frequency: ['weekly'], name: false, pad_wetness: false, enabled: true };
+      const KITCHEN = { id: 'm1/1', name: 'Kitchen', kind: 'room', two_pass: true, gentle: null };
+      const open = async (rooms: object[], select: Record<string, unknown> | null = {}) => {
+        const calls: Record<string, unknown>[] = [];
+        const hass = makeHass({ 'vacuum.r': st('docked', { friendly_name: 'R' }), 'calendar.r_schedule': st('off'),
+          ...(select ? { 'select.r_cloud_smart_zone_select': st('Kitchen', { source: 'cloud', is_active_map: true, pmap_id: 'm1',
+            options: ['Kitchen', 'Hall', 'Rug'], segment_type: { Kitchen: 'room', Hall: 'room', Rug: 'zone' }, ...select }) } : {}) });
+        const ws = entryWS();
+        hass.callWS = (async (msg: Record<string, unknown>) => msg.type === 'call_service'
+          ? (calls.push(msg.service_data as Record<string, unknown>), { response: { confirmed: true, time: '10:00', days: ['sat'], ids: ['sat'] } }) : ws(msg as { type: string })) as HomeAssistant['callWS'];
+        hass.fetchWithAuth = (async (url: string) => url.includes('/schedules') ? jsonResponse({ format: 'classic_rooms', can_create: true, limits: LR,
+          schedules: [{ id: 'sat', enabled: true, days: ['sat'], time: '10:00', rooms }] }) : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
+        const el = await mountCard({ entity: 'vacuum.r', default_tab: 'plan' }, hass);
+        await flush(40);
+        const $ = (s: string) => el.shadowRoot!.querySelector<HTMLButtonElement>(s);
+        return { calls, el, $, tap: async (s: string) => { $(s)!.click(); await flush(40); },
+          picks: () => [...el.shadowRoot!.querySelectorAll('[data-plan-room]')].map(b => b.textContent!.trim()),
+          text: () => $('.rpc-plan-editor')!.textContent! };
+      };
+
+      it('a room taken out can be put back, and another added, in tap order', async () => {
+        const c = await open([KITCHEN]);
+        await c.tap('[data-plan-edit="sat"]');
+        expect(c.picks()).toEqual(['1Kitchen, 1', 'Hall', 'Rug']);
+        await c.tap('[data-plan-room="Kitchen"]');
+        await c.tap('[data-plan-room="Hall"]');
+        await c.tap('[data-plan-room="Kitchen"]');
+        await c.tap('[data-plan-save]');
+        expect(c.calls).toEqual([{ entity_id: 'vacuum.r', schedule_id: 'sat', rooms: ['Hall', 'm1/1'] }]);
+      });
+
+      it('without rooms it becomes a whole-home plan, and the editor says so before', async () => {
+        const c = await open([KITCHEN]);
+        await c.tap('[data-plan-edit="sat"]');
+        expect(c.text()).not.toContain('cleans the whole home');
+        await c.tap('[data-plan-room="Kitchen"]');
+        expect(c.text()).toContain('Without rooms, the plan cleans the whole home.');
+        await c.tap('[data-plan-save]');
+        expect(c.calls).toEqual([{ entity_id: 'vacuum.r', schedule_id: 'sat', rooms: [] }]);
+      });
+
+      it('a whole-home plan takes rooms', async () => {
+        const c = await open([]);
+        await c.tap('[data-plan-edit="sat"]');
+        await c.tap('[data-plan-room="Hall"]');
+        await c.tap('[data-plan-save]');
+        expect(c.calls).toEqual([{ entity_id: 'vacuum.r', schedule_id: 'sat', rooms: ['Hall'] }]);
+      });
+
+      it('a new time alone leaves the rooms out of the call', async () => {
+        const d = await open([KITCHEN]);
+        await d.tap('[data-plan-edit="sat"]');
+        const time = d.el.shadowRoot!.querySelector<HTMLInputElement>('[data-plan-time]')!;
+        time.value = '09:00';
+        time.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+        await flush();
+        await d.tap('[data-plan-save]');
+        expect(d.calls).toEqual([{ entity_id: 'vacuum.r', schedule_id: 'sat', time: '09:00:00' }]);
+      });
+
+      it('a new plan: rooms to pick, and not "what one of your plans cleans"', async () => {
+        const c = await open([KITCHEN]);
+        await c.tap('[data-plan-new]');
+        expect(c.text()).toContain('Without rooms, the plan cleans the whole home.');
+        expect(c.text()).not.toContain('cleans what one of your plans cleans');
+        await c.tap('[data-plan-day="mon"]');
+        await c.tap('[data-plan-room="Rug"]');
+        await c.tap('[data-plan-save]');
+        expect(c.calls).toEqual([{ entity_id: 'vacuum.r', days: ['mon'], time: '09:00:00', replace_day: false, rooms: ['Rug'] }]);
+      });
+
+      it('a plan on another map keeps its own rooms: the list is the active map\'s', async () => {
+        const c = await open([{ id: 'm2/1', name: 'Attic', kind: 'room' }]);
+        await c.tap('[data-plan-edit="sat"]');
+        expect(c.picks()).toEqual(['1Attic, 1']);
+        expect(c.text()).toContain('can’t be added to this plan here');
+      });
+
+      it('no room list: a whole-home plan stays one', async () => {
+        const c = await open([], null);
+        await c.tap('[data-plan-edit="sat"]');
+        expect(c.picks()).toEqual([]);
+        expect(c.text()).toContain('rooms can’t be added to it here');
+      });
     });
 
     it('review #3: with a second Prime robot in Home Assistant a Prime robot\'s plans are only shown', async () => {

@@ -38,7 +38,7 @@ import {
   canEditPlans, sameDay, draftReady, QuietWindow,
 } from '../schedules.js';
 
-/** b4 (Z5): a room or zone a Prime plan can clean. */
+/** b4 (Z5): a room or zone a plan can clean. */
 export interface PlanRoomOption {
   name: string; kind: 'room' | 'zone'; map: string | null;
   /** I33 (Roomba+ 4.9.0b5): the id the plan actions take (`map/12`,
@@ -75,6 +75,7 @@ const FREQ_KEY: Record<string, Parameters<typeof t>[1]> = {
  * added here; a plan's own rooms then stay, sent by id.
  */
 export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, set: PlanSet, mapCount: number | null): PlanRoomOption[] | null {
+  if (set.limits?.roomsOptional) return classicRoomChoices(options, draft);
   if (roomsById(options)) return roomChoicesById(options, draft, set);
   const planMaps = new Set(set.plans.flatMap(p => p.rooms ?? []).filter(r => r.id.includes('/')).map(r => r.id.split('/')[0]));
   const listMaps = new Set(options.map(o => o.map).filter((m): m is string => !!m));
@@ -85,6 +86,18 @@ export function roomChoices(options: PlanRoomOption[], draft: PlanDraft, set: Pl
   }
   const own = new Set(draft.was.more.rooms.map(r => r.name));
   return options.filter(o => o.kind === 'room' || own.has(o.name));
+}
+
+/**
+ * Classic (Roomba+ 4.9.3): the robot's room list is that of its active map.
+ * A plan is for one map, and Roomba+ refuses a mix, so a plan with a room
+ * of another map takes none of them. Null where none can be added.
+ */
+function classicRoomChoices(options: PlanRoomOption[], draft: PlanDraft): PlanRoomOption[] | null {
+  if (!options.length) return null;
+  const map = options[0].map;
+  const elsewhere = [...(draft.was?.more.rooms ?? []), ...draft.more.rooms].some(r => map && mapOf(r.id) && mapOf(r.id) !== map);
+  return elsewhere ? null : options;
 }
 
 /**
@@ -146,8 +159,8 @@ export interface PlanProps {
   /** b3: the last write is still waiting for the robot (Classic waits up to 10 s). */
   slow?: (key: string) => boolean;
   note?: PlanNote | null;
-  /** b4 (Z5), Prime: the rooms and zones a plan can clean, with the map
-   *  (floor) each is on, from the robot's room list, and the robot's map. */
+  /** b4 (Z5): the rooms and zones a plan can clean, with the map (floor)
+   *  each is on, from the robot's room list. */
   planRooms?: PlanRoomOption[];
   /** How many maps the robot has (`select.*_prime_map`), null unknown. */
   mapCount?: number | null;
@@ -312,10 +325,10 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
 }
 
 /**
- * b4 (Z5), Prime: rooms (in clean order), how often, wetness and name —
- * each only where the format keeps it (`limits`). A whole-home plan stays
- * whole home (Roomba+ does not turn one into a room plan); a room plan
- * keeps at least one room.
+ * b4 (Z5): rooms (in clean order), how often, wetness and name — each only
+ * where the format keeps it (`limits`). On Prime a whole-home plan stays
+ * whole home (Roomba+ does not turn one into a room plan) and a room plan
+ * keeps at least one room; on Classic no rooms means the whole home.
  */
 function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isNew: boolean, busy: boolean): TemplateResult | typeof nothing {
   const { lang } = props;
@@ -330,8 +343,8 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   // a room of another robot's map is never offered (roomChoicesById).
   const options = props.planRooms ?? [];
   const byId = roomsById(options);
-  const unplaced = !!props.severalPrime && row?.robot !== 'own' && !byId;
-  const choices = L.rooms && !wholeHome && !unplaced ? roomChoices(options, draft, props.set!, props.mapCount ?? null) : null;
+  const unplaced = !L.roomsOptional && !!props.severalPrime && row?.robot !== 'own' && !byId;
+  const choices = L.rooms && !(wholeHome && !L.roomsOptional) && !unplaced ? roomChoices(options, draft, props.set!, props.mapCount ?? null) : null;
   // A room is known by its id where it has one (two rooms of a plan may
   // share a name, review b4-2 N6), else by its name.
   const key = (r: DraftRoom) => r.id ?? r.name;
@@ -371,12 +384,13 @@ function moreFields(props: PlanProps, row: PlanRow | null, draft: PlanDraft, isN
   return html`
     ${showRooms ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-rooms-label">${t(lang, 'plan.rooms')}</span>
-      ${wholeHome ? html`<div class="rpc-plan-hint">${t(lang, 'plan.wholeHome')} · ${t(lang, 'plan.wholeHomeStays')}</div>`
+      ${wholeHome && !choices ? html`<div class="rpc-plan-hint">${t(lang, 'plan.wholeHome')} · ${t(lang, 'plan.wholeHomeStays')}</div>`
         : html`<div class="rpc-plan-room-picks" role="group" aria-labelledby="rpc-plan-rooms-label">
             ${[...mine, ...offered].map(roomBtn)}
           </div>
           ${!choices ? html`<div class="rpc-plan-hint">${t(lang, 'plan.roomsInApp')}</div>` : nothing}
-          ${!isNew && !m.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.keepOneRoom')}</div>` : nothing}`}
+          ${m.rooms.length ? nothing : L.roomsOptional ? html`<div class="rpc-plan-hint">${t(lang, 'plan.noRoomsWholeHome')}</div>`
+            : !isNew ? html`<div class="rpc-plan-hint">${t(lang, 'plan.keepOneRoom')}</div>` : nothing}`}
     </div>` : nothing}
     ${freqs.length ? html`<div class="rpc-plan-field">
       <span class="rpc-schedule-label" id="rpc-plan-freq-label">${t(lang, 'plan.frequency')}</span>
@@ -421,7 +435,7 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
   const busy = saving || deleting;
   const both = sameDay(set, draft);
   const replacing = both.taken.length > 0 && !both.keep;
-  const ready = draftReady(draft) && !both.blocked;
+  const ready = draftReady(draft, set.limits) && !both.blocked;
   const showEnabled = !isNew && !!set.limits?.enabled && !row?.switchId && draft.enabled !== null;
   const slow = props.slow?.('plan:save') || props.slow?.('plan:delete');
   const deleteLabel = t(lang, props.deleteArmed ? 'plan.deleteConfirm' : 'plan.delete');
@@ -453,7 +467,7 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
     ${moreFields(props, row, draft, isNew, busy)}
     ${both.gapH !== null ? html`<div class="rpc-plan-hint">${t(lang, 'plan.sameDayGap', { hours: both.gapH })}</div>`
       : set.limits?.onePerDay ? html`<div class="rpc-plan-hint">${t(lang, 'plan.onePerDay')}</div>` : nothing}
-    ${isNew && set.limits?.rooms && !draft.more.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
+    ${isNew && set.limits?.rooms && !set.limits.roomsOptional && !draft.more.rooms.length ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newCopies')}</div>` : nothing}
     ${isNew && set.hold?.on && set.hold.byPresence ? html`<div class="rpc-plan-hint">${t(lang, 'plan.newWhilePaused')}</div>` : nothing}
     ${both.close.length ? html`<div class="rpc-plan-warn" role="status">${t(lang, 'plan.tooClose', { hours: both.gapH!, days: conflictText(both.close, locale, lang) })}</div>` : nothing}
     ${both.choice ? html`<div class="rpc-plan-field">
