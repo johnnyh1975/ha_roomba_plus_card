@@ -22,6 +22,10 @@ Room labels are buttons: with a keyboard, Tab reaches them and Enter picks them.
 **Applies to:** all robots with a map.
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/map-narrow-dark.png">
+  <img src="../images/map-whole-light.png" alt="The whole map on a 320 px phone: the bathroom shows only its icon" width="320">
+</picture>
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/map-zoomed-dark.png">
   <img src="../images/map-zoomed-light.png" alt="The map of a 320 px phone at a good twice its size: the bathroom, only an icon before, now has its name; below it the buttons for the whole map, − and +" width="320">
 </picture>
