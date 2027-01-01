@@ -71,7 +71,7 @@ Your favorites from the iRobot app, and **Repeat last** where the robot has it. 
 
 ## Suggestions
 
-**Applies to:** Classic Smart Map robots with the iRobot cloud (the integration's rooms-overdue sensor).
+**Applies to:** Classic Smart Map robots with the iRobot cloud, and Prime robots (the integration's rooms-overdue sensor).
 
 <img src="../images/dialog-suggestions.png" alt="The Suggestions tab: overdue rooms Bathroom and Hallway with Clean Bathroom, Hallway and Choose these rooms; Dirtier than usual with Auto-clean dirty rooms" width="420">
 

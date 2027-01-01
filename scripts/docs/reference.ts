@@ -30,7 +30,7 @@ export const OPTIONS: Record<string, OptionInfo> = {
   mode: { default: '`standalone`', does: '`companion` hides the Map tab — for dashboards where xiaomi-vacuum-map-card shows the map. **Choose …** stays.' },
   map_room_labels: { default: '`full`', does: 'What a room label on the map shows. On a small map a label shortens to what fits; with `none` the rooms can still be tapped and name themselves on hover.' },
   mission_map_rotate: { default: '`0`', does: 'Turns the map of a past mission (History → a day → **Map**). The Map tab follows the integration’s own map settings instead.' },
-  robot_selector_helper: { default: '—', does: 'An `input_text` or `input_select` the card sets to the robot it shows, so other cards can follow it (for example conditional map cards). The **Household summary** does not change it.' },
+  robot_selector_helper: { default: '—', does: 'An `input_text` or `input_select` the card sets to the robot it shows, so other cards can follow it (for example conditional map cards). The **All robots** view does not change it.' },
   show_rooms: { default: '`true`', does: '`false` keeps rooms and zones out of the clean dialog and off the map’s tap targets; favorites and suggestions stay.' },
   show_health: { default: '`true`', does: '`false` hides the content of the Care tab.' },
   show_schedule: { default: '`true`', does: '`false` hides the Plan tab (schedule, plans and presence).' },

@@ -21,11 +21,15 @@ The card runs in your browser, inside Home Assistant's frontend.
 - **Home Assistant only.** It reads states through the frontend's
   connection and calls Roomba+ actions there. Its history and map details
   come from Roomba+'s own endpoints on your Home Assistant
-  (`/api/roomba_plus/…`), with the login you already have.
+  (`/api/roomba_plus/…`), and before Roomba+ 4.9 the plans from Roomba+'s
+  schedule calendar (`/api/calendars/…`), with the login you already have.
+  With the option `robot_selector_helper` it also sets the helper you name
+  there to the robot shown.
 - **Nothing from the internet.** It loads no scripts, fonts or images from
   other servers; its icons and texts are in the one file HACS installs.
 - **Links only when you tap them**: Roomba+'s care guide (served by your
-  Home Assistant) and, for a robot error, iRobot's help article.
+  Home Assistant) and, for a robot error or a care entry, iRobot's help
+  article.
 - **In your browser** (`localStorage`) it keeps, per robot, which map layers you
   switched off and the part of each map you last zoomed to, and the robot
   you last chose on a card with several. Nothing else, and nothing leaves

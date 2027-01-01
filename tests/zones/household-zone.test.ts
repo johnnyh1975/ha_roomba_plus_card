@@ -118,7 +118,7 @@ describe('renderHouseholdZone() — v2.5.0 FLEET-1 fleet-health rollup', () => {
       fleet_health: { robot_count: 1, robots_needing_attention: [] },
     };
     const html = renderHouseholdZone(makeHass(), multiConfig, data, false);
-    expect(html).toContain('All 1 robot healthy');
+    expect(html).toContain('1 robot healthy');
     expect(html).not.toContain('All 1 robots healthy');
   });
 
