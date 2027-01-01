@@ -19,6 +19,7 @@
 import { HomeAssistant } from './types.js';
 import { robot } from './registry.js';
 import { zoneSelectId } from './entity-ids.js';
+import { live } from './values.js';
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type Weekday = typeof WEEKDAYS[number];
@@ -246,7 +247,7 @@ export function plansFromCalendar(events: CalendarEventLite[], hass: HomeAssista
     const s = hass.states[sw];
     // Review P3: a plan deleted in the iRobot app leaves its switch
     // unavailable — it is no plan that is off.
-    if (!s || s.state === 'unavailable' || s.state === 'unknown') continue;
+    if (!live(s)) continue;
     const name = str(s.attributes?.friendly_name);
     const stamp = name?.match(/(?:^|\s)(\d{2}:\d{2})$/)?.[1] ?? null;
     plans.push({

@@ -16,23 +16,16 @@ import { robot } from '../registry.js';
 import { timeSince, formatState } from '../utils.js';
 import { roomsOverdueId } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
-import { errorRole } from '../robot-model.js';
+import { errorName, errorRole } from '../robot-model.js';
+import { known, live } from '../values.js';
 
 type Part = TemplateResult | typeof nothing;
 
 export interface HealthZoneState {
   openPopover: string | null;
-  resetting: string | null;
-  resetError: string | null;
-  /** v3.0.3 (C18): a reset key waiting for its confirming second tap. */
-  confirmPending?: string | null;
-  /** True once the user has seen the wear-arrow legend — shown only once per session */
-  legendShown: boolean;
   /** v2.0 C1-HEALTH: component bars collapsed by default, user can expand.
    *  Session-only — resets between sessions, not persisted. */
   healthDetailsExpanded: boolean;
-  /** v2.0 C2-MAINT: which maintenance calendar row's info popover is open. */
-  openMaintPopover: string | null;
   /** A1 (v2.1.0): navigation health detail expanded. Session-only. */
   navDetailsExpanded: boolean;
 }
@@ -75,7 +68,7 @@ function renderHealthScore(
   if (!entity) return nothing;
 
   const lang = resolveLang(hass.language);
-  const isCalibrating = entity.state === 'unknown' || entity.state === 'unavailable';
+  const isCalibrating = !live(entity);
   if (isCalibrating) {
     return html`
       <div class="rpc-health-score rpc-health-score--calibrating">
@@ -211,7 +204,7 @@ function renderNavHealth(
 
   const numOrNull = (key: string): number | null => {
     const e = robot(hass, n).st('sensor', key);
-    if (!e || e.state === 'unknown' || e.state === 'unavailable') return null;
+    if (!live(e)) return null;
     const v = Number(e.state);
     return Number.isFinite(v) ? v : null;
   };
@@ -275,7 +268,7 @@ function renderDockHealth(hass: HomeAssistant, n: string): Part {
   const lang = resolveLang(hass.language);
   const read = (id: string): number | null => {
     const e = hass.states[id];
-    if (!e || e.state === 'unknown' || e.state === 'unavailable') return null;
+    if (!live(e)) return null;
     const v = parseFloat(e.state);
     return isNaN(v) ? null : v;
   };
@@ -326,7 +319,7 @@ function renderRoomsOverdue(hass: HomeAssistant, caps: RobotCapabilities, n: str
   // overdue_rooms list without this explicit check. Matches the
   // established unavailable/unknown guard pattern used throughout this
   // file (renderDockHealth, maintenance calendar, health score).
-  if (entity.state === 'unknown' || entity.state === 'unavailable') return nothing;
+  if (!live(entity)) return nothing;
 
   const lang = resolveLang(hass.language);
   const attrs = entity.attributes ?? {};
@@ -475,20 +468,11 @@ export function renderHealthTop(
     const activeError = errorRole(hass, n).active;
     const errSensor = robot(hass, n).st('sensor', 'last_error_code');
     if (!activeError
-        && errSensor
-        && errSensor.state !== '0'
-        && errSensor.state !== ''
-        && errSensor.state !== 'unknown'
-        && errSensor.state !== 'unavailable') {
-      // The same name as the header and the note while it was active
-      // (errorRole): last_error_code's `label` from Roomba+ 4.8.0b4, else
-      // its `description`.
-      const { label: lbl, description: desc } = errSensor.attributes;
-      const name = typeof lbl === 'string' && lbl.trim() ? lbl
-        : typeof desc === 'string' && desc ? desc : t(lang, 'alert.errorFallback', { code: errSensor.state });
-      const label = name;
+        && live(errSensor)
+        && errSensor.state !== '0') {
+      const label = errorName(errSensor.attributes) ?? t(lang, 'alert.errorFallback', { code: errSensor.state });
       const atState = robot(hass, n).st('sensor', 'last_error_at')?.state;
-      const ago = (atState && atState !== 'unknown' && atState !== 'unavailable')
+      const ago = known(atState)
         ? timeSince(atState, hass.language)
         : '';
       const agoSuffix = ago ? t(lang, 'health.lastErrorAgoSuffix', { ago: ago }) : '';
@@ -527,7 +511,7 @@ export function renderHealthDetails(
   let retentionBarHtml: Part = nothing;
   if (caps.hasBatteryRetention) {
     const retEntity = robot(hass, n).st('sensor', 'battery_capacity_retention');
-    if (retEntity && retEntity.state !== 'unavailable' && retEntity.state !== 'unknown') {
+    if (live(retEntity)) {
       const retPct = Math.round(parseFloat(retEntity.state));
       if (!isNaN(retPct)) {
         const colour = retPct > 85 ? 'var(--rpc-green)' : retPct > 70 ? 'var(--rpc-amber)' : 'var(--rpc-red)';
@@ -538,7 +522,7 @@ export function renderHealthDetails(
         let eolHtml: Part = nothing;
         if (caps.hasBatteryEol) {
           const eolEntity = robot(hass, n).st('sensor', 'estimated_battery_eol');
-          if (eolEntity && eolEntity.state !== 'unavailable' && eolEntity.state !== 'unknown') {
+          if (live(eolEntity)) {
             const eolDays = parseInt(eolEntity.state, 10);
             if (!isNaN(eolDays)) {
               eolHtml = eolDays > 0
@@ -648,7 +632,7 @@ export function renderHealthDetails(
   let energyHtml: Part = nothing;
   if (caps.hasEnergyConsumption) {
     const energyEntity = robot(hass, n).st('sensor', 'total_energy_consumed');
-    if (energyEntity && energyEntity.state !== 'unavailable' && energyEntity.state !== 'unknown') {
+    if (live(energyEntity)) {
       const kwh = parseFloat(energyEntity.state);
       if (!isNaN(kwh)) {
         const cyclesEntity = robot(hass, n).st('sensor', 'battery_cycles');
@@ -683,11 +667,11 @@ export function renderHealthDetails(
   let mopConfigHtml: Part = nothing;
   if (caps.isMop) {
     const padType   = robot(hass, n).st('sensor', 'mop_pad');
-    const mopBehav  = caps.hasMopBehavior ? robot(hass, n).st('sensor', 'mop_behavior') : null;
+    const mopBehav  = caps.hasMopBehavior ? robot(hass, n).st('sensor', 'mop_behavior') : undefined;
     const parts: string[] = [];
     // v2.5.0 F6: slugs (`reusable_wet`, `standard`) — integration's text.
-    if (padType  && padType.state  !== 'unknown' && padType.state  !== 'unavailable') parts.push(formatState(hass, (robot(hass, n).id('sensor', 'mop_pad') ?? '')));
-    if (mopBehav && mopBehav.state !== 'unknown' && mopBehav.state !== 'unavailable') parts.push(t(lang, 'health.mopIntensity', { state: formatState(hass, (robot(hass, n).id('sensor', 'mop_behavior') ?? '')) }));
+    if (live(padType)) parts.push(formatState(hass, (robot(hass, n).id('sensor', 'mop_pad') ?? '')));
+    if (live(mopBehav)) parts.push(t(lang, 'health.mopIntensity', { state: formatState(hass, (robot(hass, n).id('sensor', 'mop_behavior') ?? '')) }));
     if (parts.length) {
       mopConfigHtml = html`
         <div class="rpc-health-divider"></div>

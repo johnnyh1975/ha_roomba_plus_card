@@ -21,7 +21,7 @@ import { robot } from './registry.js';
 import { t, TranslationKey } from './i18n/index.js';
 import { humanizeSlug, careLinkUrl, httpsUrl } from './utils.js';
 import { CLEAN_BASE } from './slugs.js';
-import { areaText } from './values.js';
+import { areaText, live, num } from './values.js';
 
 export type MaintLevel = 'ok' | 'soon' | 'due' | 'overdue';
 export type MaintAction = 'replace' | 'clean' | 'check';
@@ -56,7 +56,6 @@ const RANK: Record<MaintLevel, number> = { ok: 0, soon: 1, due: 2, overdue: 3 };
 const ACTIONS: readonly MaintAction[] = ['replace', 'clean', 'check'];
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** One entry from the sensor's `items`, or null when it is not one. */
 export function parseItem(raw: unknown): MaintItem | null {
@@ -112,7 +111,7 @@ export function maintenanceItems(hass: HomeAssistant, n: string): MaintItem[] | 
   const s = id ? hass.states[id] : undefined;
   // unknown: the sensor exists but has nothing to say yet (review F13) —
   // treated like a missing one, so Care explains instead of staying empty.
-  if (!s || s.state === 'unavailable' || s.state === 'unknown') return null;
+  if (!live(s)) return null;
   const raw = s.attributes?.items;
   if (!Array.isArray(raw)) return [];
   const noBase = cleanBaseAbsent(hass, n);

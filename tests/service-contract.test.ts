@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeHass, st } from './helpers';
-import { mountCard, flush, entryWS } from './card-harness';
+import { mountCard, flush, laterTap, entryWS } from './card-harness';
 import type { HomeAssistant } from '../src/types';
 
 const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'integration-services.json'), 'utf-8')) as
@@ -161,7 +161,7 @@ describe('service payloads match the integration (B6)', () => {
     el.dispatchClick('maint-done', done);       // a double click is one tap
     await flush();
     expect(calls.filter(c => c[1] === 'maintenance_done')).toEqual([]);
-    el.armedAt -= 600;
+    laterTap(el);
     el.dispatchClick('maint-done', done);       // sends
     await flush();
     expect(calls.find(c => c[1] === 'maintenance_done')?.[2]).toEqual({ entity_id: 'vacuum.roomba', item: 'replace.filter', action: 'replace' });

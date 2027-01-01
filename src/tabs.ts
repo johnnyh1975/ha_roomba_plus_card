@@ -18,6 +18,7 @@ import { t } from './i18n/index.js';
 import { icon } from './icons.js';
 import { roomsOverdueId } from './entity-ids.js';
 import { hasSchedule } from './schedules.js';
+import { live } from './values.js';
 
 export type TabId = 'map' | 'history' | 'health' | 'plan' | 'settings';
 
@@ -88,7 +89,7 @@ export function healthTabHasBadge(
 
   if (caps.hasRobotHealthScore) {
     const entity = robot(hass, n).st('sensor', 'robot_health_score');
-    if (entity && entity.state !== 'unknown' && entity.state !== 'unavailable') {
+    if (live(entity)) {
       // Rounded as the tab shows it: 59.6 is "60" there.
       const score = Math.round(parseFloat(entity.state));
       if (!isNaN(score) && score < 60) return true;
@@ -102,7 +103,7 @@ export function healthTabHasBadge(
   // health-score/maintenance checks above.
   if (caps.hasRoomsOverdue) {
     const entity = hass.states[roomsOverdueId(hass, n) ?? ''];
-    if (entity && entity.state !== 'unknown' && entity.state !== 'unavailable') {
+    if (live(entity)) {
       const count = parseFloat(entity.state);
       if (!isNaN(count) && count > 0) return true;
     }

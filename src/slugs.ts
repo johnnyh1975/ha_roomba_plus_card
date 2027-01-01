@@ -71,7 +71,7 @@ export const CLEAN_BASE = {
 } as const;
 
 /** Clean Base states that need the user — shown as a warning. */
-export const CLEAN_BASE_PROBLEMS: ReadonlySet<string> = new Set([
+const CLEAN_BASE_PROBLEMS: ReadonlySet<string> = new Set([
   CLEAN_BASE.BAG_FULL, CLEAN_BASE.BAG_MISSING, CLEAN_BASE.CLOGGED,
   'sealing_problem', 'ir_comms_problem', 'bin_full_sensors_not_cleared',
 ]);

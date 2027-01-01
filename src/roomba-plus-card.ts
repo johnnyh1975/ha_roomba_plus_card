@@ -1,6 +1,5 @@
 /**
  * roomba-plus-card — HACS Lovelace card for the roomba_plus integration
- * Spec: roomba_plus_card_spec.md + roomba_plus_card_wave_features.md (Wave A)
  */
 
 import { robot } from './registry.js';
@@ -45,9 +44,11 @@ import { getMapView, setHiddenLayers, setMapZoom } from './map-view-store.js';
 import { attachZoom, panBy, zoomBy, zoomStyle, PAN_STEP, WHOLE_MAP, settle, ZoomView, ZOOM_STEP } from './map-zoom.js';
 import { rememberedView, rememberView, HOUSEHOLD_VIEW } from './view-memory.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SKIP_ROOM_CERTAIN_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SKIP_ROOM_CERTAIN_FROM, atLeast } from './version-check.js';
 
 import { STYLES } from './styles.js';
+import { TwoTap } from './two-tap.js';
+import { known } from './values.js';
 
 
 // ──────────────────────────────────────────────
@@ -92,10 +93,7 @@ class RoombaPlusCard extends HTMLElement {
   private householdEntriesKnown = false;
   private entriesTimer: ReturnType<typeof setTimeout> | null = null;
   /** v3.5 (S1): the room whose "Skip" waits for its second tap. */
-  private skipArmed: string | null = null;
-  private skipArmTimer: ReturnType<typeof setTimeout> | null = null;
-  /** When the last question that a second tap answers was asked. */
-  private armedAt = 0;
+  private readonly skipTap = new TwoTap(() => this.requestUpdate());
   /** v3.5: what was just sent and must not go out twice — `skip:` and
    *  `retry:` + robot, until when. Only their own button waits; Pause and
    *  Return to dock stay free. */
@@ -110,20 +108,14 @@ class RoombaPlusCard extends HTMLElement {
   // Zone 3 health popovers
   private openPopover: string | null = null;
   /** v3.0.3 (C18): reset key armed by a first tap; a second tap within 5 s runs it. */
-  private confirmPending: string | null = null;
-  private confirmTimer: ReturnType<typeof setTimeout> | null = null;
-  /** The reset last started; running while `ops` has `reset:<key>`. */
-  private resettingKey: string | null = null;
-  private legendShown = false;   // wear arrow legend shown once per session
+  private readonly confirmTap = new TwoTap(() => this.requestUpdate());
   // v2.0 C1-HEALTH / C2-MAINT
   private healthDetailsExpanded = false;
   private navDetailsExpanded = false;  // A1 (v2.1.0): navigation health detail expanded
-  private openMaintPopover: string | null = null;
   /** v3.3 (D2): the maintenance entry whose "done" waits for its second tap. */
-  private maintArmed: string | null = null;
+  private readonly maintTap = new TwoTap(() => this.requestUpdate());
   /** v3.3: the entry whose "Later" choices are open. */
   private maintLaterOpen: string | null = null;
-  private maintArmTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Zone 4 schedule
 
@@ -197,7 +189,6 @@ class RoombaPlusCard extends HTMLElement {
     if (!path.includes(this)) {
       let changed = false;
       if (this.openPopover !== null) { this.openPopover = null; changed = true; }
-      if (this.openMaintPopover !== null) { this.openMaintPopover = null; changed = true; }
       if (this.openDay !== null)     { this.openDay = null; this.dayMissions = null; this.openDaySummary = null; this.openExplain = null; this.openReplay = null; this.openMissionMap = null; changed = true; }
       if (changed) this.requestUpdate();
     }
@@ -249,12 +240,10 @@ class RoombaPlusCard extends HTMLElement {
       get root() { return card.root; },
       get ops() { return card.ops; },
       get integrationVersion() { return card.integrationVersion; },
-      get confirmPending() { return card.confirmPending; },
+      get confirmPending() { return card.confirmTap.armed; },
       client: () => card.apiClient ?? new MissionApiClient(card._hass, card.config, card.activeRobot),
       requestUpdate: () => card.requestUpdate(),
       runService: (...a) => card.runService(...a),
-      arm: () => { card.armedAt = Date.now(); },
-      sameTap: () => card.sameTap(),
     };
   }
 
@@ -321,14 +310,12 @@ class RoombaPlusCard extends HTMLElement {
    *  disconnect and robot switch. v3.1: service-call timers belong to
    *  `ops`, which forgets its operations here too. */
   private clearAllTimers(): void {
-    if (this.maintArmTimer !== null) { clearTimeout(this.maintArmTimer); this.maintArmTimer = null; }
-    this.maintArmed = null;
+    this.maintTap.disarm();
     this.maintLaterOpen = null;
-    this.disarmSkip();
+    this.skipTap.disarm();
+    this.confirmTap.disarm();
     this.clean.clearTimers();
-    [this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
-    this.alertCollapseTimer = this.confirmTimer = null;
-    this.confirmPending = null;
+    if (this.alertCollapseTimer !== null) { clearTimeout(this.alertCollapseTimer); this.alertCollapseTimer = null; }
     // v3.4 b3: the plan editor's Delete arming and the timed note.
     this.plans.clearTimers();
     // v3.0.3 (C3): a running "Locate" pulse or start ends with the robot or
@@ -432,7 +419,7 @@ class RoombaPlusCard extends HTMLElement {
     const completed = robot(hass, this.robotName).st('event', 'mission_completed');
     if (completed) {
       const now = completed.state;
-      if (this.prevMissionCompleted !== null && now !== this.prevMissionCompleted && now !== 'unavailable' && now !== 'unknown') {
+      if (this.prevMissionCompleted !== null && now !== this.prevMissionCompleted && known(now)) {
         this.loadHistory();
       }
       this.prevMissionCompleted = now;
@@ -519,9 +506,7 @@ class RoombaPlusCard extends HTMLElement {
     this.clean.reset();
     this.plans.reset();
     this.openPopover       = null;
-    this.legendShown       = false;
     this.healthDetailsExpanded = false;
-    this.openMaintPopover  = null;
     this.activeTab          = null;   // re-pick default for the new robot's capability tier
     this.openDay           = null;
     this.dayMissions       = null;
@@ -614,11 +599,6 @@ class RoombaPlusCard extends HTMLElement {
     setTimeout(() => this.requestUpdate(), ms + 50);
   }
   private justSent(op: 'skip' | 'retry'): boolean { return Date.now() < (this.sentUntil.get(`${op}:${this.activeRobot}`) ?? 0); }
-
-  private disarmSkip(): void {
-    if (this.skipArmTimer !== null) { clearTimeout(this.skipArmTimer); this.skipArmTimer = null; }
-    this.skipArmed = null;
-  }
 
   /** F3: Switch active robot, reset state, trigger history reload, write helper. */
   private async switchRobot(entityId: string): Promise<void> {
@@ -715,7 +695,7 @@ class RoombaPlusCard extends HTMLElement {
       return;
     }
     const hs = this.history.state;
-    const caps     = detectCapabilities(this._hass, this.robotName, this.config, hs.firstRecord, hs.firstSummary);
+    const caps     = detectCapabilities(this._hass, this.robotName, hs.firstSummary);
     const isMetric = isMetricSystem(this._hass);
 
     // Today's mission count for the context line (HA's day, not UTC).
@@ -798,9 +778,9 @@ class RoombaPlusCard extends HTMLElement {
       ops: this.ops,
       attentionCount,
       sentRun: this.clean.runs.get(this.activeRobot)?.names ?? null,
-      skipArmed: this.skipArmed,
+      skipArmed: this.skipTap.armed,
       skipByCommand: this.primeSkipByCommand(),
-      skipRoomCertain: (compareVersions(this.integrationVersion, SKIP_ROOM_CERTAIN_FROM) ?? -1) >= 0,
+      skipRoomCertain: atLeast(this.integrationVersion, SKIP_ROOM_CERTAIN_FROM),
       skipLocked: this.justSent('skip'),
       picking: mapOrder.size > 0 && mapShown && caps.hasRoomsMap,
     };
@@ -820,11 +800,7 @@ class RoombaPlusCard extends HTMLElement {
       mapOrder, hiddenMapLayers: this.hiddenMapLayers, mapWidthPx: this.mapWidthPx, zoomOf: map => this.zoomOf(map),
       mapTip: this.mapTip, nextInHeader: headerNow.nextShown,
       openPopover: this.openPopover,
-      resetting: this.resettingKey && this.ops.pending(`reset:${this.resettingKey}`) ? this.resettingKey : null,
-      resetError: err && err.key.startsWith('reset:') ? err.key.slice('reset:'.length) : null,
-      confirmPending: this.confirmPending,
-      legendShown: this.legendShown, healthDetailsExpanded: this.healthDetailsExpanded,
-      openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
+      healthDetailsExpanded: this.healthDetailsExpanded, navDetailsExpanded: this.navDetailsExpanded,
       settingsPanelOpen: this.settingsPanelOpen,
       plan: {
         set: this.plans.set, loading: this.plans.loading, error: this.plans.error,
@@ -842,8 +818,8 @@ class RoombaPlusCard extends HTMLElement {
         writeError: err && err.key.startsWith('plan:') ? err.message : null,
       },
       care: {
-        items: maintItems, armed: this.maintArmed, laterOpen: this.maintLaterOpen,
-        checkSnooze: (compareVersions(this.integrationVersion, CHECK_SNOOZE_FROM) ?? -1) >= 0,
+        items: maintItems, armed: this.maintTap.armed, laterOpen: this.maintLaterOpen,
+        checkSnooze: atLeast(this.integrationVersion, CHECK_SNOOZE_FROM),
         pending: (k: string) => this.ops.pending(k),
       },
       diagnostics: panelTab === 'settings' && !this.tabCollapsed
@@ -892,7 +868,7 @@ class RoombaPlusCard extends HTMLElement {
     this.measureMap();
     this.syncZoom();
     // v3.1 (U30): the header and the tab bar keep their elements across
-    // renders. The zones still built as strings are replaced when their
+    // renders; where a control was drawn anew, the one of the same name
     // markup changes; the control that had focus there gets it back.
     // v3.7: also where a list moved up and another entry has its element now.
     if (refocus && !this.root.activeElement?.matches(refocus)) {
@@ -955,7 +931,6 @@ class RoombaPlusCard extends HTMLElement {
   // ─────────────────────────────────────────────────────────────────────────
 
   /** A double click is one tap, not a question and its answer. */
-  private sameTap(): boolean { return Date.now() - this.armedAt < 500; }
 
   private readonly handleDelegatedClick = (e: Event): void => {
     const target = e.target as Element | null;
@@ -1093,7 +1068,7 @@ class RoombaPlusCard extends HTMLElement {
     const ds = (el as HTMLElement).dataset;
 
     // R2: pure UI-state cases go through the tested reducer; the shell computes
-    // the two impure inputs (wear-legend presence, day summary/missions) and
+    // the impure input (a day's summary and missions) and
     // applies the returned patch, then renders once.
     if (key === 'close-day') { this.closeDay(); return; }
     if (isPureClickKey(key)) {
@@ -1101,7 +1076,6 @@ class RoombaPlusCard extends HTMLElement {
         tab: ds.tab,
         shownTab: key === 'tab' ? this.shownTab : undefined,
         bar: ds.bar,
-        maint: ds.maint,
         historyTab: ds.historyTab as 'calendar' | 'coverage' | undefined,
       };
       if (key === 'heatmap-cell') {
@@ -1116,12 +1090,6 @@ class RoombaPlusCard extends HTMLElement {
       Object.assign(this, patch);
       if (key === 'household-back') rememberView(this.entityList(), this.activeRobot);
       this.render();
-      // 'bar' legend-shown is decided AFTER render, against the freshly-drawn
-      // DOM — the legend element only exists once the popover is open. Matches
-      // the original dispatchClick timing (render → then query → then flip).
-      if (key === 'bar' && !this.legendShown && this.root.querySelector('[data-wear-legend]')) {
-        this.legendShown = true;
-      }
       return;
     }
 
@@ -1150,16 +1118,7 @@ class RoombaPlusCard extends HTMLElement {
         // between the taps, and then the new room is asked about.
         const room = ds.skipRoom!, id = this.activeRobot;
         if (this.justSent('skip')) return;
-        if (this.skipArmed !== room) {
-          this.disarmSkip();
-          this.skipArmed = room;
-          this.armedAt = Date.now();
-          this.skipArmTimer = setTimeout(() => { this.disarmSkip(); this.requestUpdate(); }, 5000);
-          this.requestUpdate();
-          return;
-        }
-        if (this.sameTap()) return;
-        this.disarmSkip();
+        if (!this.skipTap.tap(room)) return;
         const R = robot(this._hass, this.robotName);
         // How, the header worked out with the room it shows (`skip.by`).
         const button = R.id('button', 'skip_room');
@@ -1198,16 +1157,7 @@ class RoombaPlusCard extends HTMLElement {
         // undone.
         const id = ds.maintDone!;
         const act = ds.maintAction === 'replace' ? 'replace' : 'clean';
-        if (this.maintArmed === id && this.sameTap()) return;
-        if (this.maintArmTimer !== null) { clearTimeout(this.maintArmTimer); this.maintArmTimer = null; }
-        if (this.maintArmed !== id) {
-          this.armedAt = Date.now();
-          this.maintArmed = id;
-          this.maintArmTimer = setTimeout(() => { this.maintArmed = null; this.maintArmTimer = null; this.requestUpdate(); }, 5000);
-          this.requestUpdate();
-          return;
-        }
-        this.maintArmed = null;
+        if (!this.maintTap.tap(id)) return;
         // The button goes with the entry; the entry's own line stays.
         this.focusAfterRender(maintItemSelector(id));
         void this.runService(doneKey(id), 'roomba_plus', 'maintenance_done', { entity_id: this.activeRobot, item: id, action: act });
@@ -1247,20 +1197,8 @@ class RoombaPlusCard extends HTMLElement {
         const service = ds.service!;
         // v3.0.3 (C18): starting a whole-home clean from the Care tab takes
         // two taps. The first only arms it for 5 s.
-        if (key === 'auto-clean-dirty' && this.confirmPending !== key) {
-          this.confirmPending = key;
-          this.armedAt = Date.now();
-          if (this.confirmTimer !== null) clearTimeout(this.confirmTimer);
-          this.confirmTimer = setTimeout(() => {
-            this.confirmPending = null; this.confirmTimer = null; this.requestUpdate();
-          }, 5000);
-          this.requestUpdate();
-          return;
-        }
-        if (key === 'auto-clean-dirty' && this.sameTap()) return;
-        if (this.confirmTimer !== null) { clearTimeout(this.confirmTimer); this.confirmTimer = null; }
-        this.confirmPending = null;
-        this.resettingKey = key;
+        if (key === 'auto-clean-dirty' && !this.confirmTap.tap(key)) return;
+        this.confirmTap.disarm();
         const entity = this.activeRobot, dialogNo = this.clean.opening;
         void this.ops.run(`reset:${key}`, () => callService(this._hass, 'roomba_plus', service, { entity_id: entity }), {
           describeError: e => describeServiceError(this._hass, e),
@@ -1538,7 +1476,7 @@ class RoombaPlusCard extends HTMLElement {
 
   getCardSize(): number {
     if (!this.config || !this._hass) return 10;
-    const caps = detectCapabilities(this._hass, this.robotName, this.config, this.history.state.firstRecord, this.history.state.firstSummary);
+    const caps = detectCapabilities(this._hass, this.robotName, this.history.state.firstSummary);
     let size = 4;
     if (caps.hasSmartZones && this.config.show_rooms !== false) size += 3;
     if (this.config.show_health   !== false) size += 2;

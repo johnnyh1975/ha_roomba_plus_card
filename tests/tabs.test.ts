@@ -93,13 +93,13 @@ describe('healthTabHasBadge()', () => {
   it('v3.3 (review F6): no card-side 90-day rule — a long-ago clean is the integration\'s to judge', () => {
     const old = new Date(Date.now() - 95 * 86400000).toISOString();
     const hass = makeHass({ [`sensor.${n}_wheel_last_cleaned`]: st(old) });
-    expect(healthTabHasBadge(hass, { ...defaultCaps, hasMaintenanceCalendar: true }, n)).toBe(false);
+    expect(healthTabHasBadge(hass, { ...defaultCaps }, n)).toBe(false);
   });
 
   it('false when maintenance sensors are recent', () => {
     const recent = new Date(Date.now() - 5 * 86400000).toISOString();
     const hass = makeHass({ [`sensor.${n}_wheel_last_cleaned`]: st(recent) });
-    expect(healthTabHasBadge(hass, { ...defaultCaps, hasMaintenanceCalendar: true }, n)).toBe(false);
+    expect(healthTabHasBadge(hass, { ...defaultCaps }, n)).toBe(false);
   });
 
   it('false when neither capability is present', () => {

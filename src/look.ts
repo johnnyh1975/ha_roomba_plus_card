@@ -18,7 +18,6 @@
  * library's own variables, with the card's `--roomba-plus-*` first.
  */
 export type Look = 'ha' | 'bubble' | 'mushroom';
-export type LookSetting = 'auto' | Look;
 
 /** Variables a Bubble Card theme sets (css-theme-ref, Bubble Card 3.4 source). */
 export const BUBBLE_VARS = [

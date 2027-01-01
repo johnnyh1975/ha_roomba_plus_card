@@ -13,11 +13,8 @@ function baseState(over: Partial<ClickState> = {}): ClickState {
     tabCollapsed: false,
     viewMode: 'robot',
     openPopover: null,
-    resetError: null,
-    legendShown: false,
     healthDetailsExpanded: false,
     navDetailsExpanded: false,
-    openMaintPopover: null,
     settingsPanelOpen: false,
     lifetimeExpanded: false,
     historyTab: 'calendar',
@@ -80,28 +77,16 @@ describe('tab', () => {
 });
 
 describe('popover toggles', () => {
-  it('bar opens a popover and always clears resetError', () => {
-    const patch = clickReducer('bar', baseState({ openPopover: null, resetError: 'filter' }), { bar: 'filter' });
+  it('bar opens a popover', () => {
+    const patch = clickReducer('bar', baseState({ openPopover: null }), { bar: 'filter' });
     expect(patch.openPopover).toBe('filter');
-    expect(patch.resetError).toBeNull();
   });
   it('bar closes the popover when tapping the same key', () => {
     const patch = clickReducer('bar', baseState({ openPopover: 'filter' }), { bar: 'filter' });
     expect(patch.openPopover).toBeNull();
   });
-  it('bar patch never contains legendShown (shell handles it post-render)', () => {
-    const patch = clickReducer('bar', baseState(), { bar: 'filter' });
-    expect('legendShown' in patch).toBe(false);
-  });
-  it('maint toggles its own popover', () => {
-    expect(clickReducer('maint', baseState({ openMaintPopover: null }), { maint: 'brush' }).openMaintPopover).toBe('brush');
-    expect(clickReducer('maint', baseState({ openMaintPopover: 'brush' }), { maint: 'brush' }).openMaintPopover).toBeNull();
-  });
   it('close clears openPopover', () => {
     expect(clickReducer('close', baseState({ openPopover: 'filter' })).openPopover).toBeNull();
-  });
-  it('close-maint clears openMaintPopover', () => {
-    expect(clickReducer('close-maint', baseState({ openMaintPopover: 'brush' })).openMaintPopover).toBeNull();
   });
 });
 

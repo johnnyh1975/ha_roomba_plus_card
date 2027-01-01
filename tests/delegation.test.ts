@@ -79,7 +79,6 @@ describe('resolveClick — priority ordering', () => {
 
   it('close buttons resolve independently of their popover rows', () => {
     expect(resolveClick(fakeEl(['[data-close]']))?.key).toBe('close');
-    expect(resolveClick(fakeEl(['[data-close-maint]']))?.key).toBe('close-maint');
     expect(resolveClick(fakeEl(['[data-close-day]']))?.key).toBe('close-day');
   });
 });
@@ -94,10 +93,6 @@ describe('resolveClick — element carried through', () => {
 describe('resolveKeydownTarget — only roving-focus rows', () => {
   it('matches data-bar', () => {
     expect(resolveKeydownTarget(fakeEl(['[data-bar]']))?.key).toBe('bar');
-  });
-
-  it('matches data-maint', () => {
-    expect(resolveKeydownTarget(fakeEl(['[data-maint]']))?.key).toBe('maint');
   });
 
   it('does not match data-action (not keyboard-activatable here)', () => {

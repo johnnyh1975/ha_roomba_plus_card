@@ -18,7 +18,6 @@ export const fr: TranslationDict = {
   'header.stateReturning': 'Retour à la base',
   'header.stateDocked': 'À la base',
   'header.stateIdle': 'Inactif',
-  'header.stateError': 'Erreur',
   'header.stateUnavailable': 'Indisponible',
   'header.stateNoContact': 'Aucun contact avec le robot',
   'header.unknownError': 'Erreur inconnue',

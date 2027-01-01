@@ -47,7 +47,6 @@ export function planAction(action: string): ActionPlan {
   const mapping = VACUUM_ACTION_MAP[action];
   if (!mapping) return { kind: 'noop' };
   const [domain, service] = mapping;
-  // locate gets a fixed 2s "pulse" reset; all other vacuum actions use the
-  // 5s safety-net timer + immediate reset on resolve.
+  // "Locate" shows as running for 2 s; the others until their call answers.
   return { kind: 'vacuum', domain, service, action, pulse: action === 'locate' };
 }

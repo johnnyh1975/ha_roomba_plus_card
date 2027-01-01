@@ -7,7 +7,7 @@
  * mode as the History tab's second view.
  */
 import { html, svg, nothing, TemplateResult } from 'lit-html';
-import { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord } from '../types.js';
+import { HomeAssistant, CardConfig, RobotCapabilities, HazardRecord, DoorMarkerEntry, FurnitureCandidate } from '../types.js';
 import { robot } from '../registry.js';
 import { coverageExtentFromAttrs, coverageToImagePct, coverageToImagePctNum, coverageFrameStyles, COVERAGE_LEGEND_HIGH, COVERAGE_LEGEND_LOW, CoverageExtent } from '../heatmap.js';
 import { imageUrl, timeSince, roomLabelText } from '../utils.js';
@@ -224,10 +224,8 @@ function renderOverlays(p: CoverageViewProps, extent: CoverageExtent, tips: MapT
 
   // v2.3.0 — door markers with a label tooltip, and possible furniture (the
   // data carries only a location, no name).
-  const doors = caps.hasDoorMarkers ? ((mapAttrs['door_markers'] ?? []) as
-    { id: string; cx: number; cy: number; label: string; mission_count: number }[]).filter(m => inFrame(m.cx, m.cy)) : [];
-  const furniture = caps.hasFurnitureShadows ? ((mapAttrs['furniture_candidates'] ?? []) as
-    { x_mm: number; y_mm: number }[]).filter(c => inFrame(c.x_mm, c.y_mm)) : [];
+  const doors = caps.hasDoorMarkers ? ((mapAttrs['door_markers'] ?? []) as DoorMarkerEntry[]).filter(m => inFrame(m.cx, m.cy)) : [];
+  const furniture = caps.hasFurnitureShadows ? ((mapAttrs['furniture_candidates'] ?? []) as FurnitureCandidate[]).filter(c => inFrame(c.x_mm, c.y_mm)) : [];
 
   return html`${roomLayer}${zoneLayer}
     ${doors.map((m, i) => {

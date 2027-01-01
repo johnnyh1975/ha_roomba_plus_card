@@ -4,6 +4,7 @@ import { robot } from '../registry.js';
 import { errorRole, readinessRole } from '../robot-model.js';
 import { normalisedWifiFloor } from '../heatmap.js';
 import { t, resolveLang } from '../i18n/index.js';
+import { live } from '../values.js';
 
 interface Alert {
   priority: number;
@@ -103,9 +104,7 @@ export function collectAlerts(
   // (speed trend, robot health score) rather than Map, despite its spatial
   // origin, for consistency with where other performance signals live.
   const navQualityEntity = robot(hass, n).st('sensor', 'nav_quality');
-  if (navQualityEntity
-      && navQualityEntity.state !== 'unknown'
-      && navQualityEntity.state !== 'unavailable') {
+  if (live(navQualityEntity)) {
     const navQuality = parseInt(navQualityEntity.state, 10);
     if (!isNaN(navQuality) && navQuality < 60) {
       alerts.push({
@@ -120,7 +119,7 @@ export function collectAlerts(
   // Priority 6 — consecutive clean skips (F6a, v2.1+). Health.
   if (caps.hasConsecutiveSkips) {
     const skipsEntity = robot(hass, n).st('sensor', 'consecutive_clean_skips');
-    if (skipsEntity && skipsEntity.state !== 'unknown' && skipsEntity.state !== 'unavailable') {
+    if (live(skipsEntity)) {
       const count = parseInt(skipsEntity.state, 10);
       if (!isNaN(count) && count > 0) {
         const text = t(lang, 'alert.consecutiveSkips', { count });

@@ -58,26 +58,14 @@ export interface CardConfig {
 
 export interface RobotCapabilities {
   hasArea: boolean;
-  hasBrush: boolean;
-  hasPad: boolean;
-  hasWater: boolean;
-  hasCleanBase: boolean;
-  hasZones: boolean;
   hasSmartZones: boolean;
   /** v3.0 C: image.*_rooms_map with picture, calibration and rooms — the
    *  Map tab's base (both generations). */
   hasRoomsMap: boolean;
   hasProblemZone: boolean;
-  /** sensor.*_cleaning_analytics_30d (state = m²). SC1 (integration v2.7.0):
-   *  migrated from sensor.*_recent_area_30d, which is deprecated and removed
-   *  in integration v3.0. Same m² unit — no display-side conversion needed. */
-  hasLifetimeArea: boolean;
-  hasWearRate: boolean;
   isMop: boolean;
   /** binary_sensor.*_mission_active — v1.9.0+ */
   hasMissionActive: boolean;
-  /** sensor.*_phase (run/charge/dock/pause/evac/none) — v1.9.0+ */
-  hasMissionPhase: boolean;
   // ── v1.3 / integration v2.1+ ──────────────────────────────────────────────
   /** sensor.*_cleaning_performance attr `trend` — 'improving'|'stable'|'declining'.
    *  SC1 (integration v2.7.0): migrated from sensor.*_cleaning_speed_trend,
@@ -106,15 +94,9 @@ export interface RobotCapabilities {
   /** image.*_coverage_map — Tier 1 entity-based (v2.2+) */
   hasCoverageImage: boolean;
   // ── Tier 2 — API-field-based (false until loadHistory completes) ──────────
-  /** wifi_signal non-null in first format=records record (v2.1+) */
-  hasWifiSignal: boolean;
-  /** room_coverage present in first format=records record (v2.2+) */
-  hasRoomCoverage: boolean;
   /** dirt_density present in first format=summary record (v2.3+) */
   hasDirtDensity: boolean;
   // ── Config-based ──────────────────────────────────────────────────────────
-  /** config.robot_selector_helper entity exists in hass.states */
-  hasRobotSelectorHelper: boolean;
   // ── v1.6 / integration v2.3–v2.4 ──────────────────────────────────────────
   /** vacuum.* last_cleaned_rooms attribute — non-empty array (integration v2.3 CR4) */
   hasCleanedRooms: boolean;
@@ -136,9 +118,6 @@ export interface RobotCapabilities {
    *  user enabled them. nav_quality alone does NOT set this — it's already used
    *  for the alert banner and a score-only view adds nothing. */
   hasNavStats: boolean;
-  /** Any of sensor.*_wheel_last_cleaned / _contact_last_cleaned /
-   *  _bin_last_cleaned present (IA74-MAINT, v2.7.0). */
-  hasMaintenanceCalendar: boolean;
   /** sensor.*_mission_progress (MP1, v2.6.0+). Also carries mission_duration_min
    *  and recharge_min attributes (v2.8.6). */
   hasMissionProgressSensor: boolean;
@@ -175,15 +154,8 @@ export interface RobotCapabilities {
    *  presence alone is sufficient, same reasoning as hasRoomsOverdue.
    *  DIAGNOSTIC category but enabled by default (verified against source). */
   hasRoomAccess: boolean;
-  /** button.*_fav_* (any present) — FAVORITES, fully shipped in the
-   *  integration but with no home in the card before v2.0. */
-  hasFavorites: boolean;
 
   // ── v2.1.0 — header indicators (integration v2.8.x) ───────────────────────
-  /** binary_sensor.*_cloud_connected and/or sensor.*_mqtt_stale present.
-   *  A1: gates the "☁ Offline" connectivity indicator. Either entity being
-   *  present is enough to attempt the indicator; display logic reads both. */
-  hasConnectivity: boolean;
   /** sensor.*_firmware_version present. A2: gates the firmware badge. */
   hasFirmware: boolean;
   /** v2.5.0 F4: the robot's device_tracker is present — `device_tracker.{n}`

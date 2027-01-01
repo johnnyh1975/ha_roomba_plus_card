@@ -65,12 +65,7 @@ export interface TabContentContext {
 
   // health state
   openPopover: string | null;
-  resetting: string | null;
-  resetError: string | null;
-  confirmPending?: string | null;
-  legendShown: boolean;
   healthDetailsExpanded: boolean;
-  openMaintPopover: string | null;
   navDetailsExpanded: boolean;
 
   /** v3.3: the integration's maintenance entries (null: none to read), the
@@ -140,8 +135,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
       // v3.3: the Care tab on the integration's maintenance model — to do,
       // health score, parts, care tasks, station, rooms, details.
       if (config.show_health === false) return ctx.alertZone ? html`${ctx.alertZone}` : nothing;
-      const hs = { openPopover: ctx.openPopover, resetting: ctx.resetting, resetError: ctx.resetError, confirmPending: ctx.confirmPending, legendShown: ctx.legendShown,
-        healthDetailsExpanded: ctx.healthDetailsExpanded, openMaintPopover: ctx.openMaintPopover, navDetailsExpanded: ctx.navDetailsExpanded };
+      const hs = { openPopover: ctx.openPopover, healthDetailsExpanded: ctx.healthDetailsExpanded, navDetailsExpanded: ctx.navDetailsExpanded };
       const cp = { hass, n: robotName, lang: resolveLang(hass.language), items: ctx.care?.items ?? null,
         armed: ctx.care?.armed ?? null, laterOpen: ctx.care?.laterOpen ?? null, checkSnooze: ctx.care?.checkSnooze,
         pending: ctx.care?.pending ?? (() => false),

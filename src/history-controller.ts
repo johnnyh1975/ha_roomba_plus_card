@@ -27,7 +27,6 @@ export type HistoryError = 'not_available' | 'unavailable';
 export interface HistoryState {
   missionData: DaySummary[] | null;
   /** Most recent record / summary day — capability detection (Tier 2). */
-  firstRecord: MissionRecord | null;
   firstSummary: DaySummary | null;
   hazards: HazardRecord[];
   household: HouseholdSummary | null;
@@ -45,7 +44,7 @@ export interface LoadOptions {
 export const HISTORY_TIMEOUT_MS = 30000;
 
 const empty = (): HistoryState => ({
-  missionData: null, firstRecord: null, firstSummary: null, hazards: [], household: null,
+  missionData: null, firstSummary: null, hazards: [], household: null,
   loading: false, error: null,
 });
 
@@ -101,7 +100,6 @@ export class HistoryController {
         missionData: days,
         // The MOST RECENT record/summary — older ones may be local-only
         // (no wifi_signal, no room_coverage) where recent ones are cloud.
-        firstRecord: records.length > 0 ? records[records.length - 1] : null,
         firstSummary: Array.isArray(days) && days.length > 0 ? days[days.length - 1] : null,
         hazards,
         household,

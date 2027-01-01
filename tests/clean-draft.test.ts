@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   emptyDraft, toggle, confirmSwitch, cancelSwitch, move, setFocus, clear, setOption, fromNames,
-  pickedList, numberOf, request, dropStale, forRun,
+  pickedList, request, forRun,
 } from '../src/clean-draft';
 import type { Segment } from '../src/robot-model';
 
@@ -22,8 +22,7 @@ describe('clean draft — order (X2)', () => {
     d = toggle(d, L.key, segs, true);
     expect(pickedList(d, segs).map(p => [p.segment?.name, p.n])).toEqual([['Hall', 1], ['Kitchen', 2], ['Living', 3]]);
     d = toggle(d, H.key, segs, true);
-    expect(numberOf(d, K.key, segs)).toBe(1);
-    expect(numberOf(d, H.key, segs)).toBeNull();
+    expect(pickedList(d, segs).map(p => [p.segment?.name, p.n])).toEqual([['Kitchen', 1], ['Living', 2]]);
   });
 
   it('↑/↓ move the entry tapped last, not past the ends', () => {
@@ -122,7 +121,6 @@ describe('clean draft — stale entries (X3)', () => {
     expect(pickedList(d, after).map(p => p.n)).toEqual([null, 1]);
     expect(request(d, after, 'vacuum.j9', true)?.names).toEqual(['Hall']);
     expect(request(d, [L], 'vacuum.j9', true)).toBeNull();
-    expect(dropStale(d, after).picked).toEqual([H.key]);
   });
 });
 

@@ -10,7 +10,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities, DaySummary, MissionRecord
 import { robot } from '../registry.js';
 import { renderHeatmap, renderSkeletonHeatmap, renderCalendarLegend, firstWeekdayIndex, missionResultText } from '../heatmap.js';
 import { areaSqftFromEntity, localDateKey } from '../utils.js';
-import { areaText, metricArea } from '../values.js';
+import { areaText, metricArea, known } from '../values.js';
 import { zoneSelectMapAttr } from '../entity-ids.js';
 import { t, resolveLang } from '../i18n/index.js';
 import { renderCoverageView } from './coverage-view.js';
@@ -162,7 +162,7 @@ function renderProblemZone(hass: HomeAssistant, caps: RobotCapabilities, n: stri
   if (!caps.hasProblemZone) return nothing;
   const zone = robot(hass, n).st('sensor', 'problem_zone')?.state;
   const count = parseInt(robot(hass, n).st('sensor', 'stuck_count_30d')?.state ?? '', 10);
-  if (!zone || zone === 'unknown' || zone === 'unavailable' || !(count > 0)) return nothing;
+  if (!known(zone) || !(count > 0)) return nothing;
   return html`<div class="rpc-problem-zone">⚠ ${t(lang, 'history.problemZone', { zone, count })}</div>`;
 }
 

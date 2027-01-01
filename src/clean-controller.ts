@@ -22,7 +22,7 @@ import { favoriteList } from './favorites.js';
 import { callService, callServiceWithResponse, describeServiceError } from './service.js';
 import { roomsOverdueId } from './entity-ids.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
-import { compareVersions, PRIME_MIXED_RUNS_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
+import { atLeast, PRIME_MIXED_RUNS_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
 import { focusKey } from './focus-key.js';
 import { formatState, isMetricSystem } from './utils.js';
 import { metricArea } from './values.js';
@@ -161,7 +161,7 @@ export class CleanController {
    *  (favourites and suggestions stay). */
   segs(): ReturnType<typeof segmentsRole> {
     // v3.3 (I19/I20): from integration 4.8 a Prime run mixes rooms and zones.
-    const primeMixed = !!this.host.integrationVersion && (compareVersions(this.host.integrationVersion, PRIME_MIXED_RUNS_FROM) ?? -1) >= 0;
+    const primeMixed = atLeast(this.host.integrationVersion, PRIME_MIXED_RUNS_FROM);
     const r = segmentsRole(this.host.hass, this.host.robotName, undefined, { primeMixed });
     return this.host.config.show_rooms === false ? { ...r, segments: [] } : r;
   }
@@ -298,7 +298,7 @@ export class CleanController {
    *  the robot's stored setting, and a run would change it for good. */
   runOptions(R?: RobotEntities): CleanOptionsRole['run'] {
     const run = (R ? cleanOptionsRole(this.host.hass, this.host.robotName, R) : cleanOptionsRole(this.host.hass, this.host.robotName)).run;
-    const pick = !!this.host.integrationVersion && (compareVersions(this.host.integrationVersion, SUCTION_PICK_FROM) ?? -1) >= 0;
+    const pick = atLeast(this.host.integrationVersion, SUCTION_PICK_FROM);
     return pick ? run : { ...run, suction: null };
   }
 
@@ -309,7 +309,7 @@ export class CleanController {
     const run = this.runOptions();
     const draft = { ...this.draft, options: forRun(this.draft.options, run) };
     // I33: from Roomba+ 4.9.0b5 the suction goes with the start (see request).
-    const withStart = !!this.host.integrationVersion && (compareVersions(this.host.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0;
+    const withStart = atLeast(this.host.integrationVersion, SUCTION_WITH_START_FROM);
     // I34: only `clean_room` waits for the battery (the dialog offers it there).
     const waitFor = draftRequest(draft, segs.segments, this.host.robotId, segs.zonesWithRooms)?.service === 'clean_room' && waitKept({
       plan: this.plan, battery: batteryRole(this.host.hass, this.host.robotName)?.level ?? null,

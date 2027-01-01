@@ -157,7 +157,7 @@ describe('renderAlertZone()', () => {
     expect(render({
       [`sensor.${n}_filter_wear_rate`]:       st('3.5'),
       [`sensor.${n}_filter_remaining_hours`]: st('50', { threshold_hours: 200 }),
-    }, { ...defaultCaps, hasWearRate: true })).toBe(''));
+    }, { ...defaultCaps })).toBe(''));
 
   // ── Priority 5 — nav quality (Wave B4) ─────────
   it('Wave B4: nav quality < 60 → alert', () => {
