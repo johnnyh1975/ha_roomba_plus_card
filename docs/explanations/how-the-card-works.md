@@ -21,6 +21,9 @@ What the card shows follows from what it finds. A robot without a mop pad sensor
 | `mission/…/path` | The route of a mission |
 | `missions/…/map.json` | The coverage of a past mission |
 | `household` | The last 28 days of all robots together |
+| `schedules` | The plans, with what each cleans (Roomba+ 4.9 or later) |
+
+Before Roomba+ 4.9 the plans come from the integration's schedule calendar, through Home Assistant's `/api/calendars/…`.
 
 **Pictures.** The room map and the coverage map are image entities of the integration. The card shows their pictures and draws its own layer on top. → [How the map is drawn](map.md)
 
@@ -32,15 +35,20 @@ Only what you tap, as normal Home Assistant actions:
 |---|---|
 | Start, Pause, Resume, Return to dock, Stop, Locate, Retry | `vacuum.start`, `vacuum.pause`, `vacuum.return_to_base`, `vacuum.stop`, `vacuum.locate` |
 | Start in the clean dialog | `roomba_plus.clean_room` (rooms, in your order) or `roomba_plus.clean_zone` (Prime zones) |
+| A suction for the run, on Prime before the start takes it along | `select.select_option` on the integration's suction select |
 | The estimate in the clean dialog | `roomba_plus.plan_clean` — asks, starts nothing |
 | A favorite | `roomba_plus.run_favorite` |
 | A suggestion | `roomba_plus.clean_overdue_rooms`, `roomba_plus.auto_clean_dirty_rooms` |
 | Repeat last, station actions, Skip room on Prime | `button.press` on the integration's button |
 | Skip room on Classic, and on Prime before Roomba+ 4.9.1 | `vacuum.send_command` with `skip`; on Classic with the name of the room |
 | Clean the rooms a run left out | `roomba_plus.retry_missed_rooms` |
+| A plan saved or deleted | `roomba_plus.create_schedule`, `roomba_plus.update_schedule`, `roomba_plus.delete_schedule` |
+| **Schedule** or a plan's switch | `switch.turn_on` / `turn_off` |
+| Cancel a start that waits for the battery | `roomba_plus.cancel_waiting_start` |
 | Quiet hours | `roomba_plus.set_quiet_hours`; *Do not disturb*: `switch.turn_on` / `turn_off` |
 | A setting in ⚙ | `switch.turn_on` / `turn_off`, `select.select_option` |
 | A part cleaned or replaced in Care | `roomba_plus.maintenance_done` |
+| **Later** in Care | `roomba_plus.maintenance_snooze` |
 | Switching robots, with `robot_selector_helper` | `input_select.select_option` or `input_text.set_value` on your helper |
 
 A refused action shows the integration's reason in the card, in your language. The card checks once, when it loads, which versions of Home Assistant and the integration it is talking to.

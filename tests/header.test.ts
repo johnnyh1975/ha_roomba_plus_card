@@ -867,7 +867,7 @@ describe('header — v3.1 honest header', () => {
     expect(m.sentence).toBe('Starts at 62 % battery — now 41 %');
     expect(m.tone).toBe('active');
     expect(m.details[0]).toBe('Kitchen, Hall');
-    expect(m.details[1]).toMatch(/^Starts by .* at the latest$/);
+    expect(m.details[1]).toMatch(/^Latest start: ./);
     expect(m.actions.map(a => a.action)).toEqual(['cancel-waiting', 'start']);
     expect(m.actions.find(a => a.action === 'cancel-waiting')?.primary).toBe(true);
     expect(m.actions.find(a => a.action === 'start')?.primary).toBe(false);
@@ -887,7 +887,7 @@ describe('header — v3.1 honest header', () => {
     expect(m.sentence).toBe('Starts as soon as the robot is ready');
     expect(m.tone).toBe('active');
     expect(m.details[0]).toBe('Bath');
-    expect(m.details[1]).toMatch(/^Starts by .* at the latest$/);
+    expect(m.details[1]).toMatch(/^Latest start: ./);
     expect(m.actions[0].action).toBe('cancel-waiting');
     // Roomba+ decides the battery is enough; the card does not count again
     // (its battery may be another reading, or none).

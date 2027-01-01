@@ -242,7 +242,7 @@ test('history tab, a day', async ({ page }) => {
 });
 
 test('plan tab', async ({ page }) => {
-  await open(page, { config: { default_tab: 'plan' } });
+  await open(page, { config: { default_tab: 'plan' }, schedules: legacySchedules() });
   await card(page).locator('.rpc-plan-list').waitFor();
   await shotCard(page, 'plan');
 });
@@ -279,7 +279,7 @@ test('plan tab, a Prime plan opened', async ({ page }) => {
 });
 
 test('plan tab, Prime', async ({ page }) => {
-  await open(page, { robots: 'two', config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
+  await open(page, { robots: 'two', schedules: primeSchedules(), config: { entities: ['vacuum.upstairs'], entity: 'vacuum.upstairs', default_tab: 'plan' } });
   await card(page).locator('.rpc-plan-list').waitFor();
   await shotCard(page, 'plan-prime');
 });

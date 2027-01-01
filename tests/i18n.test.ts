@@ -101,3 +101,14 @@ describe('t() — v3.1 plurals and numbers', () => {
     expect(t('en', 'health.chargeCycles', { count: 1234 })).toContain('1,234');
   });
 });
+
+describe('texts that name a control name it as it is written', () => {
+  it.each(Object.entries({ en, de, es, fr, it: itLang, nl, pl, pt }))('%s', (lang) => {
+    // Where a new battery is entered: the Parts section and its button.
+    const hint = t(lang, 'health.batteryReplacedInParts');
+    expect(hint).toContain(t(lang, 'care.parts'));
+    expect(hint).toContain(`→ ${t(lang, 'care.doneReplace')}.`);
+    // The view of several robots.
+    expect(t(lang, 'editor.entities_help')).toContain(t(lang, 'card.allRobots'));
+  });
+});

@@ -85,7 +85,7 @@ describe('favourites — v2.5.0 Prime naming', () => {
 // ── Field report @Geo26160 (i7+, FR): firmware-internal routine shown as a favourite ──
 import { favoriteList, isInternalFavoriteName } from '../src/favorites';
 describe('favourites — internal routines are not offered', () => {
-  const INTERNAL = '_mission_init_config_BB8583969BD64A96B6F9E6834852B45F';
+  const INTERNAL = '_mission_init_config_0123456789ABCDEF0123456789ABCDEF';
   it('name check', () => {
     expect(isInternalFavoriteName(INTERNAL)).toBe(true);
     expect(isInternalFavoriteName('Expert')).toBe(false);

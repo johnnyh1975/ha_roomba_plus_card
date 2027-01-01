@@ -76,7 +76,7 @@ A resolved error stays as a quiet line ("Last error: … · 6 days ago (resolved
 
 ## Rooms that are due
 
-**Applies to:** Classic Smart Map robots with the iRobot cloud.
+**Applies to:** Classic Smart Map robots with the iRobot cloud, and Prime robots.
 
 Which rooms are cleaned less often than they usually are, by how much ("Bathroom — 9d since last clean (expected ~5d)"), and how often each room should be cleaned once the integration has learned it. Nothing overdue reads "All rooms in rhythm". **Clean suggested rooms …** opens the clean dialog's suggestions. → [Clean rooms](clean-rooms.md#suggestions)
 
