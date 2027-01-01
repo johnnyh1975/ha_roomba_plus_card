@@ -5,20 +5,12 @@ import { errorRole, readinessRole } from '../robot-model.js';
 import { normalisedWifiFloor } from '../heatmap.js';
 import { t, resolveLang } from '../i18n/index.js';
 
-/**
- * v2.0: each alert is tagged with the tab whose badge it should surface on,
- * per the plan's example ("A WiFi floor problem gets a badge on History.
- * A maintenance alert gets a badge on Health."). Priority 1 (live error) is
- * tagged 'none' — it's already surfaced continuously via the persistent
- * header's Error state, so a duplicate tab badge would be redundant noise.
- */
-export type AlertCategory = 'history' | 'health' | 'none';
-
 interface Alert {
   priority: number;
   text: string;
   subtext?: string;
-  category: AlertCategory;
+  /** The note gives the Care tab its dot; an error is in the header. */
+  badge: boolean;
   /** v3.3: what the note is about, where the To-do list can say the same. */
   about?: 'bin' | 'error';
   /** v3.3: a further line (an error's what-to-do). */
@@ -28,7 +20,7 @@ interface Alert {
 }
 
 /**
- * v2.0: collects every currently-active alert condition, tagged by category.
+ * v2.0: collects every currently-active alert condition.
  * Exported (not just used internally by renderAlertZone) so the tab bar can
  * derive badge state from the exact same thresholds — avoiding a second,
  * separately-maintained copy of "ratio > 1.5" / "nav_quality < 60" style
@@ -79,7 +71,7 @@ export function collectAlerts(
       subtext: sub ? sub : undefined,
       action: action ? action : undefined,
       helpUrl: e.helpUrl ?? undefined,
-      category: 'none',
+      badge: false,
       about: 'error',
     });
   }
@@ -98,8 +90,8 @@ export function collectAlerts(
   // than a guess from an older readiness value.
   // v3.1 (B5): the same readiness role the header ranks.
   const bin = readinessRole(hass, n).bin;
-  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), category: 'health', about: 'bin' });
-  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), category: 'health', about: 'bin' });
+  if (bin === 'missing') alerts.push({ priority: 2, text: t(lang, 'alert.binMissing'), badge: true, about: 'bin' });
+  else if (bin === 'full') alerts.push({ priority: 2, text: t(lang, 'alert.binFull'), badge: true, about: 'bin' });
 
   // v3.3: maintenance (the old `maintenance_due` alert and the card's own
   // filter/brush wear-rate alerts) is the Care tab's "To do" now, from the
@@ -120,7 +112,7 @@ export function collectAlerts(
         priority: 5,
         text:    t(lang, 'alert.navQualityLow', { nav: navQuality }),
         subtext: t(lang, 'alert.navQualityLowSub'),
-        category: 'health',
+        badge: true,
       });
     }
   }
@@ -136,7 +128,7 @@ export function collectAlerts(
           priority: 6,
           text,
           subtext: t(lang, 'alert.consecutiveSkipsSub'),
-          category: 'health',
+          badge: true,
         });
       }
     }
@@ -172,7 +164,7 @@ export function collectAlerts(
           priority: 7,
           text:    t(lang, 'alert.wifiDrop', { pct: wifiPct }),
           subtext: t(lang, 'alert.wifiDropSub'),
-          category: 'history',
+          badge: true,
         });
       }
     }
@@ -189,25 +181,11 @@ export function collectAlerts(
       priority: 8,
       text:    t(lang, 'alert.layoutChanged'),
       subtext: t(lang, 'alert.layoutChangedSub'),
-      category: 'health',
+      badge: true,
     });
   }
 
   return alerts;
-}
-
-/**
- * v2.0: whether any currently-active alert is tagged for the given tab.
- * Used by the tab bar to render the attention badge — independent of which
- * single alert is currently shown as the Health tab banner text below.
- */
-export function hasAlertForTab(
-  hass: HomeAssistant,
-  caps: RobotCapabilities,
-  robotName: string,
-  tab: 'history' | 'health',
-): boolean {
-  return collectAlerts(hass, caps, robotName).some(a => a.category === tab);
 }
 
 /** The notes the Care tab shows, the most important first. The header's ⚠

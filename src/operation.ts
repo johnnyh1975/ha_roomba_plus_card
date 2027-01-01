@@ -24,7 +24,9 @@
  *   `errorMs` unless a newer operation replaces it.
  *
  * `clear()` (robot switch, card removed) forgets everything; an answer that
- * arrives afterwards changes nothing. Pattern after the fork "Better Xiaomi
+ * arrives afterwards changes nothing. Only a refusal is still said, with the
+ * name of the robot it is for: otherwise a start that did not happen looks
+ * like one that did. Pattern after the fork "Better Xiaomi
  * Vacuum Map Card" (`control-activity.ts`, `control-feedback.ts`); written
  * here, not copied — theirs is tied to its card class and Lit.
  */
@@ -53,6 +55,9 @@ export interface RunOptions {
   describeError?: (e: unknown) => string | Promise<string>;
 }
 
+/** The error of a call the card had moved on from. */
+export const LATE_OP = 'late';
+
 interface Entry extends Operation {
   timers: ReturnType<typeof setTimeout>[];
 }
@@ -67,6 +72,8 @@ export class Operations {
   constructor(
     private readonly onChange: () => void,
     private readonly timings: OperationTimings = DEFAULT_TIMINGS,
+    /** The name of the robot shown now. */
+    private readonly robotName: () => string = () => '',
   ) {}
 
   /**
@@ -76,6 +83,7 @@ export class Operations {
    */
   async run<T>(key: string, fn: () => Promise<T>, opts: RunOptions = {}): Promise<T | undefined> {
     const gen = this.generation;
+    const sentTo = this.robotName();
     this.drop(key);
     if (this.lastError?.key === key) this.setError(null);
     const entry: Entry = { key, status: 'running', error: null, timers: [] };
@@ -95,8 +103,11 @@ export class Operations {
       this.onChange();
       return value;
     } catch (e: unknown) {
-      if (!alive()) return undefined;
       const message = await (opts.describeError ?? defaultDescribe)(e);
+      if (gen !== this.generation && message) {
+        this.setError({ key: LATE_OP, message: sentTo && sentTo !== this.robotName() ? `${sentTo}: ${message}` : message });
+        this.onChange();
+      }
       if (!alive()) return undefined;
       this.drop(key);
       this.setError({ key, message });

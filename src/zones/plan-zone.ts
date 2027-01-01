@@ -33,6 +33,7 @@ import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { t } from '../i18n/index.js';
 import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
+import { known, nextRunAt } from '../values.js';
 import {
   Plan, PlanSet, PlanRow, PlanDraft, DraftRoom, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
   canEditPlans, sameDay, draftReady, QuietWindow,
@@ -224,26 +225,6 @@ function frequencyText(p: Plan, lang: string): string {
   }
 }
 
-const known = (s?: string) => !!s && s !== 'unknown' && s !== 'unavailable';
-
-/** The next run as an instant: `next_clean`, else the schedule calendar's
- *  next event (wall time) — the header's source. */
-function nextRunAt(hass: HomeAssistant, n: string, now: number): { when: Date; timeZone?: string } | null {
-  const R = robot(hass, n);
-  const next = R.st('sensor', 'next_clean')?.state;
-  if (known(next)) {
-    const d = new Date(next!);
-    if (!isNaN(d.getTime()) && d.getTime() >= now) return { when: d, timeZone: hass.config?.time_zone };
-  }
-  const cal = R.st('calendar', 'schedule');
-  const start = cal?.state === 'off' ? cal.attributes?.start_time : undefined;
-  if (typeof start === 'string') {
-    const d = new Date(start.replace(' ', 'T'));
-    if (!isNaN(d.getTime()) && d.getTime() >= now) return { when: d };
-  }
-  return null;
-}
-
 function summary(props: PlanProps): TemplateResult {
   const { hass, n, lang } = props;
   const locale = hass.language || 'en';
@@ -251,7 +232,7 @@ function summary(props: PlanProps): TemplateResult {
   const R = robot(hass, n);
   const holdSwitch = R.id('switch', 'schedule_hold');
   const { held, byPresence } = schedulePause(hass, n);
-  const next = held ? null : nextRunAt(hass, n, now);
+  const next = nextRunAt(hass, n, now);
   const line = held
     ? t(lang, byPresence ? 'plan.pausedPresence' : 'plan.paused')
     : next ? whenText(next.when, locale, next.timeZone, now) : t(lang, 'plan.noNext');

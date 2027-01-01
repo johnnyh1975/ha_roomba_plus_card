@@ -21,6 +21,7 @@ import type { OpsView } from '../header.js';
 import { t } from '../i18n/index.js';
 import { icon } from '../icons.js';
 import { mdiToEmoji } from '../const.js';
+import { areaTextM2 } from '../values.js';
 
 /** What `plan_clean` answered for the current selection. */
 export interface PlanView {
@@ -50,6 +51,8 @@ export interface CleanDialogProps {
   /** The Care block of the integration exists (rooms overdue / dirty). */
   hasSuggestions: boolean;
   plan: PlanView | null;
+  /** Areas in m² (else ft²). */
+  areaMetric: boolean;
   /** `show_rooms: false`: no Rooms tab, unless there is nothing else. */
   hideRooms?: boolean;
   /** Battery level now, for "start when the battery covers it". */
@@ -142,9 +145,9 @@ function formatEnd(iso: string, locale: string, timeZone?: string): string {
 const badge = (n: number | null): TemplateResult =>
   html`<span class="rpc-clean-badge${n === null ? ' rpc-clean-badge--empty' : ''}" aria-hidden="true">${n ?? ''}</span>`;
 
-function segmentRow(seg: Segment, n: number | null, lang: string): TemplateResult {
+function segmentRow(seg: Segment, n: number | null, { lang, areaMetric }: CleanDialogProps): TemplateResult {
   const picked = n !== null;
-  const area = seg.areaM2 !== null ? html`<span class="rpc-clean-area">${Math.round(seg.areaM2)} m²</span>` : nothing;
+  const area = seg.areaM2 !== null ? html`<span class="rpc-clean-area">${areaTextM2(seg.areaM2, areaMetric, lang)}</span>` : nothing;
   const glyph = seg.icon ? mdiToEmoji(seg.icon, '') : '';
   return html`
     <li class="rpc-clean-row${seg.kind === 'zone' && seg.parent ? ' rpc-clean-row--sub' : ''}">
@@ -169,12 +172,12 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
   if (segs.segments.length === 0) return html`<p class="rpc-clean-empty">${t(lang, 'clean.noRooms')}</p>`;
   return html`
     <ul class="rpc-clean-list" aria-label=${t(lang, 'clean.tabRooms')}>
-      ${rooms.map(s => segmentRow(s, num.get(s.key) ?? null, lang))}
+      ${rooms.map(s => segmentRow(s, num.get(s.key) ?? null, p))}
     </ul>
     ${zones.length ? html`
       <div class="rpc-clean-group">${t(lang, 'clean.zones')}</div>
       <ul class="rpc-clean-list" aria-label=${t(lang, 'clean.zones')}>
-        ${zones.map(s => segmentRow(s, num.get(s.key) ?? null, lang))}
+        ${zones.map(s => segmentRow(s, num.get(s.key) ?? null, p))}
       </ul>` : nothing}
     ${stale.length ? html`<p class="rpc-clean-stale">${t(lang, 'clean.stale', { count: stale.length })}</p>` : nothing}
     ${pendingName ? html`

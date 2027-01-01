@@ -10,6 +10,7 @@ import { robot } from '../registry.js';
 import { renderSparkline, normalisedWifiPct, wifiQualityFromHistogram, missionResultText } from '../heatmap.js';
 import { renderMissionMapSvg } from '../mission-map.js';
 import { capital, pastText, timeText } from '../utils.js';
+import { areaText, num } from '../values.js';
 import { roomIcon } from '../icons.js';
 import { t } from '../i18n/index.js';
 
@@ -66,11 +67,6 @@ const NEVER_STARTED = 'blocked_timeout';
 const TIER_ICON: Record<MissionTier, string> = { success: '✓', caution: '⚠', failure: '✗' };
 const TIER_CLASS: Record<MissionTier, string> = { success: 'rpc-day-ok', caution: 'rpc-day-caution', failure: 'rpc-day-err' };
 
-export function formatArea(sqft: number, useMetric: boolean): string {
-  return useMetric ? `${Math.round(sqft * 0.0929)} m²` : `${Math.round(sqft)} ft²`;
-}
-
-const num = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null;
 const minutes = (v: unknown): number | null => { const n = num(v); return n === null ? null : Math.round(n); };
 
 // ── the rooms ────────────────────────────────────────────────────────────
@@ -238,7 +234,7 @@ export function renderDayMission(m: MissionRecord, c: MissionViewContext, extras
         <span class="rpc-day-time">${timeText(new Date(m.started_at), hass.language, hass.config?.time_zone)}</span>
         <span class="rpc-day-result ${TIER_CLASS[tier]}">${result}</span>
         <span class="rpc-day-dur">${min !== null && m.result !== NEVER_STARTED ? `${min} min` : '—'}</span>
-        ${m.area_sqft != null ? html`<span class="rpc-day-area">${formatArea(m.area_sqft, c.useMetric)}</span>` : nothing}
+        ${m.area_sqft != null ? html`<span class="rpc-day-area">${areaText(m.area_sqft, c.useMetric, c.lang)}</span>` : nothing}
         ${m.initiator === 'demand' ? html`<span class="rpc-initiator-badge">${t(lang, 'history.demandBadge')}</span>` : nothing}
         ${m.ended_by === 'low_battery' ? html`<span class="rpc-initiator-badge">${t(lang, 'history.endedLowBattery')}</span>` : nothing}
       </div>
@@ -372,7 +368,7 @@ export function renderLastRun(r: LastRun, c: MissionViewContext, now = Date.now(
   const tier = missionTier(r.result);
   const line = [
     r.errorCode !== null && tier !== 'success' ? t(lang, 'history.factErrorCode', { code: String(r.errorCode) }) : '',
-    r.areaSqft !== null ? formatArea(r.areaSqft, c.useMetric) : '',
+    r.areaSqft !== null ? areaText(r.areaSqft, c.useMetric, c.lang) : '',
     r.battery ? t(lang, 'history.factBattery', { start: r.battery[0], end: r.battery[1] }) : '',
     ...facts({ dirt_events: r.dirtEvents, recharges: r.recharges, evacuations: r.evacuations, initiator: r.initiator }, c),
     r.initiator === 'demand' ? t(lang, 'history.demandBadge') : '',

@@ -319,7 +319,7 @@ export function renderMapZone(
     return [{
       name: room.name, x: p.x, y: p.y,
       roomW: Math.max(...xs) - Math.min(...xs), roomH: Math.max(...ys) - Math.min(...ys),
-      full: roomLabelText(room.name, rr.areasM2[room.name] ?? room.areaM2 ?? undefined, config, isMetric), short: room.name,
+      full: roomLabelText(room.name, rr.areasM2[room.name] ?? room.areaM2 ?? undefined, config, isMetric, lang), short: room.name,
       hasIcon: roomIcon(room.icon ?? rr.icons[room.name]) !== nothing, picked: state.mapOrder.has(room.name),
     }];
   });

@@ -280,9 +280,9 @@ function renderDockHealth(hass: HomeAssistant, n: string): Part {
   const aborts    = read((robot(hass, n).id('sensor', 'dock_charge_aborts') ?? ''));
   const chatters  = read((robot(hass, n).id('sensor', 'dock_contact_chatters') ?? ''));
   const counterParts = [
-    knockoffs !== null ? t(lang, 'health.dockKnockoffs', { count: knockoffs.toLocaleString() }) : '',
-    aborts    !== null ? t(lang, 'health.dockChargeAborts', { count: aborts.toLocaleString() }) : '',
-    chatters  !== null ? t(lang, 'health.dockContactChatters', { count: chatters.toLocaleString() }) : '',
+    knockoffs !== null ? t(lang, 'health.dockKnockoffs', { count: knockoffs }) : '',
+    aborts    !== null ? t(lang, 'health.dockChargeAborts', { count: aborts }) : '',
+    chatters  !== null ? t(lang, 'health.dockContactChatters', { count: chatters }) : '',
   ].filter(Boolean);
   if (counterParts.length === 0) return nothing;
   return html`

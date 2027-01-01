@@ -24,7 +24,8 @@ import { roomsOverdueId } from './entity-ids.js';
 import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { compareVersions, PRIME_MIXED_RUNS_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
 import { focusKey } from './focus-key.js';
-import { formatState } from './utils.js';
+import { formatState, isMetricSystem } from './utils.js';
+import { metricArea } from './values.js';
 
 /** What the controller needs from the card. */
 export interface CleanHost {
@@ -232,6 +233,7 @@ export class CleanController {
       overdue: this.overdueRooms(),
       hasSuggestions: caps.hasRoomsOverdue,
       plan: this.plan,
+      areaMetric: metricArea(this.host.config, isMetricSystem(this.host.hass)),
       hideRooms: this.host.config.show_rooms === false,
       battery: batteryRole(this.host.hass, this.host.robotName, R)?.level ?? null,
       docked: this.host.hass.states[this.host.robotId]?.state === 'docked',
@@ -252,7 +254,7 @@ export class CleanController {
     const req = draftRequest(this.draft, segs.segments, this.host.robotId, segs.zonesWithRooms);
     const has = !!this.host.hass?.services?.roomba_plus?.plan_clean;
     if (!this.isOpen || !req || req.service !== 'clean_room' || !has) { this.plan = null; this.planKey = ''; return; }
-    const key = JSON.stringify(req.names);
+    const key = JSON.stringify([this.host.robotId, req.names]);
     if (key === this.planKey && this.plan && !this.plan.loading) return;
     this.planKey = key;
     this.plan = { loading: true, totalSec: null, end: null, withoutEstimate: [], batteryNeeded: null };

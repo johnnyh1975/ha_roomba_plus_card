@@ -65,15 +65,24 @@ describe('Operations', () => {
     expect(ops.pending('locate')).toBe(false);
   });
 
-  it('clear(): answers after a robot switch change nothing', async () => {
-    const ops = new Operations(() => {});
-    const d = deferred<void>();
-    const run = ops.run('start', () => d.promise);
-    ops.clear();
-    expect(ops.pending('start')).toBe(false);
-    d.reject(new Error('late'));
-    await run;
-    expect(ops.error()).toBeNull();
+  it('clear(): an answer after a robot switch changes nothing; a refusal is said, with the robot it is for', async () => {
+    let shown = 'Downstairs';
+    const ops = new Operations(() => {}, undefined, () => shown);
+    const late = async (back: boolean, settle: (d: ReturnType<typeof deferred<void>>) => void) => {
+      const d = deferred<void>();
+      const run = ops.run('start', () => d.promise);
+      shown = 'Upstairs';
+      ops.clear();
+      expect(ops.pending('start')).toBe(false);
+      if (back) { shown = 'Downstairs'; ops.clear(); }
+      settle(d);
+      await run;
+      shown = 'Downstairs';
+      return ops.error()?.message;
+    };
+    expect(await late(false, d => d.resolve())).toBeUndefined();
+    expect(await late(false, d => d.reject(new Error('Robot is busy')))).toBe('Downstairs: Robot is busy');
+    expect(await late(true, d => d.reject(new Error('Robot is busy')))).toBe('Robot is busy');
   });
 
   it('a new run of the same key replaces its old error', async () => {

@@ -1,5 +1,6 @@
 import type { HomeAssistant, HAState } from './types.js';
 import { t, resolveLang } from './i18n/index.js';
+import { areaTextM2, metricArea } from './values.js';
 
 /** A link the card may open from an attribute: https only, so a value
  *  cannot put a `javascript:` or other scheme into an `href` (lit does not
@@ -130,12 +131,14 @@ export function roomLabelText(
   areaM2: unknown,
   config: { map_room_labels?: 'full' | 'name' | 'none'; area_unit?: 'auto' | 'sqft' | 'm2' },
   isMetric: boolean,
+  lang = 'en',
 ): string {
   const mode = config.map_room_labels ?? 'full';
   if (mode !== 'full' || typeof areaM2 !== 'number' || !Number.isFinite(areaM2)) return name;
-  const unit = config.area_unit ?? 'auto';
-  const metric = unit === 'm2' || (unit === 'auto' && isMetric);
-  return metric ? `${name} / ${areaM2.toFixed(1)} m²` : `${name} / ${Math.round(areaM2 * 10.7639)} ft²`;
+  const metric = metricArea(config, isMetric);
+  // One decimal in m²: small rooms differ by less than one.
+  const m2 = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `${name} / ${metric ? `${m2.format(areaM2)} m²` : areaTextM2(areaM2, false, lang)}`;
 }
 
 /**

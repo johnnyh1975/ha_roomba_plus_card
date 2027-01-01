@@ -51,7 +51,7 @@ Update the integration to 4.7. Older versions draw their own dark background int
 
 ## Areas in the wrong unit
 
-`area_unit: auto` follows Home Assistant's unit system. Set `area_unit: m2` or `area_unit: sqft` to choose.
+`area_unit: auto` follows Home Assistant's unit system. Set `area_unit: m2` or `area_unit: sqft` to choose; the map, the clean dialog, History and Care all follow it.
 
 ## "History isn't available for this robot yet"
 
