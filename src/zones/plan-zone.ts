@@ -33,8 +33,8 @@ import { HomeAssistant, CardConfig, RobotCapabilities } from '../types.js';
 import { t } from '../i18n/index.js';
 import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
-import { known, nextRunAt } from '../values.js';
-import { switchFace } from '../switch.js';
+import { known, nextRunAt, switchState, nextRunAway } from '../values.js';
+import { switchFace, switchAway } from '../switch.js';
 import {
   Plan, PlanSet, PlanRow, PlanDraft, DraftRoom, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
   canEditPlans, sameDay, draftReady, QuietWindow,
@@ -238,8 +238,11 @@ function summary(props: PlanProps): TemplateResult {
   const next = nextRunAt(hass, n, now);
   const line = held
     ? t(lang, byPresence ? 'plan.pausedPresence' : 'plan.paused')
-    : next ? whenText(next.when, locale, next.timeZone, now) : t(lang, 'plan.noNext');
+    : next ? whenText(next.when, locale, next.timeZone, now)
+    // "None planned" only when something says so.
+    : t(lang, nextRunAway(hass, n) ? 'header.stateUnavailable' : 'plan.noNext');
   const pending = props.pending('hold');
+  const holdAway = !!holdSwitch && !held && switchState(hass.states[holdSwitch]) === null;
   // v3.7: a next run the header names already is not said twice.
   const said = !held && !!next && !!props.nextInHeader;
   if (said && !holdSwitch) return html``;
@@ -250,13 +253,13 @@ function summary(props: PlanProps): TemplateResult {
     </div>`}
     ${holdSwitch ? html`<div class="rpc-plan-master">
       <span class="rpc-setting-label" id="rpc-plan-master">${t(lang, 'plan.schedule')}</span>
-      <button class="rpc-setting-toggle${held ? '' : ' rpc-setting-on'}" role="switch"
+      ${holdAway ? switchAway(lang) : html`<button class="rpc-setting-toggle${held ? '' : ' rpc-setting-on'}" role="switch"
           aria-checked=${held ? 'false' : 'true'} aria-labelledby="rpc-plan-master"
           aria-describedby=${byPresence ? 'rpc-plan-next-why' : nothing}
-          ?disabled=${byPresence || pending || hass.states[holdSwitch]?.state === 'unavailable'}
+          ?disabled=${byPresence || pending}
           data-hold-action="toggle">
         ${switchFace(!held, lang)}
-      </button>
+      </button>`}
     </div>` : nothing}
     ${byPresence ? html`<div class="rpc-plan-why" id="rpc-plan-next-why">${t(lang, 'schedule.holdTooltip')}</div>` : nothing}
   </div>`;
@@ -302,9 +305,9 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
           ?disabled=${props.pending('plan:save') || props.pending('plan:delete')}
           title=${t(lang, 'plan.edit')}>${content}</button>`
       : html`<div class="rpc-plan-what" id=${labelId}>${content}</div>`}
-    ${sw ? html`<button class="rpc-setting-toggle${on ? ' rpc-setting-on' : ''}" role="switch"
+    ${sw?.state === 'unavailable' ? switchAway(lang) : sw ? html`<button class="rpc-setting-toggle${on ? ' rpc-setting-on' : ''}" role="switch"
         aria-checked=${on ? 'true' : 'false'} aria-labelledby=${labelId}
-        ?disabled=${sw.state === 'unavailable' || props.pending(`switch:${p.switchId}`) || p.robot === 'other'}
+        ?disabled=${props.pending(`switch:${p.switchId}`) || p.robot === 'other'}
         title=${p.robot === 'other' ? owner : nothing}
         data-switch-entity=${p.switchId!}>
         ${switchFace(!!on, lang)}

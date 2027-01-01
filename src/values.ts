@@ -14,6 +14,9 @@ export const known = (s: string | null | undefined): s is string => !!s && s !==
 /** An entity that is there and has a state. */
 export const live = (s: HAState | undefined): s is HAState => !!s && known(s.state);
 
+/** What a switch says: on, off, or null while it is unavailable. */
+export const switchState = (s: HAState | undefined): boolean | null => !s || s.state === 'unavailable' ? null : s.state === 'on';
+
 /** A finite number, else null: `null` and '' are not 0. */
 export const num = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null;
 
@@ -56,4 +59,12 @@ export function nextRunAt(hass: HomeAssistant, n: string, now: number): { when: 
   if (typeof start !== 'string') return null;
   const when = new Date(start.replace(' ', 'T'));
   return ahead(when) ? { when } : null;
+}
+
+/** Whether nobody can say what runs next: everything that would tell it is
+ *  unavailable. */
+export function nextRunAway(hass: HomeAssistant, n: string): boolean {
+  const R = robot(hass, n);
+  const tell = [R.st('sensor', 'next_clean'), R.st('calendar', 'schedule')].filter(s => !!s);
+  return tell.length > 0 && tell.every(s => s!.state === 'unavailable');
 }

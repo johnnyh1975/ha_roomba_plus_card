@@ -45,9 +45,9 @@ export interface HealthZoneState {
 // canonical "Calibrating…" placeholder pattern for the card — never zero,
 // never an error state.
 function healthScoreColour(score: number): string {
-  if (score >= 80) return 'var(--rpc-green)';
-  if (score >= 60) return 'var(--rpc-amber)';
-  return 'var(--rpc-red)';
+  if (score >= 80) return 'var(--rpc-green-text)';
+  if (score >= 60) return 'var(--rpc-amber-text)';
+  return 'var(--rpc-red-text)';
 }
 
 function healthScoreBand(score: number, lang: string): string {
@@ -68,6 +68,12 @@ function renderHealthScore(
   if (!entity) return nothing;
 
   const lang = resolveLang(hass.language);
+  // Unknown is the integration's "not enough missions yet"; unavailable is not.
+  if (entity.state === 'unavailable') return html`
+      <div class="rpc-health-score rpc-health-score--calibrating">
+        <span class="rpc-health-score-label">${t(lang, 'health.robotHealthLabel')}</span>
+        <span class="rpc-health-score-calibrating">${t(lang, 'header.stateUnavailable')}</span>
+      </div>`;
   const isCalibrating = !live(entity);
   if (isCalibrating) {
     return html`
@@ -134,9 +140,9 @@ function renderHealthTrend(hass: HomeAssistant, n: string): Part {
 
   if (trend.state === 'improving' || trend.state === 'stable' || trend.state === 'declining') {
     const map = {
-      improving: { icon: '↗', colour: 'var(--rpc-green, #4ade80)', label: t(lang, 'health.trendImproving') },
+      improving: { icon: '↗', colour: 'var(--rpc-green-text)', label: t(lang, 'health.trendImproving') },
       stable:    { icon: '→', colour: 'var(--secondary-text-color)', label: t(lang, 'health.trendStable') },
-      declining: { icon: '↘', colour: '#d97706', label: t(lang, 'health.trendDeclining') },
+      declining: { icon: '↘', colour: 'var(--rpc-amber-text)', label: t(lang, 'health.trendDeclining') },
     } as const;
     const tr = map[trend.state];
     return html`<span class="rpc-health-trend" style="color:${tr.colour}" aria-label="${t(lang, 'health.trendAriaLabel', { label: tr.label })}">${tr.icon} ${tr.label}</span>`;
@@ -561,7 +567,7 @@ export function renderHealthDetails(
                aria-label="${t(lang, 'health.batHealthAriaLabel', { pct: retPct })}">
             <span class="rpc-bar-label">${t(lang, 'health.batHealthLabel')}</span>
             <div class="rpc-bar-track"><div class="rpc-bar-fill" style="width:${retPct}%;background:${colour}"></div></div>
-            <span class="rpc-bar-pct" style="color:${colour}">${retPct}%</span>
+            <span class="rpc-bar-pct" style="color:${colour.replace(')', '-text)')}">${retPct}%</span>
             <span class="rpc-bar-hours"></span>
           </div>
           ${popover}`;
@@ -614,7 +620,7 @@ export function renderHealthDetails(
                  aria-label="${t(lang, 'health.coverageAriaLabel', { pct: covPct })}">
               <span class="rpc-bar-label">${t(lang, 'health.coverageLabel')}</span>
               <div class="rpc-bar-track"><div class="rpc-bar-fill" style="width:${covBar}%;background:${colour}"></div></div>
-              <span class="rpc-bar-pct" style="color:${colour}">${covPct}%</span>
+              <span class="rpc-bar-pct" style="color:${colour.replace(')', '-text)')}">${covPct}%</span>
               <span class="rpc-bar-hours">${t(lang, 'health.lastMissionText')}</span>
             </div>
             ${popover}`;

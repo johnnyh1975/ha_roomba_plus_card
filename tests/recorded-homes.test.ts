@@ -49,7 +49,7 @@ function expectReadable(el: CardEl, where: string): void {
   expect(shown(el).filter(text => BROKEN.test(text) && !ENTITY_ID.test(text)), where).toEqual([]);
 }
 
-describe('recorded homes: everything the card can show is readable', () => {
+describe('recorded homes: everything the card shows for them is readable', () => {
   it('there are recordings of both kinds of robot', () => {
     const kinds = homeNames.map(n => recordedHome(n).robot);
     expect(new Set(kinds.map(k => k.generation))).toEqual(new Set(['classic', 'prime']));

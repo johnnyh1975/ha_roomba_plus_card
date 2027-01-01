@@ -17,7 +17,7 @@ import { favoriteList, FavoriteItem } from './favorites.js';
 import { OFFLINE_PHASES, READINESS } from './slugs.js';
 import { batterySensorId } from './entity-ids.js';
 import { httpsUrl } from './utils.js';
-import { live, num, stateNumber } from './values.js';
+import { live, num, stateNumber, switchState } from './values.js';
 
 
 // ── status ────────────────────────────────────────────────────────────────
@@ -491,8 +491,8 @@ export type CleaningMode = 'vacuum' | 'mop' | 'vacuum_and_mop' | 'vacuum_then_mo
 export interface CleanOptionsRole {
   /** `select.*_cleaning_passes` (Classic) — the standing setting. */
   passes: { id: string; state: string } | null;
-  /** On/off settings that shape how the robot cleans. */
-  switches: { key: CleanSwitchKey; id: string; on: boolean }[];
+  /** On/off settings that shape how the robot cleans; null: unavailable. */
+  switches: { key: CleanSwitchKey; id: string; on: boolean | null }[];
   /** Carpet boost; since integration 4.2.15 only where the robot reports
    *  the capability. A row left `unavailable` counts as absent (v2.5.0 F9). */
   carpetBoost: { id: string; state: string; options: string[] } | null;
@@ -506,6 +506,9 @@ export interface CleanOptionsRole {
     modes: CleaningMode[];
     /** The robot's own current mode, as the default. */
     currentMode: CleaningMode | null;
+    /** A mode to send although there is none to choose (a Braava whose
+     *  select says it vacuums). */
+    sendMode?: CleaningMode | null;
     /** Two passes can be asked for (passes select or Prime two-pass switch). */
     twoPass: boolean;
     /** The robot's own two-pass setting, for "as set". */
@@ -553,7 +556,7 @@ export function isMopRobot(r: RobotEntities): boolean {
 
 export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {
   const sw = (key: CleanSwitchKey, s: HAState | undefined, id: string | null) =>
-    s && id ? [{ key, id, on: s.state === 'on' }] : [];
+    s && id ? [{ key, id, on: switchState(s) }] : [];
   // Literal keys in the r.st()/r.id() calls for scripts/contract_check.py.
   const passes = r.st('select', 'cleaning_passes');
   const passesId = r.id('select', 'cleaning_passes');
@@ -569,7 +572,11 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
   const mopOnly = isMopRobot(r);
   const classicCombo = !isPrime && !!r.st('sensor', 'mop_pad');
   const modes: CleaningMode[] = mopOnly ? [] : modeOpts.length > 1 ? modeOpts : classicCombo ? [...MODES] : [];
-  const currentMode = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
+  const selected = live(modeSel) && isMode(modeSel.state) ? modeSel.state : null;
+  const currentMode = mopOnly ? 'mop' : selected;
+  // Roomba+ starts a run without a mode in the select's: one left there
+  // from a run that vacuumed (Card up to 3.6) would come back every time.
+  const sendMode = mopOnly && selected !== null && selected !== 'mop' ? 'mop' : null;
   const primeTwoPass = r.st('switch', 'prime_two_pass');
   // The passes select's options are "Auto", "One pass", "Two passes" up to
   // integration 4.8.0b3 and `auto`, `one_pass`, `two_passes` from 4.8.0b4;
@@ -601,6 +608,7 @@ export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntitie
     run: {
       modes,
       currentMode,
+      sendMode,
       twoPass: live(passes) || live(primeTwoPass),
       twoPassNow,
       wetness,

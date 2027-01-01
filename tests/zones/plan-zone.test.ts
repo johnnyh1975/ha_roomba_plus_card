@@ -119,10 +119,12 @@ describe('the plans, like alarms', () => {
     const off = out(props({ set: set([plan({ switchId: sw })]) }, { [sw]: st('off') }));
     expect(off).toContain('rpc-plan-row rpc-plan-off');
   });
-  it('the plan switch waits while its command runs, and is not offered when unavailable', () => {
+  it('the plan switch waits while its command runs, and says so when unavailable', () => {
     const sw = 'switch.robo_schedule_01abc';
     expect(button(out(props({ set: set([plan({ switchId: sw })]), pending: k => k === `switch:${sw}` }, { [sw]: st('on') })), 'data-switch-entity')).toContain('disabled');
-    expect(button(out(props({ set: set([plan({ switchId: sw })]) }, { [sw]: st('unavailable') })), 'data-switch-entity')).toContain('disabled');
+    const away = out(props({ set: set([plan({ switchId: sw })]) }, { [sw]: st('unavailable') }));
+    expect(away).toContain('Unavailable');
+    expect(away).not.toContain('data-switch-entity');
     expect(button(out(props({ set: set([plan({ switchId: sw })]) }, { [sw]: st('on') })), 'data-switch-entity')).not.toContain('disabled');
   });
   it('no plan: where to make one', () =>

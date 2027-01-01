@@ -406,6 +406,7 @@ describe('cleanOptionsRole', () => {
 
 // ── v3.2 (R1, R2): segments and per-run options ───────────────────────────
 import { segmentsRole } from '../src/robot-model';
+import { emptyDraft, forRun } from '../src/clean-draft';
 describe('segmentsRole', () => {
   it('Classic: rooms in order, each followed by its zones; zones without a room at the end; ids from the rooms map', () => {
     const hass = makeHass({
@@ -577,10 +578,23 @@ describe('cleanOptionsRole.run', () => {
       'select.roomba_reusable_pad_wetness': st('2'),
     }), 'roomba');
     expect(braava.run.modes).toEqual([]);
+    expect(braava.run.currentMode).toBe('mop');
     expect(braava.run.wetness).toBe(true);
     expect(combo.run.modes).toEqual(['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop']);
     expect(combo.run.wetness).toBe(true);
     expect(combo.run.wetnessNow).toBe('2');
+  });
+
+  it('a Braava whose mode select says it vacuums is sent "mop", and is offered its wetness', () => {
+    const run = (mode: string) => cleanOptionsRole(makeHass({
+      'vacuum.roomba': st('docked'),
+      'sensor.roomba_mop_pad': st('reusable'),
+      'select.roomba_prime_cleaning_mode': st(mode, { options: ['vacuum', 'mop', 'vacuum_and_mop', 'vacuum_then_mop'] }),
+      'select.roomba_reusable_pad_wetness': st('2'),
+    }), 'roomba').run;
+    const wet = { ...emptyDraft().options, wetness: '3' as const };
+    expect(forRun(wet, run('vacuum'))).toMatchObject({ mode: 'mop', wetness: '3' });
+    expect(forRun(wet, run('mop'))).toMatchObject({ mode: null, wetness: '3' });
   });
 
   // The passes select's states are the integration's option strings

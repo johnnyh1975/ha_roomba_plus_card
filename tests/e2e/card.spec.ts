@@ -760,3 +760,45 @@ test.describe('fingers', () => {
     await expect(page.locator('roomba-plus-card [data-map-zoom="reset"]')).toHaveCount(0);
   });
 });
+
+// v3.7: a disabled button drops the focus in a browser; it comes back once
+// the command is answered.
+test('Pause keeps the focus over its command, also where it is Resume then', async ({ page }) => {
+  await openCard(page, { vacuum: 'cleaning' });
+  const pause = page.locator('roomba-plus-card [data-action="pause"]');
+  const focused = () => page.evaluate(() => (document.querySelector('roomba-plus-card')!.shadowRoot!.activeElement as HTMLElement | null)?.dataset.action ?? null);
+  const slow = () => page.evaluate(() => {
+    const el = document.querySelector('roomba-plus-card') as any;
+    const wait = () => new Promise(r => { (window as any).__answer = r; });
+    (window as any).__hass = { ...(window as any).__hass, callService: wait };
+    el.hass = (window as any).__hass;
+  });
+  const answer = () => page.evaluate(() => (window as any).__answer());
+  await slow();
+  await pause.focus();
+  await page.keyboard.press('Enter');
+  await expect(pause).toBeDisabled();
+  await page.waitForTimeout(400);           // the spinner: one more render
+  await answer();
+  await expect(pause).toBeEnabled();
+  expect(await focused()).toBe('pause');
+  // Paused at once: before the browser has dropped the focus.
+  await page.evaluate(() => {
+    (document.querySelector('roomba-plus-card')!.shadowRoot!.activeElement as HTMLElement).click();
+    const h = (window as any).__hass; const id = 'vacuum.i7';
+    (document.querySelector('roomba-plus-card') as any).hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: 'paused' } } };
+  });
+  await answer();
+  await expect.poll(focused).toBe('resume');
+});
+
+for (const [vacuum, action] of [['docked', 'start'], ['cleaning', 'pause']] as const) {
+  test(`one main button: ${action} gives way to the rooms picked on the map`, async ({ page }) => {
+    await openCard(page, { vacuum });
+    const main = page.locator('roomba-plus-card .rpc-actions .rpc-btn-primary');
+    await expect(main).toHaveAttribute('data-action', action);
+    await page.locator('roomba-plus-card [data-room-label="Office"]').click();
+    await expect(page.locator('roomba-plus-card .rpc-map-selbar')).toBeVisible();
+    await expect(main).toHaveCount(0);
+  });
+}

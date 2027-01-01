@@ -397,6 +397,17 @@ export const sameRooms = (a: DraftRoom[], b: DraftRoom[]) => a.length === b.leng
 const sameMore = (a: PlanMore, b: PlanMore) => sameRooms(a.rooms, b.rooms) && (!b.name.trim() || a.name.trim() === b.name.trim())
   && a.frequency === b.frequency && a.padWetness === b.padWetness;
 
+/** Whether the plan behind an editor still is what was opened: the app may
+ *  have changed it, or a twin may have taken over its id. */
+export function draftCurrent(set: PlanSet, draft: PlanDraft): boolean {
+  if (!draft.was) return true;
+  const row = planRows(set).find(r => rowKey(r) === draft.key);
+  if (!row) return false;
+  const now = draftFor(row).was!;
+  return now.time === draft.was.time && now.days.join() === draft.was.days.join() && sameMore(now.more, draft.was.more)
+    && now.more.name === draft.was.more.name;
+}
+
 const HHMM_ONLY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**

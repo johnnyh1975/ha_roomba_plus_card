@@ -1214,10 +1214,11 @@ describe('renderHeader() — Skip (3.5)', () => {
     expect(d.querySelector('[data-skip-room]')!.getAttribute('aria-live')).toBe('polite');
   });
 
-  it('Pause and the others wait while a skip is on its way', () => {
+  it('the skip waits for its answer, Pause does not wait for the skip', () => {
     const d = document.createElement('div');
     d.innerHTML = render(at(two), { ops: fakeOps({ busy: ['skip-room'] }) });
-    expect(d.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled).toBe(true);
+    expect(d.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled).toBe(false);
+    expect(d.querySelector<HTMLButtonElement>('[data-skip-room]')!.disabled).toBe(true);
     expect(d.querySelector('[data-skip-room]')!.getAttribute('aria-busy')).toBe('true');
   });
 

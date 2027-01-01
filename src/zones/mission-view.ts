@@ -356,7 +356,7 @@ function renderLeftOut(r: LastRun, c: MissionViewContext): Part {
   const why = retry ? (retry.block ? [retry.block] : retry.warn) : [];
   return html`<div class="rpc-left-out">
     <div>${t(lang, 'history.leftOut', { rooms: r.leftOut.join(', ') })}</div>
-    ${retry && r.missionId ? html`<button class="rpc-btn${retry.busy ? ' rpc-btn-loading' : ''}" data-retry-rooms=${r.missionId}
+    ${retry && r.missionId ? html`<button class="rpc-btn rpc-btn-secondary${retry.busy ? ' rpc-btn-loading' : ''}" data-retry-rooms=${r.missionId}
         ?disabled=${retry.pending || !!retry.block} aria-busy=${retry.busy ? 'true' : 'false'}>${r.leftOut.length === 1
           ? t(lang, 'history.retryRoom', { room: r.leftOut[0] }) : t(lang, 'history.retryRooms', { count: r.leftOut.length })}</button>
       ${why.map(w => html`<div class="rpc-mission-facts" role="status">${w}</div>`)}` : nothing}

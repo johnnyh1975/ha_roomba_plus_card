@@ -264,3 +264,74 @@ describe('plans: what Roomba+ leaves open is not guessed', () => {
     expect(q('.rpc-plan-result')!.textContent).not.toContain('Saved');
   });
 });
+
+describe('an armed question ends with the robot it was asked for', () => {
+  // Both robots have the same entry ids, as real ones do.
+  const same = (n: string): States => ({ [`sensor.${n}_maintenance_status`]: st('due', { items: [{ id: 'replace.filter', action: 'replace', part: 'filter', level: 'due', done: 'local' }] }) });
+  it.each([
+    ['maintenance', ['[data-tab="health"]'], '[data-maint-done]', same],
+    ['cleaning dirty rooms', ['[data-action="open-clean"]', '[data-clean-tab="suggestions"]'], '[data-reset="auto-clean-dirty"]', same],
+    ['skipping a room', [], '[data-skip-room]', (n: string): States => ({ ...cleaning(n), [`sensor.${n}_current_room`]: st('x', { room_states: [{ room: 'Hall', state: 'operating' }, { room: 'Bath', state: 'pending' }], next_room: 'Bath', current_room_source: 'position' }) })],
+  ] as [string, string[], string, (n: string) => States][])('%s: one tap on the other robot only asks', async (_what, way, button, more) => {
+    const { press, calls, el } = await household({ stay: true, more });
+    await press(...way, button);
+    el.clean.close();
+    await press('[data-robot-pick="vacuum.b"]', ...way, button);
+    expect(calls.filter(([name]) => name !== 'roomba_plus.plan_clean')).toEqual([]);
+  });
+});
+
+describe('a start that is not answered yet', () => {
+  it('does not keep Pause and Return to dock from working, but another start', async () => {
+    const never = deferred<void>();
+    const { press, q, hass, el } = await household({ stay: true });
+    hass.callService = (() => never.promise) as unknown as HomeAssistant['callService'];
+    const callWS = hass.callWS;
+    hass.callWS = (async (m: { type: string }) => m.type === 'call_service' ? never.promise : callWS(m as never)) as HomeAssistant['callWS'];
+    el.hass = { ...hass };
+    await press('[data-action="open-clean"]', '[data-clean-tab="favorites"]', '[data-fav-id]');
+    await press('[data-clean-tab="suggestions"]');
+    expect((q('[data-reset="overdue-clean"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((q('[data-action="start"]') as HTMLButtonElement).disabled).toBe(true);
+    el.hass = { ...hass, states: { ...hass.states, 'vacuum.a': st('cleaning', { friendly_name: 'A' }) } };
+    await flush(40);
+    for (const a of ['pause', 'return_home']) expect((q(`[data-action="${a}"]`) as HTMLButtonElement).disabled, a).toBe(false);
+  });
+});
+
+describe('a plan the app changed while the card shows the old one', () => {
+  const sat = (time: string, rooms: unknown[] = [{ id: 'm1/1', name: 'Kitchen', kind: 'room' }]) => ({ id: 'sat', enabled: true, days: ['sat'], time, rooms });
+  const open = async () => {
+    let now = [sat('08:00')] as unknown[];
+    const rest = (async (url: string) => jsonResponse(url.includes('/schedules') ? { ...plansOf('b'), schedules: now } : [])) as HomeAssistant['fetchWithAuth'];
+    const h = await household({ rest });
+    await h.press('[data-tab="plan"]');
+    return { ...h, change: (p: unknown[]) => { now = p; } };
+  };
+
+  it('is not deleted in place of the one that was shown', async () => {
+    const { press, q, calls, change } = await open();
+    await press('[data-plan-edit="sat"]');
+    change([sat('15:00')]);
+    await press('[data-plan-delete]', '[data-plan-delete]');
+    expect(calls).toEqual([]);
+    expect(q('[data-plan-time]')).toBeNull();
+    expect(q('.rpc-plan-result')!.textContent).toContain('changed elsewhere');
+    expect(q('[data-plan-edit="sat"]')!.textContent).toContain('3:00');
+  });
+
+  it('is not saved over, also when only its rooms changed', async () => {
+    const { press, calls, change } = await open();
+    await press('[data-plan-edit="sat"]', '[data-plan-day="sun"]');
+    change([sat('08:00', [{ id: 'm1/2', name: 'Hall', kind: 'room' }])]);
+    await press('[data-plan-save]');
+    expect(calls).toEqual([]);
+  });
+
+  it('is read again when the Plan tab comes into view', async () => {
+    const { press, q, change } = await open();
+    change([sat('15:00')]);
+    await press('[data-tab="history"]', '[data-tab="plan"]');
+    expect(q('[data-plan-edit="sat"]')!.textContent).toContain('3:00');
+  });
+});

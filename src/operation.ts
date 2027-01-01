@@ -55,6 +55,11 @@ export interface RunOptions {
   describeError?: (e: unknown) => string | Promise<string>;
 }
 
+/** What sends the robot off, from the header, the clean dialog and History:
+ *  one start at a time. */
+export const START_OPS = ['start', 'resume', 'retry', 'clean-run', 'retry-rooms',
+  'favorite', 'press:*', 'repeat-last', 'reset:overdue-clean', 'reset:auto-clean-dirty'];
+
 /** The error of a call the card had moved on from. */
 export const LATE_OP = 'late';
 
@@ -129,7 +134,7 @@ export class Operations {
   anyPending(keys?: string[]): boolean {
     if (!keys) return this.entries.size > 0;
     for (const k of this.entries.keys()) {
-      if (keys.some(p => p.endsWith('*') ? k.startsWith(p.slice(0, -1)) : k === p)) return true;
+      if (matches(keys, k)) return true;
     }
     return false;
   }
@@ -142,6 +147,12 @@ export class Operations {
 
   /** Waiting longer than usual. */
   slow(key: string): boolean { return this.entries.get(key)?.status === 'slow'; }
+
+  /** Any of these keys waiting longer than usual (`prefix*` as above). */
+  anySlow(keys: string[]): boolean {
+    for (const e of this.entries.values()) if (e.status === 'slow' && matches(keys, e.key)) return true;
+    return false;
+  }
 
   /** The reason of the last refused command, while it is shown. */
   error(): { key: string; message: string } | null { return this.lastError; }
@@ -183,6 +194,9 @@ export class Operations {
     }
   }
 }
+
+const matches = (keys: string[], k: string): boolean =>
+  keys.some(p => p.endsWith('*') ? k.startsWith(p.slice(0, -1)) : k === p);
 
 function defaultDescribe(e: unknown): string {
   const msg = (e as { message?: unknown } | null)?.message;

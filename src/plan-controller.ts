@@ -18,7 +18,7 @@ import type { ClickActionKey } from './actions-resolver.js';
 import {
   parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite,
   PlanDraft, Weekday, WEEKDAYS, planRows, rowKey, draftFor, draftReady, canEditPlans, saveCalls, deleteCalls,
-  compareSaved, ScheduleCall, SaveAnswer, sameRooms, sameDay } from './schedules.js';
+  compareSaved, ScheduleCall, SaveAnswer, sameRooms, sameDay, draftCurrent } from './schedules.js';
 import { quietReady, type PlanNote } from './zones/plan-zone.js';
 import { callServiceWithResponse, describeServiceError } from './service.js';
 import { t, resolveLang } from './i18n/index.js';
@@ -39,6 +39,9 @@ export interface PlanHost {
 
 /** Per entity registry: more than one Prime robot of Roomba+ (review 2 #8). */
 const SEVERAL_PRIME = new WeakMap<object, boolean>();
+
+/** The plan behind the editor is another one by now. */
+class PlanChanged extends Error {}
 
 export class PlanController {
   /** The robot's plans, the state of their load, and what they were loaded
@@ -315,7 +318,8 @@ export class PlanController {
       // Not while a write runs (review 2 #3): a Classic robot's report
       // between two calls changes the rows; the write closes it itself.
       const writing = this.host.ops.pending('plan:save') || this.host.ops.pending('plan:delete');
-      if (open && !writing && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
+      if (open && !writing && open.key !== 'new' && !(set && canEditPlans(set) && draftCurrent(set, open))) {
+        const gone = !set || !planRows(set).some(r => rowKey(r) === open.key);
         this.draft = null;
         this.deleteTap.disarm();
         // A refusal shown in that editor goes to the line above the plans
@@ -324,10 +328,26 @@ export class PlanController {
         if (err?.key.startsWith('plan:')) {
           this.setNote({ kind: 'error', message: err.message });
           this.host.ops.dismissError();
-        }
+        } else if (!gone) this.setNote({ kind: 'error', message: this.changedText() });
       }
     }
     this.host.requestUpdate();
+  }
+
+  private changedText(): string { return t(resolveLang(this.host.hass.language), 'plan.changedElsewhere'); }
+
+  /** The Plan tab comes into view: read the plans again. A Classic robot's
+   *  calendar tells only of its next run, so a change in the app to another
+   *  plan shows in no entity. */
+  shown(): void { if (this.set) this.sig = ''; }
+
+  /** The plan to change or delete, read once more: what is sent holds its id
+   *  and, with changed rooms, all its rooms. Throws when it is another now;
+   *  without an answer the write goes on as it is. */
+  private async stillThere(client: MissionApiClient, draft: PlanDraft): Promise<void> {
+    if (!draft.was) return;
+    const now = await client.fetchSchedules().then(j => j === undefined ? null : parseSchedules(j)).catch(() => null);
+    if (now && !draftCurrent(now, draft)) throw new PlanChanged();
   }
 
   /** v3.4 b3: read the plans again, now (after a write: ids change). */
@@ -391,9 +411,11 @@ export class PlanController {
   /** v3.4 b3: run schedule actions one after the other, as one operation.
    *  Returns the answer to the last write and that call, or undefined when
    *  one was refused (the reason shows in the editor). */
-  private runCalls(key: string, calls: ScheduleCall[]): Promise<{ answer: SaveAnswer | null; call: ScheduleCall | null } | undefined> {
+  private runCalls(key: string, calls: ScheduleCall[], draft: PlanDraft): Promise<{ answer: SaveAnswer | null; call: ScheduleCall | null } | undefined> {
     const hass = this.host.hass;
+    const client = this.host.client();
     return this.host.ops.run(key, async () => {
+      await this.stillThere(client, draft);
       let answer: SaveAnswer | null = null;
       let call: ScheduleCall | null = null;
       for (const c of calls) {
@@ -401,7 +423,7 @@ export class PlanController {
         if (c.service !== 'delete_schedule') { answer = r; call = c; }
       }
       return { answer, call };
-    }, { describeError: e => describeServiceError(hass, e) });
+    }, { describeError: e => e instanceof PlanChanged ? this.changedText() : describeServiceError(hass, e) });
   }
 
   /** v3.4 b3 (Z4, Z6): save the editor, then read the plans again and say
@@ -414,7 +436,7 @@ export class PlanController {
     this.setNote(null);
     if (!calls.length) { this.draft = null; this.host.requestUpdate(); return; }
     const robotAtStart = this.host.robotId;
-    const done = await this.runCalls('plan:save', calls);
+    const done = await this.runCalls('plan:save', calls, draft);
     if (this.host.robotId !== robotAtStart) return;
     this.keepError(draft, done);
     if (done) {
@@ -446,7 +468,7 @@ export class PlanController {
     const draft = this.draft;
     if (!draft || !draft.ids.length) return;
     const robotAtStart = this.host.robotId;
-    const done = await this.runCalls('plan:delete', deleteCalls(draft, this.host.robotId));
+    const done = await this.runCalls('plan:delete', deleteCalls(draft, this.host.robotId), draft);
     if (this.host.robotId !== robotAtStart) return;
     this.keepError(draft, done);
     if (done) {

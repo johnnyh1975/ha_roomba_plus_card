@@ -9,6 +9,7 @@ import { toHtml } from './lit-string';
 import { mountCard, flush, entryWS, jsonResponse, CardEl } from './card-harness';
 import { _resetIntegrationVersionCache } from '../src/version-check';
 import { renderCoverageView } from '../src/zones/coverage-view';
+import { switchFace } from '../src/switch';
 import { ITEMS } from './fixtures/maintenance';
 import type { CardConfig, HAState, HazardRecord, HomeAssistant } from '../src/types';
 
@@ -130,5 +131,35 @@ describe('a mark on the map', () => {
     await new Promise(r => setTimeout(r, 5));
     mark.click();
     expect(tip()).toBeNull();
+  });
+});
+
+describe('a switch', () => {
+  it('draws and says the same thing', () => {
+    expect(toHtml(switchFace(true, 'en') as never)).toMatch(/rpc-switch--on[\s\S]*On$/);
+    const off = toHtml(switchFace(false, 'en') as never);
+    expect(off).not.toContain('rpc-switch--on');
+    expect(off).toMatch(/Off$/);
+  });
+});
+
+describe('what nobody can say is not claimed', () => {
+  const text = (el: CardEl, s: string) => q(el, s)?.textContent?.replace(/\s+/g, ' ') ?? '';
+  it('settings: an unavailable switch is neither on nor off', async () => {
+    const el = await mount({ 'switch.a_edge_clean': st('unavailable') });
+    await tap(el, '[data-tab="settings"]');
+    if (!q(el, '.rpc-settings-panel')) await tap(el, '[data-settings-toggle]');
+    expect(text(el, '.rpc-settings-panel')).toContain('Unavailable');
+    expect(q(el, '[data-switch-entity]')).toBeNull();
+  });
+  it('plan: no "None planned" and no "On" while the schedule is unavailable', async () => {
+    const el = await mount({ 'calendar.a_schedule': st('unavailable'), 'switch.a_schedule_hold': st('unavailable') }, { default_tab: 'plan' });
+    expect(text(el, '.rpc-plan-summary')).not.toMatch(/None planned|On/);
+    expect(text(el, '.rpc-plan-summary')).toContain('Unavailable');
+  });
+  it('care: a status that is away is not an old Roomba+ or a disabled sensor', async () => {
+    const at = async (states: Record<string, HAState>) => text(await mount(states, { default_tab: 'health' }), '.rpc-care-missing');
+    expect(await at({ 'sensor.a_maintenance_status': st('unavailable') })).toBe('Roomba+ gives no maintenance status right now.');
+    expect(await at({})).toContain('enable the sensor');
   });
 });

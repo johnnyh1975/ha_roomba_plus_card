@@ -22,6 +22,7 @@ import { t } from '../i18n/index.js';
 import { icon } from '../icons.js';
 import { mdiToEmoji } from '../const.js';
 import { areaTextM2 } from '../values.js';
+import { START_OPS } from '../operation.js';
 
 /** What `plan_clean` answered for the current selection. */
 export interface PlanView {
@@ -254,7 +255,7 @@ function favoritesTab(p: CleanDialogProps): TemplateResult {
   if (favorites.length === 0 && !canRepeat) return html`<p class="rpc-clean-empty">${t(lang, 'clean.noFavorites')}</p>`;
   const keyOf = (f: FavoriteItem) => f.favoriteId !== undefined ? 'favorite' : `press:${f.entityId}`;
   // Each of these starts at once: a second one waits for the answer.
-  const starting = ops.pending('repeat-last') || favorites.some(f => ops.pending(keyOf(f)));
+  const starting = ops.anyPending(START_OPS);
   return html`
     <ul class="rpc-clean-list">
       ${canRepeat ? html`<li><button class="rpc-clean-seg" data-action="repeat-last" ?disabled=${starting} aria-busy=${ops.busy('repeat-last') ? 'true' : 'false'}>
@@ -279,14 +280,14 @@ function suggestionsTab(p: CleanDialogProps): TemplateResult {
       <div class="rpc-clean-suggestion-text">${overdue.length ? overdue.join(', ') : t(lang, 'health.allRoomsInRhythm')}</div>
       ${overdue.length ? html`
         <button class="rpc-btn${busy('overdue-clean') ? ' rpc-btn-loading' : ''}" data-reset="overdue-clean" data-service="clean_overdue_rooms"
-          ?disabled=${ops.pending('reset:overdue-clean')} aria-busy=${busy('overdue-clean') ? 'true' : 'false'}>${startLabel(overdue, lang)}</button>
+          ?disabled=${ops.anyPending(START_OPS)} aria-busy=${busy('overdue-clean') ? 'true' : 'false'}>${startLabel(overdue, lang)}</button>
         <button class="rpc-btn rpc-btn-quiet" data-clean-take="overdue">${t(lang, 'clean.takeOver')}</button>` : nothing}
     </div>
     <div class="rpc-clean-suggestion">
       <div class="rpc-clean-suggestion-title">${t(lang, 'clean.dirtyTitle')}</div>
       <div class="rpc-clean-suggestion-text">${t(lang, 'clean.dirtyText')}</div>
       <button class="rpc-btn${busy('auto-clean-dirty') ? ' rpc-btn-loading' : ''}" data-reset="auto-clean-dirty" data-service="auto_clean_dirty_rooms"
-        ?disabled=${ops.pending('reset:auto-clean-dirty')} aria-busy=${busy('auto-clean-dirty') ? 'true' : 'false'}>
+        ?disabled=${ops.anyPending(START_OPS)} aria-busy=${busy('auto-clean-dirty') ? 'true' : 'false'}>
         ${confirming ? t(lang, 'health.autoCleanDirtyConfirm') : t(lang, 'health.autoCleanDirtyBtn')}</button>
     </div>`;
 }

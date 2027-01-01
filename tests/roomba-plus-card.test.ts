@@ -1434,7 +1434,7 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       expect(calls).toEqual([{ type: 'call_service', domain: 'roomba_plus', service: 'create_schedule', return_response: true,
         service_data: { entity_id: 'vacuum.c', days: ['sat'], time: '08:30:00', replace_day: true } }]);
-      expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(2);     // read again
+      expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(3);     // shown, before the save, read again
       expect(el.plans.draft).toBeNull();
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Saved.');
     });
@@ -1515,7 +1515,7 @@ describe('Plan tab (v3.4)', () => {
       el.plans.draft = { ...el.plans.draft, time: '09:00', days: ['mon'] };
       // After the create the robot reports Monday at 09:00: the row "mon,wed" is gone.
       hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
-        ? jsonResponse({ ...legacyAnswer(), schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '09:00', rooms: [] },
+        ? jsonResponse(!calls.length ? legacyAnswer() : { ...legacyAnswer(), schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '09:00', rooms: [] },
             { id: 'wed', enabled: true, days: ['wed'], time: '08:30', rooms: [] }, legacyAnswer().schedules[2]] })
         : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
       click(el, 'plan-save', 'data-plan-save');
