@@ -117,7 +117,7 @@ describe('recorded homes: the clean dialog offers what the robot can do', () => 
     // Each option there is, then the start: the action Roomba+ gets is one
     // it takes (strict-hass.ts) and names this robot.
     for (const opt of offered) await click(all(`[data-clean-opt="${opt}"]`).at(-1)!);
-    await el.runCleanRun();
+    await el.clean.start();
     await flush(60);
     const starts = sent.filter(s => /^clean_(room|zone)$/.test(s.service));
     const start = all('[data-clean-start]')[0] as HTMLButtonElement | undefined;

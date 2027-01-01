@@ -172,14 +172,14 @@ describe('robot switch resets what belonged to the old robot (C3, C5)', () => {
     const hass = withRooms(twoRobots({ callService: (() => answer.promise) as HomeAssistant['callService'] }));
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     tapRoom(el, 'Kitchen');
-    const run = el.runCleanRun();
+    const run = el.clean.start();
     await vi.advanceTimersByTimeAsync(8100);
     expect(el.ops.error()).toBeNull();
     expect(el.shadowRoot!.innerHTML).toContain('Still waiting for the robot');
     answer.resolve();
     await run;
     expect(el.ops.error()).toBeNull();
-    expect(el.draft.picked).toEqual([]);
+    expect(el.clean.draft.picked).toEqual([]);
   });
 });
 
@@ -209,11 +209,11 @@ describe('refused commands say why (C4, C16)', () => {
   it('a refused clean run keeps the dialog open with the reason and the selection', async () => {
     const el = await mountCard({ entity: 'vacuum.a' }, withRooms(refusing()));
     tapRoom(el, 'Hall');
-    el.openDialog('rooms', null);
-    await el.runCleanRun();
+    el.clean.open('rooms', null);
+    await el.clean.start();
     expect(el.ops.error()?.message).toBe('Robot is offline');
-    expect(el.dialogOpen).toBe(true);
-    expect(el.draft.picked.length).toBe(1);
+    expect(el.clean.isOpen).toBe(true);
+    expect(el.clean.draft.picked.length).toBe(1);
   });
 });
 
@@ -445,7 +445,7 @@ describe('refusals in the user\'s language, once (B4)', () => {
       key === 'component.roomba_plus.exceptions.rooms_not_found.message' ? `Unbekannter Raum: ${v?.rooms}` : key;
     const el = await mountCard({ entity: 'vacuum.a' }, withRooms(hass, ['Attic']));
     tapRoom(el, 'Attic');
-    await el.runCleanRun();
+    await el.clean.start();
     expect(el.ops.error()?.message).toBe('Unbekannter Raum: Attic');
     expect(calls[0][4]).toBe(false);          // notifyOnError
   });
@@ -460,9 +460,9 @@ describe('smart scrub (I23)', () => {
     const h = withRooms(hass, ['Kitchen']);
     const el = await mountCard({ entity: 'vacuum.a' }, h);
     tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, smartScrub: true } };
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, smartScrub: true } };
     el.hass = { ...h, states: { ...h.states, 'vacuum.a': st('docked', { friendly_name: 'A', smart_scrub_supported: false }) } } as HomeAssistant;
-    await el.runCleanRun();
+    await el.clean.start();
     expect(calls[0][1]).toBe('clean_room');
     expect(calls[0][2]).not.toHaveProperty('smart_scrub');
   });
@@ -489,15 +489,15 @@ describe('suction and wetness for this run (Prime)', () => {
     const el = await mountCard({ entity: 'vacuum.a' }, h);
     await flush(10);
     tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep', wetness: '2' } };
-    await el.runCleanRun();
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, suction: 'deep', wetness: '2' } };
+    await el.clean.start();
     expect(calls.map(c => [c[0], c[1]])).toEqual([['select', 'select_option'], ['roomba_plus', expect.stringMatching(/^clean_(room|zone)$/)]]);
     expect(calls[0][2]).toEqual({ entity_id: 'select.a_prime_suction_level', option: 'deep' });
     expect(calls[1][2]).toMatchObject({ pad_wetness: '2' });
     calls.length = 0;
     tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, suction: null, wetness: null } };
-    await el.runCleanRun();
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, suction: null, wetness: null } };
+    await el.clean.start();
     expect(calls.map(c => c[1])).toEqual([expect.stringMatching(/^clean_(room|zone)$/)]);
     expect(calls[0][2]).not.toHaveProperty('pad_wetness');
   });
@@ -517,8 +517,8 @@ describe('suction and wetness for this run (Prime)', () => {
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     await flush(10);
     tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep' } };
-    await el.runCleanRun().catch(() => undefined);
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, suction: 'deep' } };
+    await el.clean.start().catch(() => undefined);
     await flush();
     expect(calls.map(c => c[0])).toEqual(['select', 'roomba_plus']);
     expect(el.shadowRoot!.textContent).toContain('The robot is busy');
@@ -543,8 +543,8 @@ describe('suction and wetness for this run (Prime)', () => {
     for (const mode of ['vacuum', null]) {
       calls.length = 0;
       tapRoom(el, 'Kitchen');
-      el.draft = { ...el.draft, options: { ...el.draft.options, mode, suction: 'deep' } };
-      await el.runCleanRun();
+      el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, mode, suction: 'deep' } };
+      await el.clean.start();
       expect(calls.map(c => c[0])).toEqual(['roomba_plus']);
       expect(calls[0][2]).toMatchObject({ suction_level: 'deep' });
     }
@@ -557,8 +557,8 @@ describe('suction and wetness for this run (Prime)', () => {
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     await flush(10);
     tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, mode: 'vacuum', suction: 'deep' } };
-    await el.runCleanRun();
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, mode: 'vacuum', suction: 'deep' } };
+    await el.clean.start();
     expect(calls.map(c => c[0])).toEqual(['select', 'roomba_plus']);
     expect(calls[1][2]).not.toHaveProperty('suction_level');
   });
@@ -575,8 +575,8 @@ describe('suction and wetness for this run (Prime)', () => {
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     await flush(10);
     tapRoom(el, 'Kitchen');
-    el.draft = { ...el.draft, options: { ...el.draft.options, suction: 'deep' } };
-    await el.runCleanRun();
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, suction: 'deep' } };
+    await el.clean.start();
     expect(calls.map(c => c[0])).toEqual(['roomba_plus']);
   });
 });
@@ -653,8 +653,8 @@ describe('clean dialog in the card (v3.2)', () => {
     tapRoom(el, 'Living');
     tapRoom(el, 'Kitchen');
     await flush();
-    expect(el.draft.picked).toEqual(['name:Living', 'name:Kitchen']);
-    el.openDialog('rooms', null);
+    expect(el.clean.draft.picked).toEqual(['name:Living', 'name:Kitchen']);
+    el.clean.open('rooms', null);
     await flush();
     const start = q(el, '[data-clean-start]')!;
     expect(start.textContent).toContain('Clean Living, Kitchen');
@@ -662,29 +662,29 @@ describe('clean dialog in the card (v3.2)', () => {
     await flush(20);
     expect(calls.find(c => c[1] === 'clean_room')?.[2]).toEqual(
       { entity_id: 'vacuum.a', room_name: ['Living', 'Kitchen'], ordered: true });
-    expect(el.dialogOpen).toBe(false);
-    expect(el.draft.picked).toEqual([]);
+    expect(el.clean.isOpen).toBe(false);
+    expect(el.clean.draft.picked).toEqual([]);
   });
 
   it('a second tap on a room takes it out; the rest move up', async () => {
     const { hass } = recording();
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     tapRoom(el, 'Hall'); tapRoom(el, 'Kitchen'); tapRoom(el, 'Hall');
-    expect(el.draft.picked).toEqual(['name:Kitchen']);
+    expect(el.clean.draft.picked).toEqual(['name:Kitchen']);
   });
 
   it('arrow keys on the order list move the focused room', async () => {
     const { hass } = recording();
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     tapRoom(el, 'Kitchen'); tapRoom(el, 'Hall');
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     await flush();
     const chip = q(el, '[data-clean-focus="name:Hall"]')!;
     chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, composed: true }));
-    expect(el.draft.picked).toEqual(['name:Hall', 'name:Kitchen']);
+    expect(el.clean.draft.picked).toEqual(['name:Hall', 'name:Kitchen']);
     // negative control: other keys leave the order alone
     q(el, '[data-clean-focus="name:Hall"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, composed: true }));
-    expect(el.draft.picked).toEqual(['name:Hall', 'name:Kitchen']);
+    expect(el.clean.draft.picked).toEqual(['name:Hall', 'name:Kitchen']);
   });
 
   it('asks plan_clean for the selection (once, after a pause) and shows the answer', async () => {
@@ -696,7 +696,7 @@ describe('clean dialog in the card (v3.2)', () => {
       : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg));
     hass.callWS = ws as HomeAssistant['callWS'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await vi.advanceTimersByTimeAsync(200);          // still choosing
     tapRoom(el, 'Hall');
@@ -716,13 +716,13 @@ describe('clean dialog in the card (v3.2)', () => {
       ? { context: {}, response: { total_sec: 60 * ++asked * 10, end: null, rooms_without_estimate: [] } }
       : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg)) as HomeAssistant['callWS'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await vi.advanceTimersByTimeAsync(500);
     expect(q(el, '.rpc-clean-plan')?.textContent).toContain('10 min');
-    el.closeDialog(false);
+    el.clean.close(false);
     await vi.advanceTimersByTimeAsync(5 * 3600e3);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     await vi.advanceTimersByTimeAsync(10);
     expect(q(el, '.rpc-clean-plan')?.textContent ?? '').not.toContain('10 min');
     await vi.advanceTimersByTimeAsync(500);
@@ -740,17 +740,17 @@ describe('clean dialog in the card (v3.2)', () => {
       : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg));
     hass.callWS = ws as HomeAssistant['callWS'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await vi.advanceTimersByTimeAsync(500);
     expect(q(el, '.rpc-clean-foot')?.textContent).toContain('Needs about 62 % battery, now 41 %');
     q(el, '[data-clean-opt="waitBattery"][data-clean-val="true"]')!.click();
-    expect(el.draft.options.waitBattery).toBe(true);
+    expect(el.clean.draft.options.waitBattery).toBe(true);
     q(el, '[data-clean-start]')!.click();
     await vi.advanceTimersByTimeAsync(50);
     expect(calls.find(c => c[1] === 'clean_room')?.[2]).toEqual(
       { entity_id: 'vacuum.a', room_name: ['Kitchen'], ordered: true, min_battery: 'auto' });
-    expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(false);
+    expect(el.clean.runs.has('vacuum.a')).toBe(false);
   });
 
   it('I34: one more room and Start before the new estimate: still waits for the battery', async () => {
@@ -762,7 +762,7 @@ describe('clean dialog in the card (v3.2)', () => {
       ? { context: {}, response: { total_sec: 1500, end: null, rooms_without_estimate: [], battery_needed: 62 } }
       : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg)) as HomeAssistant['callWS'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await vi.advanceTimersByTimeAsync(500);
     q(el, '[data-clean-opt="waitBattery"][data-clean-val="true"]')!.click();
@@ -778,15 +778,15 @@ describe('clean dialog in the card (v3.2)', () => {
     const answer = deferred<unknown>();
     hass.callService = (() => answer.promise) as unknown as HomeAssistant['callService'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await flush();
     q(el, '[data-clean-start]')!.click();
     tapRoom(el, 'Hall');
     answer.resolve(undefined);
     await flush(30);
-    expect(el.draft.picked).toEqual(['name:Hall']);
-    expect(el.dialogOpen).toBe(true);
+    expect(el.clean.draft.picked).toEqual(['name:Hall']);
+    expect(el.clean.isOpen).toBe(true);
   });
 
   it('a slow answer to a favorite does not close a dialog opened since', async () => {
@@ -794,15 +794,15 @@ describe('clean dialog in the card (v3.2)', () => {
     const answer = deferred<unknown>();
     hass.callService = (() => answer.promise) as unknown as HomeAssistant['callService'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('favorites', null);
+    el.clean.open('favorites', null);
     const b = document.createElement('button');
     b.setAttribute('data-fav-id', '42');
     el.dispatchClick('fav-id', b);
-    el.closeDialog(false);
-    el.openDialog('rooms', null);
+    el.clean.close(false);
+    el.clean.open('rooms', null);
     answer.resolve(undefined);
     await flush(30);
-    expect(el.dialogOpen).toBe(true);
+    expect(el.clean.isOpen).toBe(true);
   });
 
   it('without rooms to choose from, Choose … opens on the favorites', async () => {
@@ -811,7 +811,7 @@ describe('clean dialog in the card (v3.2)', () => {
     const el = await mountCard({ entity: 'vacuum.a', show_rooms: false, mode: 'companion' }, hass);
     q(el, '[data-action="open-clean"]')!.click();
     await flush();
-    expect(el.draft.tab).toBe('favorites');
+    expect(el.clean.draft.tab).toBe('favorites');
     expect(q(el, 'dialog')!.textContent).toContain('Downstairs');
   });
 
@@ -836,15 +836,15 @@ describe('clean dialog in the card (v3.2)', () => {
       : (entryWS() as (m: Record<string, unknown>) => Promise<unknown>)(msg));
     hass.callWS = ws as HomeAssistant['callWS'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await vi.advanceTimersByTimeAsync(500);
     expect(q(el, '[data-clean-opt="waitBattery"]')).toBeNull();
-    el.draft = { ...el.draft, options: { ...el.draft.options, waitBattery: true } };
+    el.clean.draft = { ...el.clean.draft, options: { ...el.clean.draft.options, waitBattery: true } };
     q(el, '[data-clean-start]')!.click();
     await vi.advanceTimersByTimeAsync(50);
     expect(calls.find(c => c[1] === 'clean_room')?.[2]).not.toHaveProperty('min_battery');
-    expect((el as unknown as { runs: Map<string, unknown> }).runs.has('vacuum.a')).toBe(true);
+    expect(el.clean.runs.has('vacuum.a')).toBe(true);
   });
 
   it('without plan_clean (integration < 4.6) nothing is asked and the start still works', async () => {
@@ -852,7 +852,7 @@ describe('clean dialog in the card (v3.2)', () => {
     const ws = vi.fn(entryWS() as (m: Record<string, unknown>) => Promise<unknown>);
     hass.callWS = ws as HomeAssistant['callWS'];
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     tapRoom(el, 'Kitchen');
     await new Promise(r => setTimeout(r, 450));
     expect(ws.mock.calls.some(c => c[0].type === 'call_service')).toBe(false);
@@ -862,36 +862,36 @@ describe('clean dialog in the card (v3.2)', () => {
   it('a favourite starts at once and closes the dialog (E4)', async () => {
     const { hass, calls } = recording();
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('favorites', null);
+    el.clean.open('favorites', null);
     const b = document.createElement('button');
     b.setAttribute('data-fav-id', '42');
     el.dispatchClick('fav-id', b);
     await flush(20);
     expect(calls.find(c => c[1] === 'run_favorite')).toBeDefined();
-    expect(el.dialogOpen).toBe(false);
+    expect(el.clean.isOpen).toBe(false);
   });
 
   it('taking over the overdue rooms fills the selection in their order (E3)', async () => {
     const { hass } = recording();
     hass.states['sensor.a_rooms_overdue'] = { ...st('2', { overdue_rooms: ['Living', 'Kitchen'], rooms: {} }), entity_id: 'sensor.a_rooms_overdue' };
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
-    el.openDialog('suggestions', null);
+    el.clean.open('suggestions', null);
     const b = document.createElement('button');
     b.setAttribute('data-clean-take', 'overdue');
     el.dispatchClick('clean-take', b);
-    expect(el.draft.picked).toEqual(['name:Living', 'name:Kitchen']);
-    expect(el.draft.tab).toBe('rooms');
+    expect(el.clean.draft.picked).toEqual(['name:Living', 'name:Kitchen']);
+    expect(el.clean.draft.tab).toBe('rooms');
   });
 
   it('switching robots closes the dialog and empties the selection', async () => {
     const { hass } = recording();
     const el = await mountCard({ entities: ['vacuum.a', 'vacuum.b'] }, hass);
     tapRoom(el, 'Kitchen');
-    el.openDialog('rooms', null);
+    el.clean.open('rooms', null);
     await el.switchRobot('vacuum.b');
     await flush();
-    expect(el.dialogOpen).toBe(false);
-    expect(el.draft.picked).toEqual([]);
+    expect(el.clean.isOpen).toBe(false);
+    expect(el.clean.draft.picked).toEqual([]);
   });
 });
 
@@ -907,7 +907,7 @@ describe('active run in the header (R4)', () => {
     hass.states['vacuum.a'] = { ...hass.states['vacuum.a'], last_changed: 't0' };
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     tapRoom(el, 'Hall'); tapRoom(el, 'Kitchen');
-    await el.runCleanRun();
+    await el.clean.start();
     await flush();
     return { el, hass };
   }
@@ -935,7 +935,7 @@ describe('active run in the header (R4)', () => {
     const hass = withRooms(twoRobots({ callService: (async () => { throw new Error('Robot is offline'); }) as HomeAssistant['callService'] }));
     const el = await mountCard({ entity: 'vacuum.a' }, hass);
     tapRoom(el, 'Hall');
-    await el.runCleanRun();
+    await el.clean.start();
     await flush();
     expect(runLine(el)).toBe('');
   });
@@ -1346,8 +1346,8 @@ describe('Plan tab (v3.4)', () => {
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
     await flush(40);
     expect(fetches.some(u => u.startsWith('/api/calendars/calendar.a_schedule?'))).toBe(true);
-    expect(el.schedulePlans?.source).toBe('calendar');
-    expect(el.schedulePlans?.plans[0]).toMatchObject({ id: '01ABC', switchId: 'switch.a_schedule_01abc', enabled: true });
+    expect(el.plans.set?.source).toBe('calendar');
+    expect(el.plans.set?.plans[0]).toMatchObject({ id: '01ABC', switchId: 'switch.a_schedule_01abc', enabled: true });
     const html = el.shadowRoot!.innerHTML;
     expect(html).toContain('data-switch-entity="switch.a_schedule_01abc"');
     expect(html).toContain('>Kitchen Mon<');
@@ -1365,7 +1365,7 @@ describe('Plan tab (v3.4)', () => {
     ] }));
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
     await flush(40);
-    expect(el.schedulePlans?.source).toBe('integration');
+    expect(el.plans.set?.source).toBe('integration');
     expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(1);
     expect(fetches.some(u => u.startsWith('/api/calendars/'))).toBe(false);
     el.hass = { ...hass, states: { ...hass.states, 'switch.a_schedule_01abc': { ...st('off'), last_updated: 'later' } } } as HomeAssistant;
@@ -1379,15 +1379,15 @@ describe('Plan tab (v3.4)', () => {
     const hass = primeRobot(fetches, () => fail ? jsonResponse(null, 500) : jsonResponse({ schedules: [] }));
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
     await flush(40);
-    expect(el.schedulePlansError).toBe(true);
+    expect(el.plans.error).toBe(true);
     expect(el.shadowRoot!.innerHTML).toContain('data-plan-retry');
     fail = false;
     const b = document.createElement('button');
     b.setAttribute('data-plan-retry', '1');
     el.dispatchClick('plan-retry', b);
     await flush(40);
-    expect(el.schedulePlansError).toBe(false);
-    expect(el.schedulePlans?.source).toBe('integration');
+    expect(el.plans.error).toBe(false);
+    expect(el.plans.set?.source).toBe('integration');
   });
 
   // b3 (Z4, Z6): change a plan in the card.
@@ -1435,7 +1435,7 @@ describe('Plan tab (v3.4)', () => {
       expect(calls).toEqual([{ type: 'call_service', domain: 'roomba_plus', service: 'create_schedule', return_response: true,
         service_data: { entity_id: 'vacuum.c', days: ['sat'], time: '08:30:00', replace_day: true } }]);
       expect(fetches.filter(u => u.includes('/schedules'))).toHaveLength(2);     // read again
-      expect(el.planDraft).toBeNull();
+      expect(el.plans.draft).toBeNull();
       expect(el.shadowRoot!.querySelector('.rpc-plan-result')?.textContent).toBe('Saved.');
     });
 
@@ -1465,7 +1465,7 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-day', 'data-plan-day', 'tue');
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
-      expect(el.planDraft).not.toBeNull();
+      expect(el.plans.draft).not.toBeNull();
       expect(el.shadowRoot!.querySelector('.rpc-plan-editor [role="alert"]')?.textContent).toBe('Der Tag gehört einem anderen Plan.');
       expect(el.shadowRoot!.querySelector('.rpc-header .rpc-send-error')).toBeNull();
     });
@@ -1477,13 +1477,13 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
       await flush();
-      expect(el.planDraft?.key).toBe('mon,wed');
+      expect(el.plans.draft?.key).toBe('mon,wed');
       hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
         ? jsonResponse({ ...legacyAnswer(), schedules: legacyAnswer().schedules.filter(p => p.id !== 'wed') })
         : jsonResponse([])) as HomeAssistant['fetchWithAuth'];
       el.hass = { ...hass, states: { ...hass.states, 'calendar.c_schedule': { ...st('off'), last_updated: 'later' } } } as HomeAssistant;
       await flush(40);
-      expect(el.planDraft).toBeNull();
+      expect(el.plans.draft).toBeNull();
       expect(el.shadowRoot!.querySelector('.rpc-plan-editor')).toBeNull();
     });
 
@@ -1498,7 +1498,7 @@ describe('Plan tab (v3.4)', () => {
       expect(el.shadowRoot!.activeElement).toBe(time);
       time.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
       await flush();
-      expect(el.planDraft).toBeNull();
+      expect(el.plans.draft).toBeNull();
       expect(el.shadowRoot!.activeElement?.getAttribute('data-plan-edit')).toBe('mon,wed');
     });
 
@@ -1512,7 +1512,7 @@ describe('Plan tab (v3.4)', () => {
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
       // 09:00 on Monday only: a create for Monday, a delete for Wednesday.
-      el.planDraft = { ...el.planDraft, time: '09:00', days: ['mon'] };
+      el.plans.draft = { ...el.plans.draft, time: '09:00', days: ['mon'] };
       // After the create the robot reports Monday at 09:00: the row "mon,wed" is gone.
       hass.fetchWithAuth = (async (url: string) => url.includes('/schedules')
         ? jsonResponse({ ...legacyAnswer(), schedules: [{ id: 'mon', enabled: true, days: ['mon'], time: '09:00', rooms: [] },
@@ -1521,7 +1521,7 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(calls.map(c => c.service)).toEqual(['create_schedule', 'delete_schedule']);
-      expect(el.planDraft).toBeNull();
+      expect(el.plans.draft).toBeNull();
       expect(el.shadowRoot!.querySelector('.rpc-plan-result[role="alert"]')?.textContent).toBe('This schedule no longer exists');
     });
 
@@ -1541,7 +1541,7 @@ describe('Plan tab (v3.4)', () => {
       await flush();
       expect(el.shadowRoot!.querySelector('.rpc-plan-editor')?.textContent).toContain('cleans what one of your plans cleans');
       click(el, 'plan-day', 'data-plan-day', 'tue');
-      el.planDraft = { ...el.planDraft, time: '07:00' };
+      el.plans.draft = { ...el.plans.draft, time: '07:00' };
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(calls[0]).toMatchObject({ service: 'create_schedule', service_data: { entity_id: 'vacuum.p', days: ['tue'], time: '07:00:00', replace_day: false } });
@@ -1728,7 +1728,7 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-edit', 'data-plan-edit', 'sat');
       await flush();
       expect(el.shadowRoot!.querySelector('[data-plan-room]')).toBeNull();
-      el.planDraft = { ...el.planDraft!, time: '09:00' };
+      el.plans.draft = { ...el.plans.draft!, time: '09:00' };
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       expect(calls[0]).toMatchObject({ service: 'update_schedule', service_data: { schedule_id: 'sat', time: '09:00:00' } });
@@ -1849,14 +1849,14 @@ describe('Plan tab (v3.4)', () => {
           el.hass = { ...hass, states: { ...hass.states, 'calendar.c_schedule': { ...st('off'), last_updated: 'report' } } } as HomeAssistant;
           return new Promise(r => setTimeout(() => r({ response: { confirmed: true, time: '09:00', ids: ['mon'] } }), 20));
         }
-        openAtDelete = el.planDraft !== null;
+        openAtDelete = el.plans.draft !== null;
         throw { message: 'This schedule no longer exists' };
       });
       let openAtDelete = false;
       el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
-      el.planDraft = { ...el.planDraft, time: '09:00', days: ['mon'] };
+      el.plans.draft = { ...el.plans.draft, time: '09:00', days: ['mon'] };
       click(el, 'plan-save', 'data-plan-save');
       await new Promise(r => setTimeout(r, 60));
       await flush(40);
@@ -1870,7 +1870,7 @@ describe('Plan tab (v3.4)', () => {
     it('review 2 #3: a refusal for an editor that is gone meanwhile goes above the plans', async () => {
       const calls: Record<string, unknown>[] = [];
       let el: CardEl;
-      const { hass } = classic(calls, () => { el.planDraft = null; throw { message: 'This schedule no longer exists' }; });
+      const { hass } = classic(calls, () => { el.plans.draft = null; throw { message: 'This schedule no longer exists' }; });
       el = await mountCard({ entity: 'vacuum.c', default_tab: 'plan' }, hass);
       await flush(40);
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
@@ -1892,7 +1892,7 @@ describe('Plan tab (v3.4)', () => {
       await flush();
       el.shadowRoot!.querySelector('[data-plan-time]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
       await flush();
-      expect(el.planDraft).not.toBeNull();
+      expect(el.plans.draft).not.toBeNull();
       pending.resolve({ response: { confirmed: true, time: '08:30', ids: ['tue'] } });
       await flush(40);
     });
@@ -1924,16 +1924,16 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-day', 'data-plan-day', 'tue');
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
-      expect(el.planNote).toEqual({ kind: 'saved', what: undefined });
+      expect(el.plans.note).toEqual({ kind: 'saved', what: undefined });
       vi.advanceTimersByTime(10_001);
-      expect(el.planNote).toBeNull();
+      expect(el.plans.note).toBeNull();
       answer = { confirmed: false };
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
       click(el, 'plan-day', 'data-plan-day', 'thu');
       click(el, 'plan-save', 'data-plan-save');
       await flush(40);
       vi.advanceTimersByTime(30_000);
-      expect(el.planNote).toEqual({ kind: 'unconfirmed' });
+      expect(el.plans.note).toEqual({ kind: 'unconfirmed' });
     });
   });
 
@@ -1952,8 +1952,8 @@ describe('Plan tab (v3.4)', () => {
     const fetches: string[] = [];
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, primeRobot(fetches, () => jsonResponse(null, 503)));
     await flush(40);
-    expect(el.schedulePlansError).toBe(false);
-    expect(el.schedulePlans?.source).toBe('calendar');
+    expect(el.plans.error).toBe(false);
+    expect(el.plans.set?.source).toBe('calendar');
   });
 
   // Review P8: changed quiet hours load the plans again.
@@ -1967,7 +1967,7 @@ describe('Plan tab (v3.4)', () => {
     el.hass = { ...hass, states: { ...hass.states, 'binary_sensor.a_prime_quiet_hours': { ...st('off', { windows: [{ start: '22:00:00', end: '07:00:00' }] }), last_updated: 'later' } } } as HomeAssistant;
     await flush(40);
     expect(fetches.filter(u => u.startsWith('/api/calendars/')).length).toBe(before + 1);
-    expect(el.schedulePlans?.quietHours).toEqual([{ start: '22:00', end: '07:00', enabled: null }]);
+    expect(el.plans.set?.quietHours).toEqual([{ start: '22:00', end: '07:00', enabled: null }]);
   });
 
   // Review P12: an answer for robot A that comes after the switch to B is
@@ -1988,12 +1988,12 @@ describe('Plan tab (v3.4)', () => {
     await flush(20);
     await el.switchRobot('vacuum.b');
     await flush(40);
-    expect(el.schedulePlans?.plans.map((p: { id: string }) => p.id)).toEqual(['b1']);
+    expect(el.plans.set?.plans.map((p: { id: string }) => p.id)).toEqual(['b1']);
     late.resolve(jsonResponse({ schedules: [{ id: 'a1', enabled: true, days: ['mon'], time: '09:00', rooms: [] }] }));
     await flush(40);
     expect(el.activeRobot).toBe('vacuum.b');
-    expect(el.schedulePlans?.plans.map((p: { id: string }) => p.id)).toEqual(['b1']);
-    expect(el.schedulePlansLoading).toBe(false);
+    expect(el.plans.set?.plans.map((p: { id: string }) => p.id)).toEqual(['b1']);
+    expect(el.plans.loading).toBe(false);
   });
 
   it('other tabs load no plans', async () => {
@@ -2376,7 +2376,7 @@ describe('3.5 — rooms left out, skip on Prime, quiet hours, two cleans a day',
     q('[data-quiet-edit]')!.click(); await flush();
     expect((q('[data-quiet-time="start"]') as HTMLInputElement).value).toBe('23:00');
     // Roomba+ reports something else (changed in the app): that counts.
-    expect(el.withQuietSent({ ...el.schedulePlans, quietHours: [{ start: '21:00', end: '05:00', enabled: null }] }).quietHours[0].start).toBe('21:00');
+    expect(el.plans.withQuietSent({ ...el.plans.set, quietHours: [{ start: '21:00', end: '05:00', enabled: null }] }).quietHours[0].start).toBe('21:00');
   });
 
   it('P1: refused: the editor stays, with the reason and what was typed', async () => {
@@ -2396,7 +2396,7 @@ describe('3.5 — rooms left out, skip on Prime, quiet hours, two cleans a day',
     const seen = vi.fn(); window.addEventListener('keydown', seen);
     q('[data-quiet-time="start"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true })); await flush();
     window.removeEventListener('keydown', seen);
-    expect(el.quietDraft).toBeNull();
+    expect(el.plans.quietDraft).toBeNull();
     expect(seen).not.toHaveBeenCalled();
   });
 
