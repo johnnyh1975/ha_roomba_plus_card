@@ -69,6 +69,8 @@ interface Scene extends DemoOptions {
   schedules?: unknown;
   /** v3.5: the last run left the living room out (Roomba+ 4.9.1). */
   leftOut?: boolean;
+  /** v3.6: a full bin, poor navigation and blocked starts (notes in Care). */
+  notes?: boolean;
 }
 
 async function open(page: Page, sc: Scene): Promise<void> {
@@ -86,7 +88,9 @@ async function open(page: Page, sc: Scene): Promise<void> {
   await page.waitForFunction(() => !!customElements.get('roomba-plus-card'));
   const all: Row[] = sc.robot900 ? classic900Rows(sc.robot900)
     : [...classicRows(sc), ...(sc.robots === 'two' ? primeRows() : [])];
-  const rows = sc.leftOut ? all.map(leaveOut) : all;
+  const rows = sc.notes ? [...all.map((r): Row => r[1] === 'bin_full' ? [r[0], r[1], 'on'] : r),
+    ['sensor.downstairs_nav_quality', 'nav_quality', '42'] as Row, ['sensor.downstairs_consecutive_clean_skips', 'consecutive_clean_skips', '3'] as Row]
+    : sc.leftOut ? all.map(leaveOut) : all;
   await page.evaluate(({ rows, days, records, household, hazards, events, primeEvents, config, schedules }) => {
     const states: Record<string, unknown> = {}, entities: Record<string, unknown> = {};
     for (const [id, tk, state, attributes] of rows) {
@@ -134,12 +138,12 @@ const leaveOut = (r: Row): Row => r[0] !== 'sensor.downstairs_last_mission_summa
 const card = (page: Page) => page.locator('roomba-plus-card');
 const shotCard = (page: Page, name: string) => page.locator('#host').screenshot({ path: join(OUT, `${name}.png`) });
 /** A part of the card, as wide as the card and with some room around it. */
-const shotPart = async (page: Page, sel: string, name: string) => {
+const shotPart = async (page: Page, sel: string, name: string, above = 12) => {
   await page.evaluate(() => (document.querySelector('roomba-plus-card')!.shadowRoot!.activeElement as HTMLElement | null)?.blur());
   await page.mouse.move(0, 0);
   await page.waitForTimeout(200);
   const part = (await card(page).locator(sel).boundingBox())!, host = (await page.locator('#host').boundingBox())!;
-  await page.screenshot({ path: join(OUT, `${name}.png`), animations: 'disabled', clip: { x: host.x, y: part.y - 12, width: host.width, height: part.height + 24 } });
+  await page.screenshot({ path: join(OUT, `${name}.png`), animations: 'disabled', clip: { x: host.x, y: part.y - above, width: host.width, height: part.height + above + 12 } });
 };
 const shotPage = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) });
 
@@ -204,6 +208,19 @@ test('docked: header', async ({ page }) => {
 test('care tab', async ({ page }) => {
   await open(page, { config: { default_tab: 'health' } });
   await shotCard(page, 'care');
+});
+
+// v3.6: every note, and the ⚠ that counts them with To do.
+test('care tab, several notes', async ({ page }) => {
+  await open(page, { notes: true, config: { default_tab: 'health' } });
+  const at = (await card(page).locator('.rpc-care-todo').first().boundingBox())!, host = (await page.locator('#host').boundingBox())!;
+  await page.screenshot({ path: join(OUT, 'care-notes.png'), animations: 'disabled', clip: { x: host.x, y: host.y, width: host.width, height: at.y + at.height + 12 - host.y } });
+});
+
+// v3.6: beside a separate map card the header has "Choose …" too.
+test('companion mode', async ({ page }) => {
+  await open(page, { config: { mode: 'companion', default_tab: 'none' } });
+  await shotCard(page, 'companion');
 });
 
 test('history tab', async ({ page }) => {
@@ -293,6 +310,18 @@ test('zoomed map (320 px, dark)', async ({ page }) => {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(150);
   await shotPart(page, '.rpc-map-zone', 'map-zoomed-dark');
+});
+
+// v3.6: the same narrow map, whole and zoomed, without the coverage.
+test('zoom, before and after (light)', async ({ page }) => {
+  await open(page, { width: 320 });
+  await card(page).locator('[data-map-layer="coverage"]').click();
+  await page.waitForTimeout(150);
+  await shotPart(page, '.rpc-map-zone', 'map-whole-light', 0);
+  for (let i = 0; i < 2; i++) await card(page).locator('[data-map-zoom="in"]').click();
+  for (const key of ['ArrowUp', 'ArrowUp']) await card(page).locator('[data-map-zoom="in"]').press(key);
+  await page.waitForTimeout(150);
+  await shotPart(page, '.rpc-map-zone', 'map-zoomed-light', 0);
 });
 
 test('wide card: map beside the tabs', async ({ page }) => {
