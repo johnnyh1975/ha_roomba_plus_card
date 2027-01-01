@@ -321,8 +321,10 @@ export const STYLES = `
   .rpc-nav-score--na { color: var(--secondary-text-color); }
   .rpc-nav-toggle {
     margin-left: auto; font-size: var(--rpc-fs-s); background: none; border: none;
-    color: var(--primary-color); cursor: pointer; padding: 2px 4px;
+    color: var(--rpc-blue-text); cursor: pointer; padding: 2px 4px; min-height: var(--rpc-target);
   }
+  .rpc-nav-factor { flex-wrap: wrap; }
+  .rpc-nav-factor-why { flex: 1 1 100%; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   .rpc-nav-factors { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
   .rpc-nav-factor { display: flex; justify-content: space-between; font-size: var(--rpc-fs-m); }
   .rpc-nav-factor-label { color: var(--secondary-text-color); }
@@ -410,7 +412,7 @@ export const STYLES = `
 
   /* ─── Popovers ─── */
   .rpc-popover {
-    background: var(--secondary-background-color, #f9fafb);
+    background: var(--rpc-panel-bg, rgba(0,0,0,.03));
     border: 1px solid var(--divider-color, rgba(0,0,0,.1));
     border-radius: 8px; padding: 12px; margin: 4px 0 6px;
     animation: rpc-expand 0.15s ease-out;
@@ -422,7 +424,8 @@ export const STYLES = `
   }
   .rpc-popover-close {
     background: none; border: none; font-size: var(--rpc-fs-xl); cursor: pointer;
-    color: var(--secondary-text-color); line-height: 1; padding: 0 4px; font-family: inherit;
+    color: var(--secondary-text-color); line-height: 1; padding: 0; font-family: inherit;
+    min-width: var(--rpc-target); min-height: var(--rpc-target); margin: -10px -12px -10px 0;
   }
   .rpc-popover-divider { height: 1px; background: var(--divider-color, rgba(0,0,0,.1)); margin: 8px -12px; }
   .rpc-popover-row {
@@ -463,7 +466,7 @@ export const STYLES = `
   .rpc-day-dur, .rpc-day-area { color: var(--secondary-text-color); }
   /* v2.2.0 F1 — Why? explanation */
   .rpc-explain-btn { background: none; border: 1px solid var(--divider-color, #e5e7eb); border-radius: 18px;
-    color: var(--primary-text-color); font-family: inherit; font-size: var(--rpc-fs-m); min-height: 36px; padding: 4px 14px; cursor: pointer; }
+    color: var(--primary-text-color); font-family: inherit; font-size: var(--rpc-fs-m); min-height: var(--rpc-target); padding: 4px 14px; cursor: pointer; }
   .rpc-explain-btn:hover { border-color: var(--primary-color); color: var(--primary-color); }
   .rpc-explain-panel { margin: 8px 0 4px; padding: 6px 10px; font-size: var(--rpc-fs-m);
     background: var(--rpc-panel-bg, rgba(0,0,0,.03)); border-radius: 8px; }
@@ -553,7 +556,8 @@ export const STYLES = `
     border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
   .rpc-plan-next-when { font-size: var(--rpc-fs-l); font-weight: 600; }
   .rpc-plan-next-when.rpc-plan-held { font-weight: 400; color: var(--secondary-text-color); font-size: var(--rpc-fs-m); }
-  .rpc-plan-master { display: flex; align-items: center; gap: 6px; }
+  .rpc-plan-master { display: flex; align-items: center; gap: 6px 12px; }
+  .rpc-plan-master:first-child { flex: 1 1 100%; justify-content: space-between; }
   .rpc-plan-why { grid-column: 1 / -1; font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   .rpc-plan .rpc-zone-header { margin-top: 12px; }
   .rpc-plan-list { display: flex; flex-direction: column; }
@@ -567,7 +571,8 @@ export const STYLES = `
     font-size: var(--rpc-fs-s); color: var(--secondary-text-color); }
   .rpc-plan-dot--on { background: var(--rpc-accent-bg, var(--primary-color)); color: var(--rpc-accent-fg, var(--text-primary-color, #fff)); font-weight: 600; }
   .rpc-plan-sub { font-size: var(--rpc-fs-s); color: var(--secondary-text-color); overflow-wrap: anywhere; }
-  .rpc-plan-row.rpc-plan-off .rpc-plan-what { opacity: 0.5; }
+  .rpc-plan-off .rpc-plan-time { color: var(--secondary-text-color); }
+  .rpc-plan-off .rpc-plan-dot--on { background: none; color: var(--secondary-text-color); box-shadow: inset 0 0 0 1.5px currentColor; }
   /* v3.4 b3 — a row opens its editor; the editor under it. */
   button.rpc-plan-open { background: none; border: none; padding: 4px; margin: -4px; text-align: start; font: inherit;
     color: inherit; cursor: pointer; flex: 1 1 auto; border-radius: 8px; }
@@ -642,20 +647,26 @@ export const STYLES = `
     display: flex; flex-wrap: wrap; gap: 6px 16px;
     padding: 8px 2px 4px; animation: rpc-expand 0.15s ease-out;
   }
-  .rpc-setting-item { display: flex; align-items: center; gap: 6px; }
+  .rpc-setting-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; flex: 1 1 100%; min-width: 0; }
   .rpc-setting-label { font-size: var(--rpc-fs-m); color: var(--secondary-text-color); }
   .rpc-setting-toggle {
     background: none; border: none; cursor: pointer; font-size: var(--rpc-fs-m);
-    color: var(--secondary-text-color); font-family: inherit; padding: 2px 4px;
-    border-radius: 4px; transition: color 0.12s;
+    color: var(--primary-text-color); font-family: inherit; padding: 2px 4px;
+    border-radius: 4px; display: inline-flex; align-items: center; gap: 8px; flex: none;
   }
-  .rpc-setting-toggle:hover { color: var(--primary-text-color); }
-  .rpc-setting-on { color: var(--rpc-green-text) !important; }
+  .rpc-setting-toggle:disabled { opacity: .6; cursor: default; }
+  /* v3.7: a drawn switch; the word beside it says it too. */
+  .rpc-switch { position: relative; flex: none; width: 36px; height: 20px; border-radius: 10px; box-sizing: border-box;
+    border: 2px solid var(--secondary-text-color); background: none; transition: background 0.12s; }
+  .rpc-switch::after { content: ''; position: absolute; top: 50%; left: 3px; width: 10px; height: 10px; border-radius: 50%;
+    transform: translateY(-50%); background: var(--secondary-text-color); transition: left 0.12s; }
+  .rpc-switch--on { background: var(--rpc-accent-bg, var(--primary-color)); border-color: var(--rpc-accent-bg, var(--primary-color)); }
+  .rpc-switch--on::after { left: 19px; background: var(--rpc-accent-fg, #fff); }
   /* v3.2 (U16): select entities as real menus */
   .rpc-select {
     background: var(--rpc-select-bg);
     border: 1px solid var(--rpc-ctl-border);
-    border-radius: var(--rpc-btn-radius); padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: 32px;
+    border-radius: var(--rpc-btn-radius); padding: 4px 8px; font-size: var(--rpc-fs-m); min-height: var(--rpc-target); min-width: 0;
     cursor: pointer; font-family: inherit; color: var(--primary-text-color); max-width: 100%;
   }
   .rpc-select:disabled { opacity: .6; cursor: default; }
@@ -695,10 +706,11 @@ export const STYLES = `
    * touch-safe size per the v2.0 plan); max = current 200px / 24px cells
    * (the pre-v2.0 fixed size) so wide desktop columns don't render an
    * oversized calendar. */
-  .rpc-heatmap-wrap { overflow: hidden; }
+  .rpc-heatmap-wrap { overflow: hidden; padding: 3px; margin: -3px; }
   .rpc-heatmap-wrap svg {
     display: block;
-    width: clamp(88px, 100%, 208px);
+    width: clamp(88px, 100%, 344px);
+    overflow: visible;
     height: auto;
   }
   .rpc-cal-label { fill: var(--secondary-text-color, #9ca3af); font-family: inherit; }
@@ -736,10 +748,17 @@ export const STYLES = `
   }
   .rpc-coverage-img { display: block; max-width: none; }
   .rpc-hazard-pin {
-    position: absolute; transform: translate(-50%, -100%);
-    cursor: pointer; font-size: var(--rpc-fs-l); line-height: 1;
-    touch-action: manipulation;
+    position: absolute; transform: translate(-50%, -100%); font-size: var(--rpc-fs-l);
   }
+  /* v3.7: what stands for something on a map is a button; its text shows
+     in the line under the map. */
+  .rpc-map-mark { cursor: pointer; line-height: 1; touch-action: manipulation; }
+  .rpc-map-mark:not(.rpc-room-label) { display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; padding: 0;
+    border: none; border-radius: 8px; background: none; color: inherit; font-family: inherit; }
+  .rpc-map-mark--open { box-shadow: 0 0 0 2px var(--primary-color, #2563eb); opacity: 1; }
+  .rpc-map-mark.rpc-room-label--static { cursor: pointer; }
+  .rpc-map-tip { font-size: var(--rpc-fs-m); color: var(--primary-text-color); }
+  .rpc-map-tip:not(:empty) { margin-top: 8px; }
   /* Source-specific opacity: stuck hotspots fullweight, others slightly muted */
   .rpc-pin-robot_learned { opacity: 0.85; }
   .rpc-pin-keepout        { opacity: 0.80; }
@@ -823,7 +842,7 @@ export const STYLES = `
   .rpc-map-controls { display: flow-root; margin-top: 8px; }
   .rpc-map-zoom { float: right; display: flex; gap: 6px; margin: 0 0 6px 6px; }
   .rpc-map-zoom-btn {
-    display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; width: var(--rpc-target); height: var(--rpc-target); padding: 0;
     border: var(--rpc-chip-border-width) solid var(--rpc-chip-border); border-radius: var(--rpc-chip-radius);
     background: var(--rpc-chip-rest-bg); color: var(--primary-text-color); font: inherit; font-size: var(--rpc-fs-l); cursor: pointer;
     touch-action: manipulation;
@@ -886,13 +905,13 @@ export const STYLES = `
   .rpc-clean-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 6px; }
   .rpc-clean-title { flex: 1; margin: 0; font-size: 1.1em; font-weight: 600; }
   .rpc-clean-close {
-    width: 40px; height: 40px; border: none; border-radius: 50%; background: none;
+    width: var(--rpc-target); height: var(--rpc-target); border: none; border-radius: 50%; background: none;
     color: var(--secondary-text-color); cursor: pointer; font-size: 1.1em;
   }
   .rpc-clean-close:hover { background: var(--secondary-background-color, #f3f4f6); }
-  .rpc-clean-tabs { display: flex; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
+  .rpc-clean-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
   .rpc-clean-tab {
-    flex: 1; padding: 6px 8px; border: none; border-radius: 8px; background: none; cursor: pointer;
+    flex: 1 0 auto; padding: 6px 8px; border: none; border-radius: 8px; background: none; cursor: pointer;
     font: inherit; font-size: var(--rpc-fs-m); color: var(--secondary-text-color);
   }
   .rpc-clean-tab--on { background: var(--secondary-background-color, #f3f4f6); color: var(--primary-text-color); font-weight: 600; }
@@ -966,14 +985,10 @@ export const STYLES = `
   }
   .rpc-door-marker {
     position: absolute; transform: translate(-50%, -50%);
-    font-size: var(--rpc-fs-m); pointer-events: none;
+    font-size: var(--rpc-fs-m);
   }
-  .rpc-furniture-shadow {
-    position: absolute; transform: translate(-50%, -50%);
-    width: 10px; height: 10px; border-radius: 2px;
-    background: var(--secondary-text-color); opacity: 0.35;
-    pointer-events: none;
-  }
+  .rpc-furniture-mark { position: absolute; transform: translate(-50%, -50%); }
+  .rpc-furniture-shadow { width: 10px; height: 10px; border-radius: 2px; background: var(--secondary-text-color); opacity: 0.6; }
 
   /* ── v1.5 — F8 room coverage chips in day popover ───────────────────────── */
   .rpc-cov-green { color: var(--rpc-green-text); }
@@ -1058,7 +1073,7 @@ export const STYLES = `
   .rpc-household-fleet-health { font-size: var(--rpc-fs-m); padding: 2px 0 6px; font-weight: 500; }
   .rpc-household-fleet-ok     { color: var(--rpc-green-text); }
   .rpc-household-fleet-warn   { color: var(--rpc-amber-text); }
-  .rpc-household-attention    { color: var(--rpc-amber-text); cursor: default; }
+  .rpc-household-attention    { color: var(--rpc-amber-text); display: flex; justify-content: flex-start; align-items: center; gap: 6px; font-size: var(--rpc-fs-m); }
   /* v2.5.0 — household view loading skeleton, same pulse timing as
      renderSkeletonHeatmap()'s .rpc-skel (heatmap.ts), reimplemented here
      for plain HTML bars rather than SVG rects. */
@@ -1136,7 +1151,9 @@ export const STYLES = `
 
   /* U35: targets */
   .rpc-btn, .rpc-tab-btn, .rpc-household-back { min-height: var(--rpc-target); }
-  .rpc-pass-chip, .rpc-layer-chip, .rpc-setting-toggle, .rpc-clean-seg, .rpc-clean-chip, .rpc-clean-tab { min-height: 40px; }
+  .rpc-pass-chip, .rpc-layer-chip, .rpc-setting-toggle, .rpc-clean-seg, .rpc-clean-chip, .rpc-clean-tab { min-height: var(--rpc-target); }
+  .rpc-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+  .rpc-map-selbar .rpc-btn-text { min-width: var(--rpc-target); min-height: var(--rpc-target); margin: 0; }
   .rpc-household-back { display: inline-flex; align-items: center; gap: 4px; }
 
   /* U30: a visible focus ring everywhere */
@@ -1168,9 +1185,11 @@ export const STYLES = `
     font: inherit; font-size: var(--rpc-fs-s); font-weight: 500; min-height: var(--rpc-target); padding: 0 8px; cursor: pointer; white-space: nowrap; }
   .rpc-care-mini:hover:not(:disabled) { border-color: var(--divider-color); }
   .rpc-care-mini.rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
+  .rpc-care-cloud { flex: 1 1 100%; margin-top: 0; color: var(--primary-text-color); }
+  [data-maint-item]:focus:not(:focus-visible) { outline: none; }
   .rpc-care-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .rpc-care-actions .rpc-btn { width: auto; flex: 0 0 auto; margin: 0; padding: 6px 14px; min-height: var(--rpc-target); font-size: var(--rpc-fs-m); }
-  .rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
+  .rpc-care-done--armed, .rpc-btn.rpc-btn-quiet.rpc-care-done--armed { border-color: var(--rpc-orange); color: var(--rpc-orange-text); font-weight: 600; }
   .rpc-care-later { min-height: var(--rpc-target); }
   .rpc-care-link { font-size: var(--rpc-fs-m); color: var(--rpc-blue-text); padding: 10px 4px; }
   .rpc-care-missing, .rpc-care-note { font-size: var(--rpc-fs-m); color: var(--primary-text-color); background: var(--secondary-background-color); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }

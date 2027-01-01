@@ -49,6 +49,7 @@ import { t, resolveLang } from '../i18n/index.js';
 import { pinIcon, buildPinTip, roomAccessTips } from './coverage-view.js';
 import { entitySelect } from '../entity-select.js';
 import { layoutLabels, LabelInput } from '../label-layout.js';
+import { MapTips, FURNITURE } from './map-tip.js';
 import { ZoomOf, noZoom, roomsMapKey, zoomButtons, zoomContent, zoomHint } from './zoom-frame.js';
 
 export type MapLayer = 'coverage' | 'stuck' | 'details' | 'robot';
@@ -64,6 +65,8 @@ export interface MapZoneState {
   widthPx?: number;
   /** v3.6: the excerpt shown of a map (absent: the whole map). */
   zoomOf?: ZoomOf;
+  /** v3.7: the mark whose text shows under the map. */
+  mapTip?: string | null;
 }
 
 interface RoomGeom {
@@ -303,6 +306,7 @@ export function renderMapZone(
       : svg`<polygon class="rpc-room-poly rpc-room-poly--static" points=${pts}><title>${room.name}</title></polygon>`;
   });
   const accessTips = roomAccessTips(hass, caps, n, lang);
+  const tips = new MapTips('rooms', state.mapTip);
   // v3.0.1: `map_room_labels: none` — no labels; the polygons stay
   // tappable and name the room on hover.
   const labelMode = config.map_room_labels ?? 'full';
@@ -346,6 +350,7 @@ export function renderMapZone(
     return selectable(room.name)
       ? html`<button class="${cls}${sel ? ' rpc-room-label--selected' : ''}" style=${style} data-room-label=${room.name} aria-pressed=${sel ? 'true' : 'false'}
           title=${title ?? nothing} aria-label=${aria ?? nothing}>${badge}${roomMark}${roomMark !== nothing && text ? ' ' : ''}${mark}${text}</button>`
+      : tip ? tips.mark(`room-${room.id}`, tip, `${cls} rpc-room-label--static`, style, html`${roomMark}${roomMark !== nothing && text ? ' ' : ''}${mark}${text}`)
       : html`<div class="${cls} rpc-room-label--static" style=${style} title=${title ?? nothing} aria-label=${aria ?? nothing}>${roomMark}${roomMark !== nothing && text ? ' ' : ''}${mark}${text}</div>`;
   });
 
@@ -388,10 +393,8 @@ export function renderMapZone(
       && Number.isFinite(h.x_mm) && Number.isFinite(h.y_mm))
     .map(h => ({ h, pos: pct(h.x_mm, h.y_mm) })).filter(p => inBox(p.pos));
   if (pins.length) available.add('stuck');
-  const stuck = on('stuck') ? pins.map(({ h, pos }) => {
-    const tip = buildPinTip(h, lang);
-    return html`<div class="rpc-hazard-pin rpc-pin-${h.source}" style=${`left:${fmt(pos.x)}%;top:${fmt(pos.y)}%`} title=${tip} aria-label=${tip}>${pinIcon(h.source)}</div>`;
-  }) : [];
+  const stuck = on('stuck') ? pins.map(({ h, pos }, i) =>
+    tips.mark(`pin${i}`, buildPinTip(h, lang), `rpc-hazard-pin rpc-pin-${h.source}`, `left:${fmt(pos.x)}%;top:${fmt(pos.y)}%`, pinIcon(h.source))) : [];
 
   // ── details: door markers, furniture candidates (Classic, aligned) ──
   const doors = model.poseSpace && Array.isArray(model.attrs.door_markers)
@@ -400,17 +403,17 @@ export function renderMapZone(
     ? (model.attrs.furniture_candidates as { x_mm: number; y_mm: number }[]) : [];
   if (doors.length || furniture.length) available.add('details');
   const details = on('details') ? [
-    ...doors.map(m => {
+    ...doors.map((m, i) => {
       const p = pct(m.cx, m.cy);
       if (!inBox(p)) return nothing;
       const tip = t(lang, 'history.doorMarkerSeen', { label: m.label, count: m.mission_count });
-      return html`<div class="rpc-door-marker" style=${`left:${fmt(p.x)}%;top:${fmt(p.y)}%`} title=${tip} aria-label=${tip}>🚪</div>`;
+      return tips.mark(`door${i}`, tip, 'rpc-door-marker', `left:${fmt(p.x)}%;top:${fmt(p.y)}%`, '🚪');
     }),
-    ...furniture.map(c => {
+    ...furniture.map((c, i) => {
       const p = pct(c.x_mm, c.y_mm);
       if (!inBox(p)) return nothing;
       const tip = t(lang, 'history.possibleFurnitureChange');
-      return html`<div class="rpc-furniture-shadow" style=${`left:${fmt(p.x)}%;top:${fmt(p.y)}%`} title=${tip} aria-label=${tip}></div>`;
+      return tips.mark(`furniture${i}`, tip, 'rpc-furniture-mark', `left:${fmt(p.x)}%;top:${fmt(p.y)}%`, FURNITURE);
     }),
   ] : [];
 
@@ -497,6 +500,7 @@ export function renderMapZone(
           ${zoomButtons(mapKey, view, lang)}
           ${chips.length ? html`<div class="rpc-map-layers">${chips}</div>` : nothing}
         </div>
+        ${tips.line([...state.mapOrder.keys()].flatMap(r => accessTips[r] ?? []))}
         ${zoomHint(view, lang)}
         ${hasLegend ? html`<div class="rpc-coverage-legend">${legend}</div>` : nothing}
         ${notAligned ? html`<div class="rpc-coverage-note">${t(lang, 'map.notAligned')}</div>` : nothing}

@@ -14,11 +14,11 @@ import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
 import { resolveLook } from './look.js';
 import { maintenanceItems, todoItems } from './maintenance.js';
-import { careAttentionCount, doneKey, snoozeKey } from './zones/care-zone.js';
+import { careAttentionCount, doneKey, snoozeKey, maintItemSelector } from './zones/care-zone.js';
 import { renderAlertZone, visibleNotes } from './zones/alert-zone.js';
 import { renderHouseholdZone } from './zones/household-zone.js';
 import type { OpenPanels, PanelPlace, RetryState } from './zones/mission-view.js';
-import { renderHeader, HEADER_OPS } from './header.js';
+import { renderHeader, headerModel, HEADER_OPS } from './header.js';
 import { Operations } from './operation.js';
 import { CleanController, type CleanHost } from './clean-controller.js';
 import { focusKey } from './focus-key.js';
@@ -491,6 +491,28 @@ class RoombaPlusCard extends HTMLElement {
   }
 
   /** F3: Reset all per-robot state — called when switching active robot. */
+  /** v3.7: the mark on a map whose text shows under it. */
+  private mapTip: string | null = null;
+
+  /** v3.7: the focus goes on to `selector` once what was tapped is drawn
+   *  without it. Not for a finger: focus that is nowhere stays nowhere. */
+  private focusAfterRender(...selectors: string[]): void {
+    queueMicrotask(() => queueMicrotask(() => {
+      for (const sel of selectors) {
+        const el = this.root.querySelector<HTMLElement>(sel);
+        if (el) { el.focus(); return; }
+      }
+    }));
+  }
+
+  /** An opened day closes; the focus goes back to it. */
+  private closeDay(): void {
+    const day = this.openDay;
+    Object.assign(this, clickReducer('close-day', this as unknown as ClickState));
+    this.render();
+    if (day) this.root.querySelector<HTMLElement>(`[data-date="${day}"]`)?.focus();
+  }
+
   private resetRobotState(): void {
     this.apiClient         = null;
     this.history.reset();
@@ -507,6 +529,7 @@ class RoombaPlusCard extends HTMLElement {
     this.openExplain       = null;
     this.openReplay        = null;
     this.openMissionMap    = null;
+    this.mapTip            = null;
     this.settingsPanelOpen = false;
     this.lifetimeExpanded  = false;
     this.historyTab        = 'calendar';      // F7: reset to default tab
@@ -749,22 +772,6 @@ class RoombaPlusCard extends HTMLElement {
     const careTodo = withCare ? careAttentionCount(this._hass, this.robotName, maintItems, Date.now(), withNotes) : 0;
     const careBadge = careNotes + careTodo > 0 || (withCare && healthTabHasBadge(this._hass, caps, this.robotName, withNotes));
     const attentionCount = Math.max(careNotes + careTodo, careBadge ? 1 : 0);
-    const header = renderHeader({
-      hass: this._hass, config: this.config, caps,
-      robotName: this.robotName,
-      todayMissionCount,
-      missionData: hs.missionData,
-      canChoose: segs.segments.length > 0 || favoriteList(this._hass, this.robotName).length > 0,
-      activeRobot: this.activeRobot,
-      ops: this.ops,
-      attentionCount,
-      sentRun: this.clean.runs.get(this.activeRobot)?.names ?? null,
-      skipArmed: this.skipArmed,
-      skipByCommand: this.primeSkipByCommand(),
-      skipRoomCertain: (compareVersions(this.integrationVersion, SKIP_ROOM_CERTAIN_FROM) ?? -1) >= 0,
-      skipLocked: this.justSent('skip'),
-    });
-
     // v3.2: the selection as the map shows it — name → number in the run.
     const mapOrder = new Map<string, number>();
     for (const p of pickedList(this.clean.draft, segs.segments)) if (p.segment && p.n !== null) mapOrder.set(p.segment.name, p.n);
@@ -779,6 +786,27 @@ class RoombaPlusCard extends HTMLElement {
     this.shownTab = panelTab;
     const tabBar = renderTabBar(barTabs, this.tabCollapsed ? null : panelTab, badges, lang);
 
+    // The bar with the rooms picked stands under a map that shows.
+    const mapShown = twoCol || (panelTab === 'map' && !this.tabCollapsed);
+    const headerProps = {
+      hass: this._hass, config: this.config, caps,
+      robotName: this.robotName,
+      todayMissionCount,
+      missionData: hs.missionData,
+      canChoose: segs.segments.length > 0 || favoriteList(this._hass, this.robotName).length > 0,
+      activeRobot: this.activeRobot,
+      ops: this.ops,
+      attentionCount,
+      sentRun: this.clean.runs.get(this.activeRobot)?.names ?? null,
+      skipArmed: this.skipArmed,
+      skipByCommand: this.primeSkipByCommand(),
+      skipRoomCertain: (compareVersions(this.integrationVersion, SKIP_ROOM_CERTAIN_FROM) ?? -1) >= 0,
+      skipLocked: this.justSent('skip'),
+      picking: mapOrder.size > 0 && mapShown && caps.hasRoomsMap,
+    };
+    const headerNow = headerModel(headerProps);
+    const header = renderHeader(headerProps, headerNow);
+
     const err = this.ops.error();
     const tabCtx: TabContentContext = {
       hass: this._hass, config: this.config, caps, robotName: this.robotName, isMetric,
@@ -790,6 +818,7 @@ class RoombaPlusCard extends HTMLElement {
       openExplain: this.openExplain, openReplay: this.openReplay, openMissionMap: this.openMissionMap,
       lifetimeExpanded: this.lifetimeExpanded, historyTab: this.historyTab, hazards: hs.hazards,
       mapOrder, hiddenMapLayers: this.hiddenMapLayers, mapWidthPx: this.mapWidthPx, zoomOf: map => this.zoomOf(map),
+      mapTip: this.mapTip, nextInHeader: headerNow.nextShown,
       openPopover: this.openPopover,
       resetting: this.resettingKey && this.ops.pending(`reset:${this.resettingKey}`) ? this.resettingKey : null,
       resetError: err && err.key.startsWith('reset:') ? err.key.slice('reset:'.length) : null,
@@ -865,7 +894,8 @@ class RoombaPlusCard extends HTMLElement {
     // v3.1 (U30): the header and the tab bar keep their elements across
     // renders. The zones still built as strings are replaced when their
     // markup changes; the control that had focus there gets it back.
-    if (refocus && !this.root.activeElement) {
+    // v3.7: also where a list moved up and another entry has its element now.
+    if (refocus && !this.root.activeElement?.matches(refocus)) {
       this.root.querySelector<HTMLElement>(refocus)?.focus();
     }
   }
@@ -983,6 +1013,13 @@ class RoombaPlusCard extends HTMLElement {
     // window; without this it closed together with the dialog.
     if (ke.key === 'Escape' && this.clean.isOpen) e.stopPropagation();
     if (ke.key === 'Escape' && !this.clean.isOpen && this.plans.escape(e.target as Element | null)) { e.stopPropagation(); return; }
+    // v3.7: Esc closes an opened day, from the day itself or its details.
+    if (ke.key === 'Escape' && !this.clean.isOpen && this.openDay
+      && (e.target as Element | null)?.closest?.(`.rpc-day-popover, [data-date="${this.openDay}"]`)) {
+      e.stopPropagation();
+      this.closeDay();
+      return;
+    }
     // v3.2 (X2): in the clean dialog's order list, the arrow keys move the
     // focused room one place earlier or later; focus stays on it.
     const chip = (e.target as Element | null)?.closest?.('[data-clean-focus]') as HTMLElement | null;
@@ -1058,6 +1095,7 @@ class RoombaPlusCard extends HTMLElement {
     // R2: pure UI-state cases go through the tested reducer; the shell computes
     // the two impure inputs (wear-legend presence, day summary/missions) and
     // applies the returned patch, then renders once.
+    if (key === 'close-day') { this.closeDay(); return; }
     if (isPureClickKey(key)) {
       const payload: ClickPayload = {
         tab: ds.tab,
@@ -1170,6 +1208,8 @@ class RoombaPlusCard extends HTMLElement {
           return;
         }
         this.maintArmed = null;
+        // The button goes with the entry; the entry's own line stays.
+        this.focusAfterRender(maintItemSelector(id));
         void this.runService(doneKey(id), 'roomba_plus', 'maintenance_done', { entity_id: this.activeRobot, item: id, action: act });
         return;
       }
@@ -1187,6 +1227,7 @@ class RoombaPlusCard extends HTMLElement {
         const days = parseInt(ds.days ?? '', 10);
         this.maintLaterOpen = null;
         this.requestUpdate();
+        this.focusAfterRender(maintItemSelector(item));
         if (days > 0) void this.runService(snoozeKey(item), 'roomba_plus', 'maintenance_snooze', { entity_id: this.activeRobot, item, days });
         return;
       }
@@ -1295,6 +1336,11 @@ class RoombaPlusCard extends HTMLElement {
         this.requestUpdate();
         return;
       }
+
+      case 'map-tip':
+        this.mapTip = this.mapTip === ds.mapTip ? null : ds.mapTip!;
+        this.requestUpdate();
+        return;
 
       case 'map-zoom': {
         // v3.6: the buttons go by the middle of the excerpt.

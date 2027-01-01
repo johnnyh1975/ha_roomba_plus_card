@@ -3,6 +3,7 @@
  * care-zone.ts — v3.3: the Care tab on the integration's maintenance model.
  */
 import { describe, it, expect } from 'vitest';
+import { nothing } from 'lit-html';
 import { makeHass, st } from '../helpers';
 import { toHtml } from '../lit-string';
 import { maintenanceItems, parseItem } from '../../src/maintenance';
@@ -42,8 +43,21 @@ describe('To do', () => {
   });
   it('while the call runs the button waits', () =>
     expect(out(renderCareTodo(props({ pending: k => k === doneKey('replace.filter') })))).toMatch(/rpc-btn-loading[^>]*data-maint-done="replace.filter"|data-maint-done="replace.filter"[^>]*disabled/));
-  it('a cloud reset says so', () =>
-    expect(out(renderCareTodo(props({ items: [parseItem(entry({ level: 'due', done: 'cloud' }))!] })))).toContain('Also resets the counter in the iRobot cloud'));
+  // UX rule 8: before the second tap, as text, not in a tooltip.
+  it.each([['due', renderCareTodo], ['ok', renderCareParts]] as const)('a reset in the iRobot cloud is said beside the armed button (%s)', (level, render) => {
+    const at = (done: string, armed: string | null) => out(render(props({ armed, items: [parseItem(entry({ level, done }))!] })));
+    const html = at('cloud', 'replace.filter');
+    const id = html.match(/aria-describedby="([^"]+)"/)![1];
+    expect(html).toMatch(new RegExp(`<div[^>]*id="${id}"[^>]*>Also resets the counter in the iRobot cloud</div>`));
+    expect(at('cloud', null)).not.toContain('Also resets');
+    expect(at('local', 'replace.filter')).not.toContain('Also resets');
+  });
+  it('an entry in To do is not listed again below; put off, it is', () => {
+    const due = entry({ level: 'due' });
+    expect(renderCareParts(props({ items: [parseItem(due)!] }))).toBe(nothing);
+    const off = parseItem({ ...due, snoozed_until: '2999-01-01T00:00:00+00:00' })!;
+    expect(out(renderCareParts(props({ items: [off] })))).toContain('data-maint-item="replace.filter"');
+  });
 });
 
 describe('Parts and care tasks', () => {
@@ -59,13 +73,13 @@ describe('Parts and care tasks', () => {
   });
   it('every part, coloured by the integration\'s level — 48 % left at level ok is green (no own thresholds)', () => {
     const html = out(renderCareParts(props({ items: [parseItem(entry({ used: 0.52, level: 'ok' }))!] })));
-    expect(html).toContain('48 %');
+    expect(html).toContain('48% left');
     expect(html).toContain('background:var(--rpc-green)');
     expect(html).not.toContain('var(--rpc-amber)');
   });
   it('soon is amber with its word, and what is left', () => {
     const html = out(renderCareParts(props()));
-    expect(html).toMatch(/Main brushes[\s\S]*?soon[\s\S]*?14 %[\s\S]*?30 h left/);
+    expect(html).toMatch(/Main brushes[\s\S]*?soon[\s\S]*?14% left[\s\S]*?30 h left/);
     expect(html).toContain('background:var(--rpc-amber)');
   });
   it('the battery: no bar, a button to record a new pack', () => {

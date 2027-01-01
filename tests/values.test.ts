@@ -53,7 +53,9 @@ it('the header and the Plan tab name the same next run, or none', async () => {
     const hass = home(states);
     hass.fetchWithAuth = (async () => jsonResponse({}, 404)) as HomeAssistant['fetchWithAuth'];
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
-    const shown = /8:30/.test(q(el, '.rpc-plan-next-when')!.textContent!);
+    // v3.7: one of the two says it, never both.
+    const shown = /8:30/.test(q(el, '.rpc-header')!.textContent!);
+    expect(/8:30/.test(q(el, '.rpc-plan-next-when')?.textContent ?? '')).toBe(false);
     expect(shown).toBe(nextRun(hass, 'a', 'en') !== null);
     el.remove();
     return shown;

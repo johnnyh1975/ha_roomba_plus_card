@@ -141,7 +141,7 @@ describe('renderHouseholdZone() — v2.5.0 FLEET-1 fleet-health rollup', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
   });
 
-  it('per-robot ⚠ badge with a tooltip citing maintenance_due', () => {
+  it('a robot that needs attention says why in words', () => {
     const data: HouseholdSummary = {
       ...sampleData,
       robots: [
@@ -151,10 +151,10 @@ describe('renderHouseholdZone() — v2.5.0 FLEET-1 fleet-health rollup', () => {
     };
     const html = renderHouseholdZone(makeHass(), multiConfig, data, false);
     expect(html).toContain('rpc-household-attention');
-    expect(html).toContain('title="maintenance due"');
+    expect(html).toMatch(/rpc-household-attention[\s\S]*?maintenance due<\/span>/);
   });
 
-  it('per-robot ⚠ badge tooltip cites health trend declining, and both reasons joined when both apply', () => {
+  it('the reason can be a declining health trend, or both, joined', () => {
     const data: HouseholdSummary = {
       ...sampleData,
       robots: [
@@ -163,8 +163,8 @@ describe('renderHouseholdZone() — v2.5.0 FLEET-1 fleet-health rollup', () => {
       ],
     };
     const html = renderHouseholdZone(makeHass(), multiConfig, data, false);
-    expect(html).toContain('title="health trend declining"');
-    expect(html).toContain('title="maintenance due; health trend declining"');
+    expect(html).toMatch(/>health trend declining<\/span>|[^;] ?health trend declining<\/span>/);
+    expect(html).toContain('maintenance due; health trend declining</span>');
   });
 
   it('no ⚠ badge when needs_attention is false or absent', () => {

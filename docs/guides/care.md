@@ -14,7 +14,7 @@ When something is to do, the header shows **⚠ 1** (or more) beside the battery
 
 Everything that is **due** or **overdue**, overdue first, each with how long it has been due and, where the robot asked for it, its error ("Robot error 2"). For each entry:
 
-- **Replaced** or **Cleaned** tells the integration it is done. It resets the counter, and on Prime robots (and Classic parts known to the iRobot cloud) the counter in the cloud too. This cannot be undone, so the first tap asks "Really replaced?" and only the second tap sends. After 5 seconds without a second tap, the button goes back.
+- **Replaced** or **Cleaned** tells the integration it is done. It resets the counter, and on Prime robots (and Classic parts known to the iRobot cloud) the counter in the cloud too. This cannot be undone, so the first tap asks "Really replaced?", says below it when the cloud's counter goes too, and only the second tap sends. After 5 seconds without a second tap, the button goes back.
 - **Later** opens **For 1 day** and **For 1 week**; either puts the entry off, and it comes back on its own. A check the robot asked for (its error, a full bin) has **Later** from Roomba+ 4.8 on, and it lasts only while that error does; before, the check has no **Later** and goes away when the robot stops reporting it.
 - **How to** opens the integration's care guide for the task, in your language. **iRobot help** opens iRobot's article for the robot's error where there is one.
 
@@ -24,7 +24,9 @@ A part counts as *soon* from 80 % of its life by default. You change that in the
 
 **Applies to:** all robots, with what each has.
 
-- **Parts** to replace: filter, brushes, bag, pad, Prime parts in their own unit, and the battery (it has no interval; **Replaced** records a new pack). The bag shows only with a Clean Base: when the Clean Base status reads *unknown*, the dock is a plain one and the card leaves the bag out. Each part has a bar with what is left, coloured by the integration's level: green fine, amber soon, orange due, red overdue. The level is also written next to the bar, so you don't need the colour to read it. A part counted in hours of use says how many hours are left; with `care_time_unit: days` (Display › *Care: time left in*) it says how many days, worked out from how many hours the robot ran a day since the part was last replaced. A part replaced less than three days ago takes the average of the others, and with no rate at all it stays in hours.
+What is in To do is not listed here again; once it is done or put off, it is back in its place.
+
+- **Parts** to replace: filter, brushes, bag, pad, Prime parts in their own unit, and the battery (it has no interval; **Replaced** records a new pack). The bag shows only with a Clean Base: when the Clean Base status reads *unknown*, the dock is a plain one and the card leaves the bag out. Each part has a bar with what is left ("17% left"), coloured by the integration's level: green fine, amber soon, orange due, red overdue. The level is also written next to the bar, so you don't need the colour to read it. A part counted in hours of use says how many hours are left; with `care_time_unit: days` (Display › *Care: time left in*) it says how many days, worked out from how many hours the robot ran a day since the part was last replaced. A part replaced less than three days ago takes the average of the others, and with no rate at all it stays in hours.
 - **Care tasks** on a calendar: empty and tap out the filter, clean the brushes, wheels, cliff sensors and charging contacts, each with when it is due and when it was last done. They need *Cleaning reminders* in Roomba+ (*Configure → Maintenance → Settings*), which is off by default; until then Care says so under **Care tasks**.
 - Done something early? Each row has its own **Replaced** or **Cleaned**, with the same second tap.
 
@@ -48,7 +50,7 @@ The health score is one line, with its trend: ↗ improving, → stable, ↘ dec
 - mop settings
 - the dock's lifetime counters, if you enable those diagnostic sensors in Home Assistant
 - dirt correlation
-- navigation
+- navigation, each figure with what it means
 
 Without a health score the details are always shown.
 

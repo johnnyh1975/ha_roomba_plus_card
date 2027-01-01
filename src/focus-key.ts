@@ -6,7 +6,7 @@
 const FOCUS_KEYS = [
   'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-maint-done', 'data-maint-later', 'data-maint-snooze', 'data-reset',
   'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
-  'data-map-layer', 'data-map-zoom', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
+  'data-map-layer', 'data-map-zoom', 'data-map-tip', 'data-maint-item', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
   'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
   'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry',
   'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time',

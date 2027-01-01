@@ -40,11 +40,11 @@ The card remembers the part you looked at in this browser, for each robot and ea
 | Layer | What it shows |
 |---|---|
 | Coverage | Where the robot has cleaned: brighter blue more often, dark blue rarely |
-| Stuck spots | Places the robot got stuck repeatedly (📍); hover for how often and when |
-| Doors & furniture | Doors the robot passes through (🚪) and furniture it may have found |
+| Stuck spots | Places the robot got stuck repeatedly (📍); tap one for how often and when |
+| Doors & furniture | Doors the robot passes through (🚪) and furniture it may have found; tap one for what is known about it |
 | Robot | Where the robot is — a dark disc with a white ring, above everything else |
 
-The chips below the map switch layers off and on. The card remembers your choice per robot in this browser.
+What you tap is explained in a line below the map; a second tap closes it. The chips below the map switch layers off and on. The card remembers your choice per robot in this browser.
 
 A Smart Map robot that does not report its own position (i series on older firmware, S9+, i3) is asked for it by the integration. From Roomba+ 4.8 the integration says which frame such a position is in, and once the map is matched the card draws the robot and the coverage as for any other robot. Before 4.8 it draws neither, because it cannot place them safely; the coverage is still in History. → [How the map is drawn](../explanations/map.md)
 

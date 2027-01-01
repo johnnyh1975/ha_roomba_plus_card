@@ -19,9 +19,9 @@ A bar at the top switches between the robots; from five robots on it is a menu. 
 
 ## All robots
 
-<img src="../images/household.png" alt="All robots: Downstairs, needs attention, battery 96 %, docked, last run yesterday 8:30 AM, 96 % of 27 missions completed; Upstairs, battery 100 %, docked, last run today; Combined 98 %, 47 missions" width="420">
+<img src="../images/household.png" alt="All robots: Downstairs, maintenance due, battery 96 %, docked, last run yesterday 8:30 AM, 96 % of 27 missions completed; Upstairs, battery 100 %, docked, last run today; Combined 98 %, 47 missions" width="420">
 
-**All robots** in the same bar shows each robot with what it does now, its battery and its last run. Tap a robot to open it.
+**All robots** in the same bar shows each robot with what it does now, its battery, its last run and, in words, why it needs attention. Tap a robot to open it.
 
 Under each robot and for all together: the last 28 days — completion, missions, area, per floor where you set floors in the integration — and, with Roomba+ 3.4.3 or later, the battery's health and which robot needs attention (maintenance due, health declining).
 

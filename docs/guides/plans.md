@@ -10,9 +10,9 @@ The **Plan** tab shows when the robot cleans by itself — the schedule it keeps
 
 **Applies to:** all robots with a schedule; the schedule switch, Classic.
 
-<img src="../images/plan.png" alt="The Plan tab of a Classic robot: Next run Tomorrow, 8:30 AM; Schedule On; plans 8:30 AM on Monday, Wednesday and Friday and 10:00 AM on Saturday, the days as filled dots" width="420">
+<img src="../images/plan.png" alt="The Plan tab of a Classic robot: the header with the next run; Schedule switched on; plans 8:30 AM on Monday, Wednesday and Friday and 10:00 AM on Saturday, the days as filled dots" width="420">
 
-At the top: the next run — *Today*, *Tomorrow* or the weekday, with the time, in Home Assistant's time zone; the header says it the same way. While the schedule is paused, neither names a run.
+The next run stands in the header: *Today*, *Tomorrow* or the weekday, with the time, in Home Assistant's time zone. Where the header has something else to say, such as during a run, the top of the tab names it. While the schedule is paused, no run is named, and the top of the tab says that it is paused.
 
 A **Classic** robot keeps one schedule: **Schedule** switches all of it off and on (the robot then does not start by itself). When the integration pauses it because someone is home (presence pausing, set up in the integration), the card says so and the switch cannot be used here.
 
@@ -20,11 +20,11 @@ A **Classic** robot keeps one schedule: **Schedule** switches all of it off and 
 
 **Applies to:** all robots with a schedule; a switch per plan, Prime.
 
-<img src="../images/plan-prime.png" alt="The Plan tab of a Prime robot: Next run Tomorrow, 9:00 AM; plans 9:00 AM Monday to Friday for Kitchen and Hallway and 10:00 AM Saturday for Living room and Bedroom, both On; 2:00 PM Office, Off and faint; quiet hours 10:00 PM to 7:00 AM" width="420">
+<img src="../images/plan-prime.png" alt="The Plan tab of a Prime robot: plans 9:00 AM Monday to Friday for Kitchen and Hallway and 10:00 AM Saturday for Living room and Bedroom, both On; 2:00 PM Office, off and in grey; quiet hours 10:00 PM to 7:00 AM" width="420">
 
 Each time on its own line, large, with seven dots for the days of the week — the days it runs filled, starting on the first day of the week in your Home Assistant profile. Below: what it cleans and how often, where the integration says so. A screen reader reads the days in words.
 
-A **Classic** robot keeps one run a weekday; runs at the same time are one line (*8:30 · Mon Wed Fri*). On a **Prime** robot each plan has its own switch: **On** / **Off** turns that plan on or off, as in the iRobot app; a plan that is off is faint.
+A **Classic** robot keeps one run a weekday; runs at the same time are one line (*8:30 · Mon Wed Fri*). On a **Prime** robot each plan has its own switch: **On** / **Off** turns that plan on or off, as in the iRobot app; a plan that is off is grey, with its days only outlined; where it has no switch here, it says *Off*.
 
 The plans are read again when one is switched or the schedule or the quiet hours change. If they cannot be loaded, **Retry** tries again.
 

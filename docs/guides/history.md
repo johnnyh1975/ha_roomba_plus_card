@@ -30,7 +30,7 @@ If the history can't be loaded, the card says so and offers **Retry**; days it a
 
 <img src="../images/history-day.png" alt="Wednesday, December 16: 8:30 AM stuck, 18 min, 14 m², Kitchen 52 %, Hallway 90 %, buttons Why?, Route and Map; 10:00 AM completed, 26 min, 25 m², Kitchen 93 %, buttons Route and Map" width="388">
 
-Tap a day for its missions: when, the result, how long, the area, and the rooms with how much of each was covered; dirt detections with `show_dirt_events`. A mission the robot ended because its battery ran low says *ended on low battery* (Classic, with Roomba+ 4.9 or later). **Details** has the Wi-Fi signal along the way and, where the coverage is only an estimate, how well the map matched. On a Classic robot with an iRobot account the rooms come from iRobot some minutes after the mission; the card adds them when they are in.
+Tap a day for its missions (× or Esc closes it again): when, the result, how long, the area, and the rooms with how much of each was covered; dirt detections with `show_dirt_events`. A mission the robot ended because its battery ran low says *ended on low battery* (Classic, with Roomba+ 4.9 or later). **Details** has the Wi-Fi signal along the way and, where the coverage is only an estimate, how well the map matched. On a Classic robot with an iRobot account the rooms come from iRobot some minutes after the mission; the card adds them when they are in.
 
 ## Why?, Route and Map
 

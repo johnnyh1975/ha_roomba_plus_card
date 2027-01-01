@@ -2,7 +2,7 @@
  * care-zone.ts — v3.3: the Care tab on the integration's maintenance model.
  *
  *   To do     due and overdue entries, each with what to do about it (M1)
- *   Parts     every part to replace, always shown (M3)
+ *   Parts     the other parts to replace (M3)
  *   Care      cleaning on a calendar, and the checks a robot error asks for
  *   Station   its state and buttons, locked while it cannot take them (M4)
  *
@@ -23,6 +23,7 @@ import { formatState, timeSince, isMetricSystem } from '../utils.js';
 import { PHASE, STATION_PHASES } from '../slugs.js';
 import { primeDockRole, statusRole } from '../robot-model.js';
 import { icon } from '../icons.js';
+import { switchFace } from '../switch.js';
 import {
   MaintItem, MaintLevel, todoItems, partItems, taskItems, itemTitle, partName,
   doneAction, remainingText, fallbackWearRate, dueText, levelWord, isSnoozed, careRemindersOn,
@@ -50,6 +51,8 @@ export interface CareProps {
 }
 
 export const doneKey = (id: string) => `maint-done:${id}`;
+/** Where an entry stands, in To do or below (the focus goes there once its button is gone). */
+export const maintItemSelector = (id: string) => `[data-maint-item="${id.replace(/["\\]/g, '\\$&')}"]`;
 export const snoozeKey = (id: string) => `maint-snooze:${id}`;
 
 const LEVEL_VAR: Record<MaintLevel, string> = {
@@ -69,6 +72,14 @@ function shortDate(iso: string, lang: string, timeZone?: string): string {
   }
 }
 
+const cloudNoteId = (item: MaintItem) => `rpc-care-cloud-${item.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+
+/** v3.7: what the second tap does beyond this home — said before it, and for
+ *  a finger too, not in a tooltip. */
+const cloudNote = (item: MaintItem, lang: string): TemplateResult | typeof nothing =>
+  item.done === 'cloud' || item.done === 'both'
+    ? html`<div class="rpc-care-sub rpc-care-cloud" id=${cloudNoteId(item)} role="status">${t(lang, 'care.cloudNote')}</div>` : nothing;
+
 /** The buttons of an entry: done (armed by the first tap), later, guides.
  *  Each says which entry it is for (a screen reader hears the buttons of
  *  several entries in a row). "Later" opens two buttons — 1 day, 1 week —
@@ -83,14 +94,14 @@ function actions(p: CareProps, item: MaintItem, withLater: boolean): TemplateRes
   const doneLabel = act === 'replace'
     ? t(lang, armed ? 'care.confirmReplace' : 'care.doneReplace')
     : t(lang, armed ? 'care.confirmClean' : 'care.doneClean');
-  const cloud = item.done === 'cloud' || item.done === 'both';
+  const note = armed ? cloudNote(item, lang) : nothing;
   const laterOpen = p.laterOpen === item.id;
   const snoozing = p.pending(snoozeKey(item.id));
   return html`<div class="rpc-care-actions">
     ${act ? html`<button class="rpc-btn rpc-btn-quiet rpc-care-done${armed ? ' rpc-care-done--armed' : ''}${busy ? ' rpc-btn-loading' : ''}"
         data-maint-done=${item.id} data-maint-action=${act} ?disabled=${busy}
-        aria-label=${`${doneLabel} — ${title}`}
-        title=${cloud ? t(lang, 'care.cloudNote') : nothing} aria-live="polite">${doneLabel}</button>` : nothing}
+        aria-label=${`${doneLabel} — ${title}`} aria-describedby=${note === nothing ? nothing : cloudNoteId(item)}
+        aria-live="polite">${doneLabel}</button>` : nothing}
     ${withLater ? html`<button class="rpc-btn rpc-btn-quiet rpc-care-later" data-maint-later=${item.id}
         aria-expanded=${laterOpen ? 'true' : 'false'} aria-label=${`${t(lang, 'care.later')} — ${title}`}
         ?disabled=${snoozing}>${t(lang, 'care.later')}</button>
@@ -100,6 +111,7 @@ function actions(p: CareProps, item: MaintItem, withLater: boolean): TemplateRes
           >${t(lang, days === 1 ? 'care.later1d' : 'care.later7d')}</button>`)}` : nothing}` : nothing}
     ${item.guide_url ? html`<a class="rpc-care-link" href=${item.guide_url} target="_blank" rel="noopener noreferrer">${t(lang, 'care.guide')}</a>` : nothing}
     ${item.help_url ? html`<a class="rpc-care-link" href=${item.help_url} target="_blank" rel="noopener noreferrer">${t(lang, 'care.irobotHelp')}</a>` : nothing}
+    ${note}
   </div>`;
 }
 
@@ -123,12 +135,12 @@ export function renderCareTodo(p: CareProps): TemplateResult | typeof nothing {
       const because = item.error !== null ? t(lang, 'care.robotError', { code: item.error })
         : item.reason ? t(lang, 'care.robotAsks') : null;
       const when = dueText(item, lang, now);
-      return html`<div class="rpc-care-item rpc-care-item--${item.level}" data-maint-item=${item.id}>
+      return html`<div class="rpc-care-item rpc-care-item--${item.level}" data-maint-item=${item.id} tabindex="-1">
         <div class="rpc-care-item-head">
           <span class="rpc-care-title">${itemTitle(item, lang)}</span>
           ${levelMark(item.level, lang)}
         </div>
-        ${because || when ? html`<div class="rpc-care-sub">${[because, when].filter(Boolean).join(' · ')}</div>` : nothing}
+        ${because || when || item.last_done ? html`<div class="rpc-care-sub">${[because, when, lastText(item, lang, p.hass)].filter(Boolean).join(' · ')}</div>` : nothing}
         ${actions(p, item, item.action !== 'check' || !!p.checkSnooze)}
       </div>`;
     })}
@@ -137,51 +149,59 @@ export function renderCareTodo(p: CareProps): TemplateResult | typeof nothing {
 
 // ── Parts (M3) and care tasks ───────────────────────────────────────────────
 
+const lastText = (item: MaintItem, lang: string, hass: HomeAssistant): string | null => item.last_done
+  ? t(lang, item.action === 'replace' ? 'care.lastReplaced' : 'care.lastCleaned', { ago: timeSince(item.last_done, hass.language) })
+  : null;
+
+/** v3.7: an entry in To do is not listed a second time below. */
+const notInTodo = (p: CareProps, items: MaintItem[], now: number): MaintItem[] => {
+  const todo = new Set(todoItems(p.items, now).map(i => i.id));
+  return items.filter(i => !todo.has(i.id));
+};
+
 function itemRow(p: CareProps, item: MaintItem, now: number): TemplateResult {
   const { lang, hass } = p;
   const pct = item.used === null ? null : Math.round(Math.max(0, 1 - item.used) * 100);
   const snoozed = isSnoozed(item, now);
-  const toDo = item.level === 'due' || item.level === 'overdue';
-  // A due entry says since when (its buttons are in To do); others what is left.
-  const left = toDo ? dueText(item, lang, now)
-    : remainingText(item, lang, p.areaMetric ?? isMetricSystem(hass), !!p.hoursAsDays, p.hoursAsDays ? fallbackWearRate(p.items) : null);
-  const last = item.last_done
-    ? t(lang, item.action === 'replace' ? 'care.lastReplaced' : 'care.lastCleaned', { ago: timeSince(item.last_done, hass.language) })
-    : null;
+  const left = remainingText(item, lang, p.areaMetric ?? isMetricSystem(hass), !!p.hoursAsDays, p.hoursAsDays ? fallbackWearRate(p.items) : null);
+  const last = lastText(item, lang, hass);
   const sub = snoozed
     ? t(lang, 'care.snoozedUntil', { date: shortDate(item.snoozed_until!, hass.language || lang, hass.config?.time_zone) })
     : [left, last].filter(Boolean).join(' · ') || t(lang, 'care.neverDone');
   const name = item.action === 'replace' ? partName(item.part, lang) : itemTitle(item, lang);
   // Done early (a filter replaced before it is due), or done after all while
-  // put off: one quiet button on the line; the second tap still asks. A due
-  // entry that is not put off has its buttons in To do.
-  const act = toDo && !snoozed ? null : doneAction(item);
+  // put off: one quiet button on the line; the second tap still asks.
+  const act = doneAction(item);
   const armed = p.armed === item.id;
   const busy = p.pending(doneKey(item.id));
-  return html`<div class="rpc-care-row${snoozed ? ' rpc-care-row--snoozed' : ''}" data-maint-item=${item.id}>
+  const doneLabel = act === 'replace' ? t(lang, armed ? 'care.confirmReplace' : 'care.doneReplace')
+    : t(lang, armed ? 'care.confirmClean' : 'care.doneClean');
+  const note = armed && act ? cloudNote(item, lang) : nothing;
+  const pctText = pct === null ? '' : t(lang, 'care.pctLeft', { pct });
+  return html`<div class="rpc-care-row${snoozed ? ' rpc-care-row--snoozed' : ''}" data-maint-item=${item.id} tabindex="-1">
     <div class="rpc-care-row-head">
       <span class="rpc-care-name">${name}</span>
       ${item.level !== 'ok' ? levelMark(item.level, lang) : nothing}
-      ${pct !== null ? html`<span class="rpc-care-pct" style=${`color:${LEVEL_TEXT_VAR[item.level]}`}>${pct} %</span>` : nothing}
+      ${pct !== null ? html`<span class="rpc-care-pct" style=${`color:${LEVEL_TEXT_VAR[item.level]}`}>${pctText}</span>` : nothing}
     </div>
     ${pct !== null ? html`<div class="rpc-bar-track rpc-care-track" role="img"
-        aria-label=${`${name}: ${pct} %${item.level !== 'ok' ? `, ${levelWord(item.level, lang)}` : ''}`}>
+        aria-label=${`${name}: ${pctText}${item.level !== 'ok' ? `, ${levelWord(item.level, lang)}` : ''}`}>
         <div class="rpc-bar-fill" style=${`width:${pct}%;background:${LEVEL_VAR[item.level]}`}></div></div>` : nothing}
     <div class="rpc-care-row-foot">
       <span class="rpc-care-sub">${sub}</span>
       ${act ? html`<button class="rpc-care-mini${armed ? ' rpc-care-done--armed' : ''}${busy ? ' rpc-btn-loading' : ''}"
           data-maint-done=${item.id} data-maint-action=${act} ?disabled=${busy}
-          title=${item.done === 'cloud' || item.done === 'both' ? t(lang, 'care.cloudNote') : nothing}
-          aria-label=${`${act === 'replace' ? t(lang, armed ? 'care.confirmReplace' : 'care.doneReplace') : t(lang, armed ? 'care.confirmClean' : 'care.doneClean')} — ${name}`}
-          >${act === 'replace' ? t(lang, armed ? 'care.confirmReplace' : 'care.doneReplace') : t(lang, armed ? 'care.confirmClean' : 'care.doneClean')}</button>` : nothing}
+          aria-describedby=${note === nothing ? nothing : cloudNoteId(item)} aria-live="polite"
+          aria-label=${`${doneLabel} — ${name}`}>${doneLabel}</button>` : nothing}
     </div>
+    ${note}
   </div>`;
 }
 
 export function renderCareParts(p: CareProps): TemplateResult | typeof nothing {
-  const parts = partItems(p.items);
-  if (parts.length === 0) return nothing;
   const now = p.now ?? Date.now();
+  const parts = notInTodo(p, partItems(p.items), now);
+  if (parts.length === 0) return nothing;
   return html`<section class="rpc-care-parts" aria-labelledby="rpc-care-parts-h">
     <div class="rpc-zone-header" id="rpc-care-parts-h">${t(p.lang, 'care.parts')}</div>
     ${parts.map(i => itemRow(p, i, now))}
@@ -198,10 +218,11 @@ export function renderCareTasks(p: CareProps): TemplateResult | typeof nothing {
   // cleaning entry is the sign.
   const reminders = careRemindersOn(p.hass, p.n);
   const calendar = reminders ?? tasks.some(i => i.action === 'clean');
-  if (tasks.length === 0 && p.items.length === 0) return nothing;
+  const rows = notInTodo(p, tasks, now);
+  if (rows.length === 0 && (calendar || p.items.length === 0)) return nothing;
   return html`<section class="rpc-care-tasks" aria-labelledby="rpc-care-tasks-h">
     <div class="rpc-zone-header" id="rpc-care-tasks-h">${t(p.lang, 'care.tasks')}</div>
-    ${tasks.map(i => itemRow(p, i, now))}
+    ${rows.map(i => itemRow(p, i, now))}
     ${calendar ? nothing : html`<div class="rpc-care-sub rpc-care-tasks-off" role="note">${t(p.lang, 'care.tasksOff')}</div>`}
   </section>`;
 }
@@ -264,9 +285,9 @@ export function renderCareStation(p: CareProps): TemplateResult | typeof nothing
       ${line(dock.padWashId)}
       ${line(dock.padDryId)}
       ${dock.padDrySwitch ? html`<div class="rpc-setting-item">
-          <span class="rpc-setting-label">${t(lang, 'health.dockPadDrying')}</span>
-          <button class="rpc-setting-toggle${dryOn ? ' rpc-setting-on' : ''}" data-switch-entity=${dock.padDrySwitch}
-            aria-pressed=${String(dryOn)}>${dryOn ? '●' : '○'}</button></div>` : nothing}
+          <span class="rpc-setting-label" id="rpc-pad-drying">${t(lang, 'health.dockPadDrying')}</span>
+          <button class="rpc-setting-toggle${dryOn ? ' rpc-setting-on' : ''}" role="switch" data-switch-entity=${dock.padDrySwitch}
+            aria-checked=${dryOn ? 'true' : 'false'} aria-labelledby="rpc-pad-drying">${switchFace(dryOn, lang)}</button></div>` : nothing}
       ${dock.emptyBinButton || dock.washPadButton ? html`<div class="rpc-dock-actions">
           ${btn(dock.emptyBinButton, t(lang, 'health.dockEmptyBin'))}
           ${btn(dock.washPadButton, t(lang, 'health.dockWashPad'))}

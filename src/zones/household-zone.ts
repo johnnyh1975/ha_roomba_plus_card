@@ -58,13 +58,13 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
     const why = [r.maintenance_due ? t(lang, 'household.maintenanceDue') : '',
       r.health_trend === 'declining' ? t(lang, 'household.healthTrendDeclining') : ''].filter(Boolean).join('; ')
       || t(lang, 'household.needsAttention');
-    return html` <span class="rpc-household-attention" role="img" title=${why} aria-label=${why}>⚠</span>`;
+    return html`<span class="rpc-household-line rpc-household-attention">${icon('mdi:alert-circle-outline', '⚠')}${why}</span>`;
   };
   const totals = (r: HouseholdRobotSummary) => {
     const pct = Math.round(r.completion_pct);
     const kept = typeof r.battery_capacity_retention_pct === 'number'
       ? t(lang, 'household.batteryPct', { pct: Math.round(r.battery_capacity_retention_pct) }) : '';
-    return html`<span class="rpc-household-line rpc-household-meta"><span class=${pctClass(pct)}>${pct}%</span> · ${sum(r.missions, r.area_sqft, kept)}</span>`;
+    return html`<span class="rpc-household-line rpc-household-meta"><span class=${pctClass(pct)}>${t(lang, 'household.completedPct', { pct })}</span> · ${sum(r.missions, r.area_sqft, kept)}</span>`;
   };
 
   const robots = Array.isArray(data?.robots) ? data!.robots : [];
@@ -81,10 +81,11 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
     const last = lastRun(hass, n, null);
     return html`
       <button class="rpc-household-robot" data-household-robot=${id}>
-        <span class="rpc-household-line"><span class="rpc-household-name">${m.name}${attention(row)}</span>
+        <span class="rpc-household-line"><span class="rpc-household-name">${m.name}</span>
           ${m.battery ? html`<span class="rpc-battery${m.battery.low ? ' rpc-battery-low' : ''}">${icon(batteryMdi(m.battery.level, m.battery.charging), '🔋', 'rpc-battery-icon')}${m.battery.level} %</span>` : nothing}</span>
         <span class="rpc-household-line ${toneClass(m.tone)}">${m.sentence}</span>
         ${last ? html`<span class="rpc-household-line rpc-household-meta">${t(lang, 'history.lastRun')} · ${pastText(last.startedAt, hass.language, hass.config?.time_zone)}${missionTier(last.result) === 'success' ? nothing : html` · <span class="rpc-day-caution">${missionResultText(last.result, lang)}</span>`}</span>` : nothing}
+        ${attention(row)}
         ${row ? totals(row) : nothing}
       </button>`;
   });
@@ -102,13 +103,13 @@ export function renderHouseholdZone(p: HouseholdProps): TemplateResult {
         ? html`<div class="rpc-household-fleet-health rpc-household-fleet-ok">${t(lang, 'household.allHealthy', { count: fleet.robot_count })}</div>`
         : html`<div class="rpc-household-fleet-health rpc-household-fleet-warn">${t(lang, 'household.needAttentionList', { count: fleet.robots_needing_attention.length, total: fleet.robot_count, names: fleet.robots_needing_attention.join(', ') })}</div>`}
       ${rows}
-      ${others.map(r => html`<div class="rpc-household-robot"><span class="rpc-household-line"><span class="rpc-household-name">${r.name}${attention(r)}</span></span>${totals(r)}</div>`)}
+      ${others.map(r => html`<div class="rpc-household-robot"><span class="rpc-household-line"><span class="rpc-household-name">${r.name}</span></span>${attention(r)}${totals(r)}</div>`)}
       ${p.loading && !data ? renderSkeletonRows() : nothing}
       ${floors.length ? html`<div class="rpc-household-floors">${floors.map(f => html`
         <div class="rpc-household-floor"><span class="rpc-household-floor-label">${f.label}</span><span class="rpc-household-meta">${sum(f.missions, f.area_sqft)}</span></div>`)}</div>` : nothing}
       ${total && totalPct !== null ? html`<div class="rpc-household-combined">
         <span class="rpc-household-name">${t(lang, 'household.combined')}</span>
-        <span class=${pctClass(totalPct)}>${totalPct}%</span>
+        <span class=${pctClass(totalPct)}>${t(lang, 'household.completedPct', { pct: totalPct })}</span>
         <span class="rpc-household-meta">${sum(total.missions, total.area_sqft)}</span>
       </div>` : nothing}
     </div>`;
