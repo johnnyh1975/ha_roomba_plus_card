@@ -38,9 +38,19 @@ Tap a plan to open it: its **Time** and its **Days**, one button per weekday. **
 
 A **Classic** robot keeps one run a weekday. The card says so, and when the days you pick include one that another plan has — also a plan that is off — it names that day and its time before you save; the button then reads **Replace and save**, and that day moves to this plan. A Classic robot from the i, s and j series keeps on and off per plan: **Active** switches it here. On a **Prime** robot the plan's own switch in the list does that.
 
-On a Classic robot only the time, the days and on/off change here. Rooms a plan has from the iRobot app show in the list and stay as they are.
+On a Classic robot the time, the days and on/off change here, and on the i, s and j series the [rooms](#rooms-classic-i-s-and-j-series) too. A 900 series or older cleans the whole home with every plan.
 
 After saving or deleting, the card reads the plans again. When the robot stored something other than what you sent, the line above the plans says what it stored; when it has not confirmed the change yet — or still lists a deleted plan — it says that, and the list shows what the robot reports. *Saved* and *Deleted* go after a few seconds; the other lines stay until you open a plan again. A change the integration turns down stays open with its reason in your language.
+
+### Rooms (Classic i, s and j series)
+
+**Applies to:** i, s and j series, with Roomba+ 4.9.3 or later. With an older one, rooms a plan has from the iRobot app show in the list and stay as they are.
+
+<img src="../images/plan-edit-rooms.png" alt="A Classic plan opened in the Plan tab: time, days, Active on, and the rooms Kitchen and Hallway picked as 1 and 2 with the robot's other rooms beside them" width="420">
+
+Tap a room to add it or take it out; the numbers are the order the robot cleans them in. **Without rooms**, the plan cleans the whole home, and the editor says so. That works both ways: a whole-home plan takes rooms, and one whose last room you take out becomes a whole-home plan. A room that stays keeps its own passes and gentle mode.
+
+The rooms offered are those of the robot's active map. A plan with rooms on another map keeps the rooms it has, and the editor says that none can be added here.
 
 ### Rooms, how often, wetness and name (Prime)
 

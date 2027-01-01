@@ -18,6 +18,7 @@
  */
 import { HomeAssistant } from './types.js';
 import { robot } from './registry.js';
+import { zoneSelectId } from './entity-ids.js';
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type Weekday = typeof WEEKDAYS[number];
@@ -59,8 +60,12 @@ export interface PlanLimits {
   sameDayGapH?: number | null;
   /** A plan can be off and on (`classic_legacy`: no — a day is there or not). */
   enabled: boolean;
-  /** The card can change a plan's rooms (Prime). */
+  /** The card can change a plan's rooms: Prime, and the i, s and j series
+   *  from Roomba+ 4.9.3. */
   rooms: boolean;
+  /** A plan can go from rooms to the whole home and back (`classic_rooms`);
+   *  a Prime plan with rooms keeps one, and a whole-home one takes none. */
+  roomsOptional?: boolean;
   frequency: string[];
   name: boolean;
   padWetness: boolean;
@@ -146,9 +151,8 @@ function parseLimits(v: unknown, format: string | null): PlanLimits | null {
     onePerDay: o.one_per_day === true,
     sameDayGapH: typeof o.same_day_gap_h === 'number' && o.same_day_gap_h > 0 ? o.same_day_gap_h : null,
     enabled: o.enabled === true,
-    // From 4.9.3 Classic plans take rooms too, but the card knows only the
-    // rooms of a Prime plan: there a room taken out could not be put back.
-    rooms: o.rooms === true && format === 'prime',
+    rooms: o.rooms === true,
+    roomsOptional: o.rooms === true && format === 'classic_rooms',
     frequency: Array.isArray(o.frequency) ? o.frequency.filter((f): f is string => typeof f === 'string') : [],
     name: o.name === true,
     padWetness: o.pad_wetness === true,
@@ -463,12 +467,12 @@ const sameDays = (a: Weekday[], b: Weekday[]) => a.length === b.length && a.ever
 
 /** Whether the draft can be saved: a valid time, at least one day, and —
  *  for a plan that exists — a change. */
-export function draftReady(draft: PlanDraft): boolean {
+export function draftReady(draft: PlanDraft, limits: PlanLimits | null = null): boolean {
   if (!HHMM_ONLY.test(draft.time) || !draft.days.length) return false;
   const w = draft.was;
-  // A plan with rooms keeps at least one: Roomba+ does not turn a room
-  // plan into a whole-home one (schedule_whole_home_unsupported).
-  if (w && w.more.rooms.length > 0 && draft.more.rooms.length === 0) return false;
+  // A Prime plan with rooms keeps at least one: Roomba+ does not turn it
+  // into a whole-home one (schedule_whole_home_unsupported).
+  if (!limits?.roomsOptional && w && w.more.rooms.length > 0 && draft.more.rooms.length === 0) return false;
   return !w || w.time !== draft.time || !sameDays(w.days, draft.days) || w.enabled !== draft.enabled || !sameMore(w.more, draft.more);
 }
 
@@ -509,8 +513,9 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
   const L = set.limits;
   const m = draft.more;
   if (!w) {
-    // b4 (Z5): rooms, name, how often and wetness where the format has them
-    // (Prime); without rooms the new plan cleans what its template does.
+    // b4 (Z5): rooms, name, how often and wetness where the format has
+    // them. Without rooms a Prime plan cleans what its template does, a
+    // Classic one the whole home.
     const newRooms = L?.rooms && m.rooms.length ? m.rooms.map(roomRef) : undefined;
     const newName = L?.name && m.name.trim() ? m.name.trim() : undefined;
     const newFrequency = m.frequency && m.frequency !== 'weekly' && L?.frequency.includes(m.frequency) ? m.frequency : undefined;
@@ -530,7 +535,8 @@ export function saveCalls(set: PlanSet, draft: PlanDraft, vacuumId: string): Sch
     const newTime = w.time !== draft.time ? time : undefined;
     const replaceDay = replace || undefined;
     const newSameDay = newDays || newTime ? allowSameDay : undefined;
-    const newRooms = L?.rooms && m.rooms.length && !sameRooms(w.more.rooms, m.rooms) ? m.rooms.map(roomRef) : undefined;
+    // `rooms: []` is the whole home, where a plan can become one.
+    const newRooms = L?.rooms && (m.rooms.length || L.roomsOptional) && !sameRooms(w.more.rooms, m.rooms) ? m.rooms.map(roomRef) : undefined;
     const newName = L?.name && m.name.trim() && m.name.trim() !== w.more.name.trim() ? m.name.trim() : undefined;
     const newFrequency = L?.frequency.includes(m.frequency ?? '') && m.frequency !== w.more.frequency ? m.frequency : undefined;
     // The plan's wetness goes again with changed rooms where a room goes by
@@ -598,10 +604,22 @@ export function compareSaved(set: PlanSet, draft: PlanDraft, answer: SaveAnswer 
   return timeOk && daysOk ? { kind: 'ok' } : { kind: 'differs', time, days: days ?? [] };
 }
 
-/** b4 (Z5): the rooms and zones a Prime plan can clean — the robot's room
- *  list (`prime_zone_select`) with the map each is on (`segment_map`), and
- *  the map the robot is on (`robot_on_map`). Classic: none
- *  (`limits.rooms` false). */
+function classicRoomOptions(hass: HomeAssistant, n: string): { name: string; kind: 'room' | 'zone'; map: string | null; id: null }[] {
+  const id = zoneSelectId(hass, n);
+  const a = id ? hass.states[id]?.attributes ?? {} : {};
+  // `pmap_id` is the list's own map only on the account's select; the local
+  // one names there the map of the last command.
+  const map = a.source === 'cloud' && typeof a.pmap_id === 'string' && a.pmap_id ? a.pmap_id : null;
+  const types = a.segment_type && typeof a.segment_type === 'object' ? a.segment_type as Record<string, unknown> : {};
+  const names = Array.isArray(a.options) ? (a.options as unknown[]).filter((o): o is string => typeof o === 'string') : [];
+  return names.map(name => ({ name, kind: types[name] === 'zone' ? 'zone' as const : 'room' as const, map, id: null }));
+}
+
+/** b4 (Z5): the rooms and zones a plan can clean, from the robot's room
+ *  list. Prime (`prime_zone_select`): with the map each is on
+ *  (`segment_map`) and its id. Classic: the list the card cleans rooms
+ *  from, that of the active map, by name — Roomba+ looks a name up there
+ *  first. */
 export function planRoomOptions(hass: HomeAssistant, n: string): { options: { name: string; kind: 'room' | 'zone'; map: string | null; id: string | null }[]; mapCount: number | null } {
   const sel = robot(hass, n).st('select', 'prime_zone_select');
   // How many maps the robot has: the map select lists them after "follow
@@ -609,7 +627,8 @@ export function planRoomOptions(hass: HomeAssistant, n: string): { options: { na
   const mapSel = robot(hass, n).st('select', 'prime_map');
   const listed = Array.isArray(mapSel?.attributes?.options) ? (mapSel!.attributes.options as unknown[]).length - 1 : 0;
   const mapCount = mapSel && mapSel.state !== 'unavailable' && listed > 0 ? listed : null;
-  if (!sel || sel.state === 'unavailable') return { options: [], mapCount };
+  if (!sel) return { options: classicRoomOptions(hass, n), mapCount };
+  if (sel.state === 'unavailable') return { options: [], mapCount };
   const obj = (k: string): Record<string, unknown> => {
     const v = sel.attributes?.[k];
     return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};

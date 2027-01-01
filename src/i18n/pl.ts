@@ -409,6 +409,7 @@ export const pl: TranslationDict = {
   'plan.wholeHomeStays': 'nie można tu do niego dodać pomieszczeń',
   'plan.roomsInApp': 'Nie można tu dodać pomieszczeń do tego planu; jego własne można usunąć i dodać z powrotem.',
   'plan.keepOneRoom': 'Plan z pomieszczeniami zachowuje co najmniej jedno.',
+  'plan.noRoomsWholeHome': 'Bez pomieszczeń plan sprząta cały dom.',
   'plan.frequency': 'Jak często',
   'plan.name': 'Nazwa',
   'plan.namePlaceholder': 'Opcjonalnie',

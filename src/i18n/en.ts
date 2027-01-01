@@ -419,6 +419,7 @@ export const en = {
   'plan.wholeHomeStays': 'rooms can’t be added to it here',
   'plan.roomsInApp': 'Rooms can’t be added to this plan here — its own rooms can be taken out and put back.',
   'plan.keepOneRoom': 'A plan with rooms keeps at least one.',
+  'plan.noRoomsWholeHome': 'Without rooms, the plan cleans the whole home.',
   'plan.frequency': 'How often',
   'plan.name': 'Name',
   'plan.namePlaceholder': 'Optional',

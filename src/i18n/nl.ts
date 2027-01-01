@@ -405,6 +405,7 @@ export const nl: TranslationDict = {
   'plan.wholeHomeStays': 'hier kunnen geen ruimtes worden toegevoegd',
   'plan.roomsInApp': 'Hier kunnen geen ruimtes aan deze planning worden toegevoegd; de eigen ruimtes kun je eruit halen en terugzetten.',
   'plan.keepOneRoom': 'Een planning met ruimtes houdt er minstens één.',
+  'plan.noRoomsWholeHome': 'Zonder ruimtes reinigt de planning het hele huis.',
   'plan.frequency': 'Hoe vaak',
   'plan.name': 'Naam',
   'plan.namePlaceholder': 'Optioneel',

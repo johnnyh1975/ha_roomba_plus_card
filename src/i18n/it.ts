@@ -406,6 +406,7 @@ export const it: TranslationDict = {
   'plan.wholeHomeStays': 'qui non si possono aggiungere stanze',
   'plan.roomsInApp': 'Qui non si possono aggiungere stanze a questo piano; le sue stanze si possono togliere e rimettere.',
   'plan.keepOneRoom': 'Un piano con stanze ne mantiene almeno una.',
+  'plan.noRoomsWholeHome': 'Senza stanze, il piano pulisce tutta la casa.',
   'plan.frequency': 'Ogni quanto',
   'plan.name': 'Nome',
   'plan.namePlaceholder': 'Facoltativo',

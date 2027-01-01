@@ -406,6 +406,7 @@ export const pt: TranslationDict = {
   'plan.wholeHomeStays': 'não é possível adicionar-lhe divisões aqui',
   'plan.roomsInApp': 'Não é possível adicionar divisões a este plano aqui; as suas podem ser retiradas e repostas.',
   'plan.keepOneRoom': 'Um plano com divisões mantém pelo menos uma.',
+  'plan.noRoomsWholeHome': 'Sem divisões, o plano limpa a casa toda.',
   'plan.frequency': 'Com que frequência',
   'plan.name': 'Nome',
   'plan.namePlaceholder': 'Opcional',

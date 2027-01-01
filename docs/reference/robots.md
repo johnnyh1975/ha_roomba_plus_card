@@ -66,5 +66,7 @@ The card needs Roomba+ **4.5** — its maintenance model feeds the Care tab — 
 | 4.7 | The room map lies on your theme's card colour |
 | 4.8 | Prime runs mix rooms and zones, zones under their room; the robot and the coverage on the map for robots that are asked for their position; a 900's room map from its learned rooms; **Later** for a check the robot asked for, and Care knows whether cleaning reminders are on; **As set** 1× or 2× in the clean dialog; on Prime a suction for a run, picked on Roomba+'s select; the robot's error with its name in your language and, on Prime, what to do |
 | 4.9 | The plans as data — what each cleans and how often — and changing them in the Plan tab; whose robot a plan is; plan rooms by id on every floor; the suction and the Prime pad wetness with the start; a Classic mission marked when the robot ended it on a low battery; when a Classic robot takes a new mission again; a start that waits for the battery, with Cancel; smart scrub only where the robot can |
+| 4.9.1 | Two cleanings on one day on an i, s or j series robot, where they are three hours apart |
+| 4.9.3 | The rooms of a plan on an i, s or j series robot change in the Plan tab, and a new plan takes rooms |
 
 Home Assistant **2025.5** or later.

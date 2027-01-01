@@ -425,7 +425,7 @@ export class PlanController {
   async save(): Promise<void> {
     const set = this.set;
     const draft = this.draft;
-    if (!canEditPlans(set) || !draft || !draftReady(draft) || sameDay(set, draft).blocked) return;
+    if (!canEditPlans(set) || !draft || !draftReady(draft, set.limits) || sameDay(set, draft).blocked) return;
     const calls = saveCalls(set, draft, this.host.robotId);
     this.setNote(null);
     if (!calls.length) { this.draft = null; this.host.requestUpdate(); return; }

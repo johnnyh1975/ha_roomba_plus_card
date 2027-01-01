@@ -409,6 +409,7 @@ export const fr: TranslationDict = {
   'plan.wholeHomeStays': 'on ne peut pas y ajouter de pièces ici',
   'plan.roomsInApp': 'Impossible d’ajouter des pièces à ce planning ici ; ses propres pièces peuvent être retirées et remises.',
   'plan.keepOneRoom': 'Un planning avec des pièces en garde au moins une.',
+  'plan.noRoomsWholeHome': 'Sans pièces, le planning nettoie toute la maison.',
   'plan.frequency': 'Fréquence',
   'plan.name': 'Nom',
   'plan.namePlaceholder': 'Facultatif',
