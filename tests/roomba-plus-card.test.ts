@@ -196,7 +196,9 @@ describe('refused commands say why (C4, C16)', () => {
   });
 
   it('C16: a refused switch shows the reason', async () => {
-    const el = await mountCard({ entity: 'vacuum.a' }, refusing());
+    const hass = refusing();
+    hass.states['switch.a_edge_clean'] = st('on');
+    const el = await mountCard({ entity: 'vacuum.a' }, hass);
     const btn = document.createElement('button');
     btn.setAttribute('data-switch-entity', 'switch.a_edge_clean');
     el.dispatchClick('switch-entity', btn);
@@ -1183,7 +1185,8 @@ describe('Care counts in the header (3.3, M1)', () => {
       'sensor.a_maintenance_status': st('overdue', { items: ITEMS }),
     });
     hass.callWS = entryWS() as HomeAssistant['callWS'];
-    hass.callService = vi.fn().mockResolvedValue(undefined) as unknown as HomeAssistant['callService'];
+    const sent = vi.fn().mockResolvedValue(undefined);
+    hass.callService = sent as unknown as HomeAssistant['callService'];
     const el = await mountCard({ entity: 'vacuum.a', show_history: false, default_tab: 'health' }, hass);
     const later = el.shadowRoot!.querySelector<HTMLElement>('[data-maint-later="replace.filter"]')!;
     el.dispatchClick('maint-later', later);
@@ -1192,7 +1195,7 @@ describe('Care counts in the header (3.3, M1)', () => {
     expect(pick).not.toBeNull();
     el.dispatchClick('maint-snooze', pick);
     await flush();
-    expect(hass.callService).toHaveBeenCalledWith('roomba_plus', 'maintenance_snooze', { entity_id: 'vacuum.a', item: 'replace.filter', days: 7 }, undefined, false);
+    expect(sent).toHaveBeenCalledWith('roomba_plus', 'maintenance_snooze', { entity_id: 'vacuum.a', item: 'replace.filter', days: 7 }, undefined, false);
     expect(el.shadowRoot!.querySelector('[data-maint-snooze]')).toBeNull();
   });
 });
@@ -1339,6 +1342,7 @@ describe('Plan tab (v3.4)', () => {
   it('before Roomba+ 4.9 (no /schedules) the plans come from the calendar, the switch turns one off', async () => {
     const fetches: string[] = [];
     const hass = primeRobot(fetches, () => jsonResponse(null, 404));
+    const sent = hass.callService;
     const el = await mountCard({ entity: 'vacuum.a', default_tab: 'plan' }, hass);
     await flush(40);
     expect(fetches.some(u => u.startsWith('/api/calendars/calendar.a_schedule?'))).toBe(true);
@@ -1351,7 +1355,7 @@ describe('Plan tab (v3.4)', () => {
     b.setAttribute('data-switch-entity', 'switch.a_schedule_01abc');
     el.dispatchClick('switch-entity', b);
     await flush();
-    expect(hass.callService).toHaveBeenCalledWith('switch', 'turn_off', { entity_id: 'switch.a_schedule_01abc' }, undefined, false);
+    expect(sent).toHaveBeenCalledWith('switch', 'turn_off', { entity_id: 'switch.a_schedule_01abc' }, undefined, false);
   });
 
   it('with Roomba+ 4.9 the plans come from /schedules; a switched plan loads them again', async () => {

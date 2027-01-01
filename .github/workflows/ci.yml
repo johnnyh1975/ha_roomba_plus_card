@@ -98,9 +98,10 @@ jobs:
   # credentials) at `main` and at its newest `dev-*` beta branch, and checks
   # that every translation_key, action and action field the card uses still
   # exists (scripts/contract_check.py), and that every state slug the card
-  # compares against is still declared (tests/slugs.test.ts on a fixture
-  # refreshed from each branch). Runs weekly as well: the integration moves
-  # without the card's repo changing.
+  # compares against is still declared and every action the card sends is
+  # still taken (the tests below on fixtures refreshed from each branch).
+  # Runs weekly as well: the integration moves without the card's repo
+  # changing.
   contract:
     name: Integration contract
     runs-on: ubuntu-latest
@@ -133,13 +134,13 @@ jobs:
           DIRS="int-main"; [ -d int-beta ] && DIRS="$DIRS int-beta"
           python3 scripts/contract_check.py $DIRS
 
-      - name: State slugs (main)
+      - name: State slugs and action fields (main)
         run: |
           python3 scripts/update_contract.py int-main
-          npx vitest run tests/slugs.test.ts
+          npx vitest run tests/slugs.test.ts tests/service-contract.test.ts tests/two-robots.test.ts
 
-      - name: State slugs (beta)
+      - name: State slugs and action fields (beta)
         if: hashFiles('int-beta/custom_components/roomba_plus/manifest.json') != ''
         run: |
           python3 scripts/update_contract.py int-beta
-          npx vitest run tests/slugs.test.ts
+          npx vitest run tests/slugs.test.ts tests/service-contract.test.ts tests/two-robots.test.ts

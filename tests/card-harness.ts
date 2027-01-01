@@ -11,7 +11,13 @@
  * behaviour across async flows (loads, timers, service calls) where the DOM
  * alone does not show which robot a value belongs to.
  */
+import { afterEach, expect } from 'vitest';
 import type { HomeAssistant, CardConfig } from '../src/types';
+import { refusals, strict } from './strict-hass';
+
+// v3.7: an action Home Assistant would refuse fails the test, also where
+// the card catches the error.
+afterEach(() => { expect(refusals.splice(0), 'actions Home Assistant would refuse').toEqual([]); });
 
 let loaded = false;
 export async function loadCard(): Promise<void> {
@@ -28,7 +34,7 @@ export async function mountCard(config: Partial<CardConfig>, hass: HomeAssistant
   const el = document.createElement('roomba-plus-card') as CardEl;
   document.body.appendChild(el);
   el.setConfig({ type: 'custom:roomba-plus-card', ...config } as CardConfig);
-  el.hass = hass;
+  el.hass = strict(hass);
   await flush();
   return el;
 }

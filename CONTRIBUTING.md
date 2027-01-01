@@ -19,6 +19,20 @@ npm run docs:screenshots  # docs/images from the built card
 
 The card renders with [lit-html](https://lit.dev). Its texts are in `src/i18n/`, one file per language.
 
+### Recorded robots
+
+`tests/fixtures/homes/` holds what Roomba+ makes of its recordings of real robots: states, entities and REST answers, halfway through a run and after it. `tests/recorded-homes.test.ts` draws the card with each of them. Never edit these files; when the integration changes, write them again in a Python environment with what its own tests need:
+
+```bash
+pip install "pytest-homeassistant-custom-component==0.13.245" "pycares==4.11.0" \
+  aiohttp pillow hypothesis roombapy "roombapy-prime[map]==1.2.0"
+python scripts/update_homes.py ../ha_roomba_plus
+```
+
+The versions are in the integration's `.github/workflows/validate.yml`. A robot that is missing there is recorded in the integration first.
+
+In the tests, `mountCard` refuses every action that Home Assistant would refuse: one Roomba+ does not have, a field it does not take, an entity that does not exist (`tests/strict-hass.ts`).
+
 ## UX standard
 
 It holds for every tab, dialog, button, message and the docs. The [Roomba+ integration](https://github.com/johnnyh1975/ha_roomba_plus/blob/main/CONTRIBUTING.md#ux-standard) follows the same twelve rules under the same numbers, worded for its dialogs and entities.
