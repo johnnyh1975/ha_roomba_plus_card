@@ -98,6 +98,8 @@ In a sections view the card takes the full width (12 columns, at least 6).
 - **Only this card.** It shows the same room map, picks rooms in order, zooms and shows the robot's position and the coverage where the integration has them. Take the map card off the dashboard; nothing needs to be moved over, because the rooms come from the integration.
 - **Both.** The map card shows the map with its own tools. Set this card to `mode: companion`: its Map tab goes, the rest stays. **Choose …** opens the clean dialog with what the map card does not have: favorites, suggestions, options for one run, the checks before a start and the estimate. The two do not share a choice of rooms: what you tap on the map card is started there. **Choose …** in this mode needs version 3.6 of the card.
 
+<img src="../images/companion.png" alt="The card with mode: companion: the header with Start full clean and Choose …, and the tabs History, Care, Plan and ⚙, without a Map tab" width="420">
+
 ```yaml
 type: horizontal-stack
 cards:
