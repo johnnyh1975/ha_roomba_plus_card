@@ -1918,7 +1918,7 @@ describe('Plan tab (v3.4)', () => {
       click(el, 'plan-edit', 'data-plan-edit', 'mon,wed');
       el.plans.draft = { ...el.plans.draft, time: '09:00', days: ['mon'] };
       click(el, 'plan-save', 'data-plan-save');
-      await new Promise(r => setTimeout(r, 60));
+      await vi.waitFor(() => expect(calls).toHaveLength(2));
       await flush(40);
       expect(calls.map(c => c.service)).toEqual(['create_schedule', 'delete_schedule']);
       // The editor stayed open through the reload while the save ran …

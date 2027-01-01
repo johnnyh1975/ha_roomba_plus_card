@@ -67,4 +67,4 @@ export function mdiToEmoji(icon: unknown, fallback = ''): string {
 
 /** v3.0 A4: the card's own version (card diagnostics). Kept equal to
  *  package.json "version" by tests/const.test.ts. */
-export const CARD_VERSION = '3.6.0';
+export const CARD_VERSION = '3.7.0-b1';
