@@ -8,6 +8,12 @@ What you need to know, or do, when you update the card. Everything that changed 
 
 Update the card through HACS, then reload the browser (on a phone: close and reopen the app). A card that still looks old is cached; a second reload fixes it.
 
+## To 3.7
+
+**Nothing to configure.** Switches, the next run and the health score say **Unavailable** when the robot or Roomba+ cannot be asked, instead of Off, None planned or Calibrating.
+
+**Rooms in plans on the i, s and j series** can be changed in the **Plan** tab with Roomba+ 4.9.3 or later. → [Rooms](guides/plans.md#rooms-classic-i-s-and-j-series)
+
 ## To 3.6
 
 **Nothing to configure.** The map zooms: two fingers, the buttons below it, or Ctrl + wheel. One finger scrolls the page as before. → [Zoom](guides/map.md#zoom)
