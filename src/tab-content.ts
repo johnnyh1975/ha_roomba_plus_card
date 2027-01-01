@@ -58,6 +58,10 @@ export interface TabContentContext {
   mapWidthPx?: number;
   /** v3.6: the excerpt shown of each map. */
   zoomOf?: ZoomOf;
+  /** v3.7: the mark on a map whose text shows. */
+  mapTip?: string | null;
+  /** v3.7: the header names the next run. */
+  nextInHeader?: boolean;
 
   // health state
   openPopover: string | null;
@@ -108,7 +112,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
       // or no rooms yet).
       if (caps.hasRoomsMap) {
         const map = renderMapZone(hass, config, caps, robotName,
-          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers, widthPx: ctx.mapWidthPx, zoomOf: ctx.zoomOf });
+          { mapOrder: ctx.mapOrder, hazards: ctx.hazards, hiddenLayers: ctx.hiddenMapLayers, widthPx: ctx.mapWidthPx, zoomOf: ctx.zoomOf, mapTip: ctx.mapTip });
         // A Classic map not yet matched to the robot's pose cannot carry
         // the heatmap and pins (different frames); 2.5 showed them, so the
         // coverage view follows below the rooms map until alignment.
@@ -128,7 +132,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
           // since no separate Map tab exists there. Standalone forces 'calendar'
           // AND suppresses the toggle, since Coverage has its own Map tab.
           historyTab: config.mode === 'companion' ? ctx.historyTab : 'calendar',
-          hazards: ctx.hazards, zoomOf: ctx.zoomOf,
+          hazards: ctx.hazards, zoomOf: ctx.zoomOf, mapTip: ctx.mapTip,
           suppressSubTabToggle: config.mode !== 'companion' },
         isMetric);
 
@@ -166,7 +170,7 @@ export function renderTabContent(tab: TabId | null, ctx: TabContentContext): Tem
         robotLabel: ctx.plan?.robotLabel ?? '', pending: ctx.plan?.pending ?? (() => false),
         slow: ctx.plan?.slow, draft: ctx.plan?.draft ?? null, deleteArmed: ctx.plan?.deleteArmed ?? false,
         note: ctx.plan?.note ?? null, writeError: ctx.plan?.writeError ?? null, severalPrime: ctx.plan?.severalPrime ?? false,
-        quietDraft: ctx.plan?.quietDraft ?? null,
+        quietDraft: ctx.plan?.quietDraft ?? null, nextInHeader: ctx.nextInHeader,
         planRooms: ctx.plan?.planRooms ?? [], mapCount: ctx.plan?.mapCount ?? null, wetnessLevels: ctx.plan?.wetnessLevels ?? 0 });
     }
 
@@ -194,7 +198,7 @@ function coverageView(ctx: TabContentContext): TemplateResult {
       openDay: ctx.openDay, dayMissions: ctx.dayMissions, openDaySummary: ctx.openDaySummary,
       openExplain: ctx.openExplain, openReplay: ctx.openReplay, openMissionMap: ctx.openMissionMap,
       lifetimeExpanded: ctx.lifetimeExpanded,
-      historyTab: 'coverage', hazards: ctx.hazards, zoomOf: ctx.zoomOf,
+      historyTab: 'coverage', hazards: ctx.hazards, zoomOf: ctx.zoomOf, mapTip: ctx.mapTip,
       mapSelectedRooms: ctx.mapOrder,
       suppressSubTabToggle: true,
       isMapContext: true,

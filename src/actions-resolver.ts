@@ -38,7 +38,7 @@ export type ClickActionKey =
   | 'fav-entity'
   | 'fav-id'
   | 'press-entity'
-  | 'map-layer' | 'map-zoom'
+  | 'map-layer' | 'map-zoom' | 'map-tip'
   | 'diag-toggle'
   | 'diag-copy'
   | 'plan-retry'
@@ -106,6 +106,7 @@ export const CLICK_PRIORITY: ReadonlyArray<readonly [string, ClickActionKey]> = 
   ['[data-fav-id]', 'fav-id'],     // v3.0 B4 — roomba_plus.run_favorite
   ['[data-press-entity]', 'press-entity'], // v3.0 — Prime dock buttons (button.press)
   ['[data-map-layer]', 'map-layer'],       // v3.0 C — Map tab layer chips
+  ['[data-map-tip]', 'map-tip'],           // v3.7 — a mark on a map: what it means
   ['[data-map-zoom]', 'map-zoom'],         // v3.6 — the zoom buttons under a map
   ['[data-diag-toggle]', 'diag-toggle'],   // v3.0 A4 — card diagnostics
   ['[data-diag-copy]', 'diag-copy'],

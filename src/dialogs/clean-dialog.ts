@@ -147,16 +147,20 @@ const badge = (n: number | null): TemplateResult =>
 
 function segmentRow(seg: Segment, n: number | null, { lang, areaMetric }: CleanDialogProps): TemplateResult {
   const picked = n !== null;
-  const area = seg.areaM2 !== null ? html`<span class="rpc-clean-area">${areaTextM2(seg.areaM2, areaMetric, lang)}</span>` : nothing;
+  const areaSaid = seg.areaM2 !== null ? areaTextM2(seg.areaM2, areaMetric, lang) : '';
+  const area = areaSaid ? html`<span class="rpc-clean-area">${areaSaid}</span>` : nothing;
+  const name = `${seg.kind === 'zone' && seg.parent ? `${t(lang, 'clean.zonePrefix')} ` : ''}${seg.name}`;
+  // v3.7: the label says all the row shows.
+  const said = [name, areaSaid].filter(Boolean).join(', ');
   const glyph = seg.icon ? mdiToEmoji(seg.icon, '') : '';
   return html`
     <li class="rpc-clean-row${seg.kind === 'zone' && seg.parent ? ' rpc-clean-row--sub' : ''}">
       <button class="rpc-clean-seg${picked ? ' rpc-clean-seg--on' : ''}" data-clean-seg=${seg.key}
               aria-pressed=${picked ? 'true' : 'false'}
-              aria-label=${picked ? t(lang, 'clean.segPicked', { name: seg.name, n: n! }) : seg.name}>
+              aria-label=${picked ? t(lang, 'clean.segPicked', { name: said, n: n! }) : said}>
         ${badge(n)}
         ${seg.icon ? icon(seg.icon, glyph || '•', 'rpc-clean-icon') : nothing}
-        <span class="rpc-clean-name">${seg.kind === 'zone' && seg.parent ? `${t(lang, 'clean.zonePrefix')} ` : ''}${seg.name}</span>
+        <span class="rpc-clean-name">${name}</span>
         ${area}
       </button>
     </li>`;
@@ -196,9 +200,9 @@ function roomsTab(p: CleanDialogProps, picked: Picked[]): TemplateResult {
         </ol>
         <span class="rpc-clean-moves">
         <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="-1" aria-label=${t(lang, 'clean.moveUp')}
-          ?disabled=${!draft.focus || draft.picked.indexOf(draft.focus) <= 0}>${icon('mdi:arrow-up', '↑')}</button>
+          aria-disabled=${!draft.focus || draft.picked.indexOf(draft.focus) <= 0 ? 'true' : nothing}>${icon('mdi:arrow-up', '↑')}</button>
         <button class="rpc-btn rpc-btn-quiet rpc-clean-move" data-clean-move="1" aria-label=${t(lang, 'clean.moveDown')}
-          ?disabled=${!draft.focus || draft.picked.indexOf(draft.focus) >= draft.picked.length - 1}>${icon('mdi:arrow-down', '↓')}</button>
+          aria-disabled=${!draft.focus || draft.picked.indexOf(draft.focus) >= draft.picked.length - 1 ? 'true' : nothing}>${icon('mdi:arrow-down', '↓')}</button>
         </span>
       </div>` : nothing}
     ${optionsBlock(p)}`;
@@ -275,7 +279,7 @@ function suggestionsTab(p: CleanDialogProps): TemplateResult {
       <div class="rpc-clean-suggestion-text">${overdue.length ? overdue.join(', ') : t(lang, 'health.allRoomsInRhythm')}</div>
       ${overdue.length ? html`
         <button class="rpc-btn${busy('overdue-clean') ? ' rpc-btn-loading' : ''}" data-reset="overdue-clean" data-service="clean_overdue_rooms"
-          ?disabled=${ops.pending('reset:overdue-clean')} aria-busy=${busy('overdue-clean') ? 'true' : 'false'}>${t(lang, 'health.cleanOverdueBtn')}</button>
+          ?disabled=${ops.pending('reset:overdue-clean')} aria-busy=${busy('overdue-clean') ? 'true' : 'false'}>${startLabel(overdue, lang)}</button>
         <button class="rpc-btn rpc-btn-quiet" data-clean-take="overdue">${t(lang, 'clean.takeOver')}</button>` : nothing}
     </div>
     <div class="rpc-clean-suggestion">

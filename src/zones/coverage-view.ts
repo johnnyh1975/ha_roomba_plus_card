@@ -14,6 +14,7 @@ import { imageUrl, timeSince, roomLabelText } from '../utils.js';
 import { mapImageId, zoneSelectMapAttr } from '../entity-ids.js';
 import { roomIcon } from '../icons.js';
 import { t, WEEKDAY_LABELS } from '../i18n/index.js';
+import { MapTips, FURNITURE } from './map-tip.js';
 import { ZoomOf, noZoom, zoomButtons, zoomContent, zoomHint } from './zoom-frame.js';
 
 type Part = TemplateResult | typeof nothing;
@@ -69,6 +70,8 @@ export interface CoverageViewProps {
   selected?: ReadonlyMap<string, number>;
   /** v3.6: the excerpt shown (absent: the whole map). */
   zoomOf?: ZoomOf;
+  /** v3.7: the mark whose text shows under the map. */
+  mapTip?: string | null;
 }
 
 /** The coverage picture is one map, whatever rooms lie on it. */
@@ -119,18 +122,22 @@ export function renderCoverageView(p: CoverageViewProps): TemplateResult {
     && h.stuck_count >= 3 && h.stuck_count < 8 && h.dominant_weekday == null);
 
   const view = (p.zoomOf ?? noZoom)(COVERAGE_MAP);
+  const tips = new MapTips(COVERAGE_MAP, p.mapTip);
+  const overlays = caps.hasAlignment && extent ? renderOverlays(p, extent, tips) : nothing;
+  const pinMarks = pins.map((h, i) => {
+    const pos = coverageToImagePct(extent!, h.x_mm, h.y_mm);
+    return tips.mark(`pin${i}`, buildPinTip(h, lang), `rpc-hazard-pin rpc-pin-${String(h.source)}`, `left:${pos.left};top:${pos.top}`, pinIcon(h.source));
+  });
+  const access = roomAccessTips(hass, caps, n, lang);
   return html`
     <div class="rpc-coverage-panel">
       <div class="rpc-coverage-image-wrap${view.z > 1 ? ' rpc-map-zoomed' : ''}" style=${frame.wrap} data-map-frame=${COVERAGE_MAP}>${zoomContent(view, html`
         <img class="rpc-coverage-img" style=${frame.img} src=${entityPic} alt=${t(lang, 'history.coverageMapAlt')} />
-        ${caps.hasAlignment && extent ? renderOverlays(p, extent) : nothing}
-        ${pins.map(h => {
-          const pos = coverageToImagePct(extent!, h.x_mm, h.y_mm);
-          const tip = buildPinTip(h, lang);
-          return html`<div class="rpc-hazard-pin rpc-pin-${String(h.source)}" style="left:${pos.left};top:${pos.top}" title=${tip} aria-label=${tip}>${pinIcon(h.source)}</div>`;
-        })}`)}
+        ${overlays}
+        ${pinMarks}`)}
       </div>
       <div class="rpc-map-controls">${zoomButtons(COVERAGE_MAP, view, lang)}</div>
+      ${tips.line(overlays === nothing ? [] : [...(p.selected?.keys() ?? [])].flatMap(r => access[r] ?? []))}
       ${zoomHint(view, lang)}
       ${extent === null ? html`<div class="rpc-coverage-note">${t(lang, 'history.spatialOverlayUnavailable')}</div>` : nothing}
       <div class="rpc-coverage-legend">
@@ -157,7 +164,7 @@ type MapZone = { type: 'observed'; x: number; y: number } | { type: 'keepout'; p
  * pictures do not share a frame (v2.5.0 F11), so that entity's
  * calibration_points cannot place anything here.
  */
-function renderOverlays(p: CoverageViewProps, extent: CoverageExtent): TemplateResult {
+function renderOverlays(p: CoverageViewProps, extent: CoverageExtent, tips: MapTips): TemplateResult {
   const { hass, config, caps, n, lang, isMetric, selected } = p;
   const mapId = mapImageId(hass, n);
   const mapAttrs = (mapId ? hass.states[mapId]?.attributes : undefined) ?? {};
@@ -193,11 +200,16 @@ function renderOverlays(p: CoverageViewProps, extent: CoverageExtent): TemplateR
     </svg>
     ${(config.map_room_labels ?? 'full') === 'none' ? nothing : rooms.filter(r => inFrame(r.x, r.y)).map(r => {
       const pos = pct(r.x, r.y);
-      const tip = accessTips[r.name] || nothing;
-      if (!selectable) return html`<div class="rpc-room-label rpc-room-label--static" style="left:${pos.left};top:${pos.top}"
-        title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric, lang)}</div>`;
-      return html`<div class="rpc-room-label${selected?.has(r.name) ? ' rpc-room-label--selected' : ''}" style="left:${pos.left};top:${pos.top}"
-        data-room-label=${r.name} title=${tip} aria-label=${tip}>${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric, lang)}</div>`;
+      const tip = accessTips[r.name];
+      const style = `left:${pos.left};top:${pos.top}`;
+      const text = html`${roomIcon(r.icon)} ${roomLabelText(r.name, areas[r.name], config, isMetric, lang)}`;
+      if (!selectable) {
+        return tip ? tips.mark(`room-${r.room_id}`, tip, 'rpc-room-label rpc-room-label--static', style, text)
+          : html`<div class="rpc-room-label rpc-room-label--static" style=${style}>${text}</div>`;
+      }
+      const sel = !!selected?.has(r.name);
+      return html`<button class="rpc-room-label${sel ? ' rpc-room-label--selected' : ''}" style=${style}
+        data-room-label=${r.name} aria-pressed=${sel ? 'true' : 'false'} title=${tip ?? nothing}>${text}</button>`;
     })}`;
 
   // v2.3.0 ZONE-OVERLAY — observed-obstacle circles and keep-out polygons.
@@ -218,15 +230,15 @@ function renderOverlays(p: CoverageViewProps, extent: CoverageExtent): TemplateR
     { x_mm: number; y_mm: number }[]).filter(c => inFrame(c.x_mm, c.y_mm)) : [];
 
   return html`${roomLayer}${zoneLayer}
-    ${doors.map(m => {
+    ${doors.map((m, i) => {
       const pos = pct(m.cx, m.cy);
       const tip = t(lang, 'history.doorMarkerSeen', { label: m.label, count: m.mission_count });
-      return html`<div class="rpc-door-marker" style="left:${pos.left};top:${pos.top}" title=${tip} aria-label=${tip}>🚪</div>`;
+      return tips.mark(`door${i}`, tip, 'rpc-door-marker', `left:${pos.left};top:${pos.top}`, '🚪');
     })}
-    ${furniture.map(c => {
+    ${furniture.map((c, i) => {
       const pos = pct(c.x_mm, c.y_mm);
       const tip = t(lang, 'history.possibleFurnitureChange');
-      return html`<div class="rpc-furniture-shadow" style="left:${pos.left};top:${pos.top}" title=${tip} aria-label=${tip}></div>`;
+      return tips.mark(`furniture${i}`, tip, 'rpc-furniture-mark', `left:${pos.left};top:${pos.top}`, FURNITURE);
     })}`;
 }
 

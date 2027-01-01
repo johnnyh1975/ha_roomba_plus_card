@@ -73,9 +73,9 @@ Your favorites from the iRobot app, and **Repeat last** where the robot has it. 
 
 **Applies to:** Classic Smart Map robots with the iRobot cloud (the integration's rooms-overdue sensor).
 
-<img src="../images/dialog-suggestions.png" alt="The Suggestions tab: overdue rooms Bathroom and Hallway with Clean overdue and Choose these rooms; Dirtier than usual with Auto-clean dirty rooms" width="420">
+<img src="../images/dialog-suggestions.png" alt="The Suggestions tab: overdue rooms Bathroom and Hallway with Clean Bathroom, Hallway and Choose these rooms; Dirtier than usual with Auto-clean dirty rooms" width="420">
 
-- **Overdue rooms** — rooms cleaned less often than they usually are. **Clean overdue** lets the integration plan the route; **Choose these rooms** puts them into the Rooms tab in their order, to adjust before starting.
+- **Overdue rooms** — rooms cleaned less often than they usually are. **Clean Bathroom, Hallway** (the button names your overdue rooms) lets the integration plan the route; **Choose these rooms** puts them into the Rooms tab in their order, to adjust before starting.
 - **Dirtier than usual** — **Auto-clean dirty rooms** lets the integration pick the rooms that collect dirt faster than your home's average, or the whole home when none stands out. It asks for a second tap.
 
 ## After the start

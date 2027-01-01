@@ -70,6 +70,9 @@ export interface HeaderProps {
   /** v3.2 (R1, E1): the robot has rooms to choose from — "Choose…" opens
    *  the clean dialog beside "Whole home". */
   canChoose: boolean;
+  /** v3.7: the bar with the rooms picked on the map is in view — its button
+   *  is the main one then. */
+  picking?: boolean;
   /** v2.1.0: the robot shown (multi-robot); falls back to config.entity. */
   activeRobot?: string;
   ops: OpsView;
@@ -122,6 +125,8 @@ export interface HeaderModel {
   details: string[];
   /** At most two lines of context (where it cleans, last cleaned, next run). */
   context: string[];
+  /** v3.7: the next run is among them. */
+  nextShown: boolean;
   progressPct: number | null;
   /** v3.2 (R4): the room order of the run. */
   run: RunLine | null;
@@ -245,6 +250,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
   let tone: Tone;
   let sentence = '';
   let waitShown = false;
+  let nextText = '';
   // I34: a start with `min_battery` waits for the battery (`battery`) or,
   // once the battery covers it, for the robot (`ready`, Roomba+ 4.9.0rc4).
   const waitsWithBattery = ready.waitingStart?.waitingFor === 'battery' || ready.waitingStart?.waitingFor === 'ready';
@@ -424,7 +430,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
       if (last && !Number.isNaN(new Date(last).getTime())) context.push(t(lang, 'header.lastMission', { time: timeSince(last, locale) }));
     }
     const next = nextRun(hass, n, locale);
-    if (next) context.push(t(lang, 'header.nextRun', { time: next }));
+    if (next) { nextText = t(lang, 'header.nextRun', { time: next }); context.push(nextText); }
     if (caps.hasDemandBlocked && R.st('binary_sensor', 'demand_clean_blocked')?.state === 'on') {
       details.push(t(lang, 'header.demandBlocked'));
     }
@@ -510,6 +516,7 @@ export function headerModel(props: HeaderProps): HeaderModel {
     sentence,
     details: details.filter(Boolean),
     context: context.slice(0, 2),
+    nextShown: nextText !== '' && context.slice(0, 2).includes(nextText),
     progressPct,
     run,
     skip,
@@ -620,7 +627,7 @@ function headerActions(a: {
   if (rank === 'offline') return [];
   if (vacState === 'returning') return cancelWait;
   const demandBlocked = caps.hasDemandBlocked && robot(hass, props.robotName).st('binary_sensor', 'demand_clean_blocked')?.state === 'on';
-  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', !a.waiting)];
+  const out = [act('start', demandBlocked ? 'header.startAnyway' : 'header.startFullClean', 'mdi:play', '▶', !a.waiting && !props.picking)];
   // I34: a waiting start is cancelled with Roomba+'s own action;
   // vacuum.stop and return_to_base leave it waiting.
   if (a.waiting) out.unshift(act('cancel-waiting', 'header.cancelWaiting', 'mdi:close', '✕', true));
@@ -642,8 +649,7 @@ const TONE_MDI: Record<Tone, [string, string]> = {
 };
 
 /** The header as a lit-html template. */
-export function renderHeader(props: HeaderProps): TemplateResult {
-  const m = headerModel(props);
+export function renderHeader(props: HeaderProps, m: HeaderModel = headerModel(props)): TemplateResult {
   const lang = resolveLang(props.hass.language);
   const { ops } = props;
   const anyPending = ops.anyPending(HEADER_OPS);
@@ -670,7 +676,7 @@ export function renderHeader(props: HeaderProps): TemplateResult {
         <span class="rpc-state-label">${m.sentence}</span>
       </div>
       ${m.details.map(d => html`<div class="rpc-state-detail">${d}</div>`)}
-      ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+      ${m.progressPct !== null ? html`<div class="rpc-progress-track" role="progressbar" aria-label=${t(lang, 'header.progress')} aria-valuemin="0" aria-valuemax="100"
           aria-valuenow=${Math.round(m.progressPct)}><div class="rpc-progress-fill" style="width:${m.progressPct}%"></div></div>` : nothing}
       ${m.run ? renderRunLine(m.run, lang) : nothing}
       ${m.skip ? renderSkip(m.skip, props.skipArmed === m.skip.room, anyPending || !!props.skipLocked, ops.busy('skip-room'), lang) : nothing}

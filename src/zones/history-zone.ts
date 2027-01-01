@@ -41,6 +41,8 @@ export interface HistoryZoneState {
   mapSelectedRooms?: ReadonlyMap<string, number>;
   /** v3.6: the excerpt shown of the coverage view. */
   zoomOf?: ZoomOf;
+  /** v3.7: the mark on the map whose text shows. */
+  mapTip?: string | null;
   /** v2.0: suppresses the internal Calendar/Coverage sub-tab toggle. */
   suppressSubTabToggle?: boolean;
   /** v2.0.2: Map tab context — only the picture, its legend and "Updated X
@@ -99,7 +101,7 @@ export function renderHistoryZone(
       ${main ? html`<div class="rpc-zone-header">${t(lang, 'history.zoneHeaderDays', { days })}</div>${renderSummary(hass, caps, n, lang)}` : nothing}
       ${toggle}
       <div class="rpc-heatmap-wrap" data-heatmap>
-        ${coverage ? renderCoverageView({ hass, config, caps, n, lang, isMetric, hazards: state.hazards, selected: state.mapSelectedRooms, zoomOf: state.zoomOf })
+        ${coverage ? renderCoverageView({ hass, config, caps, n, lang, isMetric, hazards: state.hazards, selected: state.mapSelectedRooms, zoomOf: state.zoomOf, mapTip: state.mapTip })
           : renderCalendar(hass, caps, state, { days, unit: config.area_unit ?? 'auto', lang, today, everRan: !!last })}
       </div>
       ${state.suppressDetails ? nothing : renderProblemZone(hass, caps, n, lang)}

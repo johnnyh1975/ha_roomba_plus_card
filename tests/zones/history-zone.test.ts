@@ -1167,7 +1167,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasSmartZones: true }, n,
           { ...emptyState, historyTab: 'coverage' }, true,   // metric HA
         );
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
         expect(kitchenLabel).toContain('20.0 m²');
       });
 
@@ -1183,7 +1183,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasSmartZones: true }, n,
           { ...emptyState, historyTab: 'coverage' }, false,
         );
-        const hallwayLabel = html.match(/<div[^>]*data-room-label="Hallway"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? '';
+        const hallwayLabel = html.match(/<button[^>]*data-room-label="Hallway"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
         expect(hallwayLabel).not.toContain('m²');
         expect(hallwayLabel).toContain('Hallway');
       });
@@ -1214,7 +1214,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasSmartZones: true }, n,
           { ...emptyState, historyTab: 'coverage' }, false,
         );
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
         // imperial HA (isMetric false): v3.0.1 follows area_unit like every other area
         expect(kitchenLabel).toContain('167 ft²');
       });
@@ -1240,7 +1240,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
     // hasRoomAccess cap flag (mirrors region_areas_m2's degrade-gracefully
     // pattern above, just from a different entity).
     describe('v2.4.0 ROOM-ACCESS: room-label tooltip', () => {
-      it('adds a title/aria-label tooltip when a room has an accessibility score', () => {
+      it('says it under the map for a picked room, and on hover, when a room has an accessibility score', () => {
         const html = renderHistoryZone(
           makeHass({
             [`image.${n}_coverage_map`]: coverageImageState,
@@ -1250,11 +1250,11 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
             }),
           }),
           baseConfig, { ...coverageCaps, hasAlignment: true, hasRoomAccess: true }, n,
-          { ...emptyState, historyTab: 'coverage' }, false,
+          { ...emptyState, historyTab: 'coverage', mapSelectedRooms: new Map([['Kitchen', 1]]) }, false,
         );
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
         expect(kitchenLabel).toContain('title="Kitchen — access 78/100 (limited by obstacle density)"');
-        expect(kitchenLabel).toContain('aria-label="Kitchen — access 78/100 (limited by obstacle density)"');
+        expect(html).toMatch(/rpc-map-tip"[^>]*>[\s\S]*?<div>Kitchen — access 78\/100 \(limited by obstacle density\)<\/div>/);
       });
 
       it.each([
@@ -1288,7 +1288,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasRoomAccess: true }, n,
           { ...emptyState, historyTab: 'coverage' }, false,
         );
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
         expect(kitchenLabel).toContain('title="Kitchen — access 95/100"');
         expect(kitchenLabel).not.toContain('limited by');
       });
@@ -1320,7 +1320,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasRoomAccess: false }, n,
           { ...emptyState, historyTab: 'coverage' }, false,
         );
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
         expect(kitchenLabel).not.toContain('title=');
         expect(html).not.toContain('access 78');
       });
@@ -1337,9 +1337,9 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasRoomAccess: true }, n,
           { ...emptyState, historyTab: 'coverage' }, false,
         );
-        const hallwayLabel = html.match(/<div[^>]*data-room-label="Hallway"[^>]*>/)?.[0] ?? '';
+        const hallwayLabel = html.match(/<button[^>]*data-room-label="Hallway"[^>]*>/)?.[0] ?? '';
         expect(hallwayLabel).not.toContain('title=');
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
         expect(kitchenLabel).toContain('title=');
       });
 
@@ -1361,7 +1361,7 @@ describe('renderHistoryZone() — F7 coverage panel', () => {
           baseConfig, { ...coverageCaps, hasAlignment: true, hasRoomAccess: true }, n,
           { ...emptyState, historyTab: 'coverage' }, false,
         );
-        const kitchenLabel = html.match(/<div[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
+        const kitchenLabel = html.match(/<button[^>]*data-room-label="Kitchen"[^>]*>/)?.[0] ?? '';
         expect(kitchenLabel).toContain('access 78/100');
         expect(html).not.toContain('state_class');
       });

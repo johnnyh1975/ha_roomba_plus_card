@@ -85,6 +85,18 @@ export class CleanController {
     this.update(d => draftToggle(d, key, segments, zonesWithRooms));
   }
 
+  /** v3.7: the button goes with the selection, so the focus goes to the
+   *  first room that was picked, in the dialog or on the map. */
+  private clearSelection(inDialog: boolean): void {
+    const first = this.draft.picked[0];
+    const name = this.segs().segments.find(s => s.key === first)?.name;
+    this.update(d => draftClear(d));
+    queueMicrotask(() => queueMicrotask(() => {
+      const all = [...this.host.root.querySelectorAll<HTMLElement>(inDialog ? 'dialog [data-clean-seg]' : '[data-room-label], [data-action="open-clean"]')];
+      (all.find(b => inDialog ? b.dataset.cleanSeg === first : b.dataset.roomLabel === name) ?? all[0])?.focus();
+    }));
+  }
+
   /** v3.2 (X2): a room one place earlier or later; focus stays on it. */
   move(key: string, dir: -1 | 1): void {
     this.update(d => draftMove(setFocus(d, key), dir));
@@ -121,7 +133,7 @@ export class CleanController {
       return true;
 
     case 'clean-clear':
-      this.update(d => draftClear(d));
+      this.clearSelection(!!el.closest('dialog'));
       return true;
 
     case 'clean-opt': {

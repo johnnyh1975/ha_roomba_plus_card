@@ -34,6 +34,7 @@ import { t } from '../i18n/index.js';
 import { robot } from '../registry.js';
 import { weekdayTime, clock, whenText } from '../utils.js';
 import { known, nextRunAt } from '../values.js';
+import { switchFace } from '../switch.js';
 import {
   Plan, PlanSet, PlanRow, PlanDraft, DraftRoom, Weekday, WEEKDAYS, schedulePause, planRows, rowKey,
   canEditPlans, sameDay, draftReady, QuietWindow,
@@ -142,6 +143,8 @@ export interface PlanProps {
   caps: RobotCapabilities;
   n: string;
   lang: string;
+  /** v3.7: the header names the next run; it is not said again here. */
+  nextInHeader?: boolean;
   set: PlanSet | null;
   loading: boolean;
   error: boolean;
@@ -237,11 +240,14 @@ function summary(props: PlanProps): TemplateResult {
     ? t(lang, byPresence ? 'plan.pausedPresence' : 'plan.paused')
     : next ? whenText(next.when, locale, next.timeZone, now) : t(lang, 'plan.noNext');
   const pending = props.pending('hold');
+  // v3.7: a next run the header names already is not said twice.
+  const said = !held && !!next && !!props.nextInHeader;
+  if (said && !holdSwitch) return html``;
   return html`<div class="rpc-plan-summary">
-    <div class="rpc-plan-next">
+    ${said ? nothing : html`<div class="rpc-plan-next">
       <div class="rpc-schedule-label">${t(lang, 'plan.nextRun')}</div>
       <div class="rpc-plan-next-when${held ? ' rpc-plan-held' : ''}" role="status">${line}</div>
-    </div>
+    </div>`}
     ${holdSwitch ? html`<div class="rpc-plan-master">
       <span class="rpc-setting-label" id="rpc-plan-master">${t(lang, 'plan.schedule')}</span>
       <button class="rpc-setting-toggle${held ? '' : ' rpc-setting-on'}" role="switch"
@@ -249,7 +255,7 @@ function summary(props: PlanProps): TemplateResult {
           aria-describedby=${byPresence ? 'rpc-plan-next-why' : nothing}
           ?disabled=${byPresence || pending || hass.states[holdSwitch]?.state === 'unavailable'}
           data-hold-action="toggle">
-        <span aria-hidden="true">${held ? '○' : '●'}</span> ${t(lang, held ? 'settings.off' : 'settings.on')}
+        ${switchFace(!held, lang)}
       </button>
     </div>` : nothing}
     ${byPresence ? html`<div class="rpc-plan-why" id="rpc-plan-next-why">${t(lang, 'schedule.holdTooltip')}</div>` : nothing}
@@ -271,10 +277,12 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
         ? t(lang, 'plan.ofRobot', { name: String(hass.states[p.robotEntity].attributes.friendly_name) })
         : t(lang, 'plan.otherRobot'))
     : '';
-  const what = [owner, whatText(p, lang, props.robotLabel), frequencyText(p, lang)].filter(Boolean).join(' · ');
   const labelId = `rpc-plan-${p.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
   const sw = p.switchId ? hass.states[p.switchId] : undefined;
   const on = sw ? sw.state === 'on' : p.enabled;
+  // v3.7: a plan that is off and has no switch here says so in a word.
+  const off = !sw && on === false ? t(lang, 'settings.off') : '';
+  const what = [off, owner, whatText(p, lang, props.robotLabel), frequencyText(p, lang)].filter(Boolean).join(' · ');
   const days = p.days.length ? daysText(p.days, lang, locale, props.firstWeekday) : '';
   const key = rowKey(p);
   const open = props.draft?.key === key;
@@ -299,7 +307,7 @@ function planRow(props: PlanProps, p: PlanRow, editable: boolean): TemplateResul
         ?disabled=${sw.state === 'unavailable' || props.pending(`switch:${p.switchId}`) || p.robot === 'other'}
         title=${p.robot === 'other' ? owner : nothing}
         data-switch-entity=${p.switchId!}>
-        <span aria-hidden="true">${on ? '●' : '○'}</span> ${t(lang, on ? 'settings.on' : 'settings.off')}
+        ${switchFace(!!on, lang)}
       </button>` : nothing}
   </div>
   ${open ? editor(props, p) : nothing}`;
@@ -442,7 +450,7 @@ function editor(props: PlanProps, row: PlanRow | null): TemplateResult {
       <button class="rpc-setting-toggle${draft.enabled ? ' rpc-setting-on' : ''}" role="switch"
           aria-checked=${draft.enabled ? 'true' : 'false'} aria-labelledby="rpc-plan-enabled-label"
           data-plan-enabled ?disabled=${busy}>
-        <span aria-hidden="true">${draft.enabled ? '●' : '○'}</span> ${t(lang, draft.enabled ? 'settings.on' : 'settings.off')}
+        ${switchFace(!!draft.enabled, lang)}
       </button>
     </div>` : nothing}
     ${moreFields(props, row, draft, isNew, busy)}
@@ -585,7 +593,7 @@ function quietHours(props: PlanProps): TemplateResult | typeof nothing {
       ${now === 'on' || now === 'off'
         ? html`<button class="rpc-setting-toggle${now === 'on' ? ' rpc-setting-on' : ''}" role="switch" aria-checked=${now === 'on' ? 'true' : 'false'}
             aria-labelledby="rpc-quiet-now" ?disabled=${props.pending(`switch:${nowId}`)} data-switch-entity=${nowId}>
-            <span aria-hidden="true">${now === 'on' ? '●' : '○'}</span> ${t(lang, now === 'on' ? 'settings.on' : 'settings.off')}</button>`
+            ${switchFace(now === 'on', lang)}</button>`
         // The robot does not report it: before the first tap nobody knows.
         : html`<button class="rpc-btn rpc-btn-quiet" ?disabled=${props.pending(`switch:${nowId}`)} data-switch-entity=${nowId}>${t(lang, 'plan.quietTurnOn')}</button>`}
     </div>` : nothing}

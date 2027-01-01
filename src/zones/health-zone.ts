@@ -230,21 +230,24 @@ function renderNavHealth(
 
   const factors: TemplateResult[] = [];
   if (panics !== null) {
-    factors.push(html`<div class="rpc-nav-factor" title="${t(lang, 'health.navPanicsTitle')}">
+    factors.push(html`<div class="rpc-nav-factor">
         <span class="rpc-nav-factor-label">${t(lang, 'health.navPanicsLabel')}</span>
         <span class="rpc-nav-factor-value">${panics}</span>
+        <span class="rpc-nav-factor-why">${t(lang, 'health.navPanicsTitle')}</span>
       </div>`);
   }
   if (landmarkQ !== null) {
-    factors.push(html`<div class="rpc-nav-factor" title="${t(lang, 'health.navLandmarkTitle')}">
+    factors.push(html`<div class="rpc-nav-factor">
         <span class="rpc-nav-factor-label">${t(lang, 'health.navLandmarkLabel')}</span>
         <span class="rpc-nav-factor-value">${landmarkQ}</span>
+        <span class="rpc-nav-factor-why">${t(lang, 'health.navLandmarkTitle')}</span>
       </div>`);
   }
   if (goodLmks !== null) {
-    factors.push(html`<div class="rpc-nav-factor" title="${t(lang, 'health.navGoodLandmarksTitle')}">
+    factors.push(html`<div class="rpc-nav-factor">
         <span class="rpc-nav-factor-label">${t(lang, 'health.navGoodLandmarksLabel')}</span>
         <span class="rpc-nav-factor-value">${goodLmks}</span>
+        <span class="rpc-nav-factor-why">${t(lang, 'health.navGoodLandmarksTitle')}</span>
       </div>`);
   }
 
