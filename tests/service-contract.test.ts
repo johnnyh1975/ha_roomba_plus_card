@@ -73,7 +73,7 @@ describe('service payloads match the integration (B6)', () => {
     opt.setAttribute('data-clean-opt', 'twoPass');
     opt.setAttribute('data-clean-val', 'true');
     el.dispatchClick('clean-opt', opt);
-    await el.runCleanRun();
+    await el.clean.start();
     const call = calls.find(c => c[1] === 'clean_room');
     expect(call?.[2]).toEqual({ entity_id: 'vacuum.roomba', room_name: ['Hall', 'Kitchen'], ordered: true, two_pass: true });
     checkAgainstIntegration(calls);
@@ -92,7 +92,7 @@ describe('service payloads match the integration (B6)', () => {
     const b = document.createElement('button');
     b.setAttribute('data-clean-seg', 'name:Carpet');
     el.dispatchClick('clean-seg', b);
-    await el.runCleanRun();
+    await el.clean.start();
     expect(calls.find(c => c[1] === 'clean_zone')?.[2]).toEqual({ entity_id: 'vacuum.roomba', zone_name: ['Carpet'] });
     checkAgainstIntegration(calls);
   });
@@ -115,7 +115,7 @@ describe('service payloads match the integration (B6)', () => {
       b.setAttribute('data-clean-seg', key);
       el.dispatchClick('clean-seg', b);
     }
-    await el.runCleanRun();
+    await el.clean.start();
     expect(calls.find(c => c[1] === 'clean_room')?.[2]).toEqual({ entity_id: 'vacuum.roomba', room_name: ['Carpet', 'Kitchen'], ordered: true });
     expect(calls.some(c => c[1] === 'clean_zone')).toBe(false);
     checkAgainstIntegration(calls);

@@ -179,10 +179,10 @@ describe('a start does what the dialog says', () => {
     await press('[data-clean-seg="name:Kitchen b"]');
     vi.advanceTimersByTime(500);
     await flush(40);
-    expect(el.plan?.totalSec).toBe(3600);
+    expect(el.clean.plan?.totalSec).toBe(3600);
     first.resolve({ total_sec: 60 });
     await flush(40);
-    expect(el.plan?.totalSec).toBe(3600);
+    expect(el.clean.plan?.totalSec).toBe(3600);
   });
 
   it('a room and a zone of a Prime robot are cleaned as rooms, not as zones', async () => {
@@ -220,7 +220,7 @@ describe('a plan too close to another on its day', () => {
   it('is not saved, also when Save is reached another way', async () => {
     const { el, q, calls } = await edit('14:00');
     expect((q('[data-plan-save]') as HTMLButtonElement).disabled).toBe(true);
-    await el.savePlan();
+    await el.plans.save();
     expect(calls).toEqual([]);
   });
 
@@ -238,7 +238,7 @@ describe('plans: what Roomba+ leaves open is not guessed', () => {
     const rest = (async (url: string) => !url.includes('/schedules') ? jsonResponse([])
       : ++asked === 1 ? first.promise : jsonResponse(plansOf('b'))) as HomeAssistant['fetchWithAuth'];
     const { el, q } = await household({ stay: true, rest, config: { default_tab: 'plan' } });
-    await el.reloadPlans();
+    await el.plans.reload();
     first.resolve(jsonResponse(plansOf('a')));
     await flush(40);
     expect(asked).toBe(2);

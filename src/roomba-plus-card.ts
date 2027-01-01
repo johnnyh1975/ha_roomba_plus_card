@@ -3,17 +3,12 @@
  * Spec: roomba_plus_card_spec.md + roomba_plus_card_wave_features.md (Wave A)
  */
 
-import { robot, robotIndex, RobotEntities } from './registry.js';
+import { robot } from './registry.js';
 import { html, nothing, render as litRender, TemplateResult } from 'lit-html';
 import { CardConfig, HomeAssistant, MissionRecord } from './types.js';
 import { detectCapabilities } from './capabilities.js';
 import { MissionApiClient, apiVersionSeen } from './mission-api.js';
-import {
-  parseSchedules, plansFromCalendar, planSwitchIds, comingWeek, PlanSet, CalendarEventLite,
-  PlanDraft, Weekday, WEEKDAYS, planRows, rowKey, draftFor, draftReady, canEditPlans, saveCalls, deleteCalls, planRoomOptions,
-  compareSaved, ScheduleCall, SaveAnswer, sameRooms, sameDay } from './schedules.js';
-import type { PlanNote } from './zones/plan-zone.js';
-import { quietReady } from './zones/plan-zone.js';
+import { planRoomOptions } from './schedules.js';
 import { isMetricSystem, localDateKey, formatState } from './utils.js';
 import { icon } from './icons.js';
 import { applyPrimarySurface } from './theme-contrast.js';
@@ -25,6 +20,9 @@ import { renderHouseholdZone } from './zones/household-zone.js';
 import type { OpenPanels, PanelPlace, RetryState } from './zones/mission-view.js';
 import { renderHeader, HEADER_OPS } from './header.js';
 import { Operations } from './operation.js';
+import { CleanController, type CleanHost } from './clean-controller.js';
+import { focusKey } from './focus-key.js';
+import { PlanController, type PlanHost } from './plan-controller.js';
 import { HistoryController } from './history-controller.js';
 import { Subscriptions } from './subscriptions.js';
 import { callService, describeServiceError } from './service.js';
@@ -39,19 +37,15 @@ import { diagnosticsData, diagnosticsMarkdown, renderDiagnostics } from './diagn
 import { isPureClickKey, clickReducer, ClickState, ClickPayload } from './click-reducers.js';
 import { t, resolveLang } from './i18n/index.js';
 import { planAction } from './action-plan.js';
-import { emptyDraft, started as draftStarted, toggle as draftToggle, confirmSwitch, cancelSwitch, move as draftMove, setFocus, clear as draftClear,
-  setOption, setTab, fromNames, pickedList, request as draftRequest, forRun, CleanDraft, DialogTab, RunOptions } from './clean-draft.js';
-import { renderCleanDialog, CLEAN_RUN_OP, PlanView, waitKept, precheck } from './dialogs/clean-dialog.js';
-import { segmentsRole, cleanOptionsRole, readinessRole, connectivityRole, batteryRole, CleanOptionsRole } from './robot-model.js';
+import { emptyDraft, pickedList } from './clean-draft.js';
+import { renderCleanDialog, precheck } from './dialogs/clean-dialog.js';
+import { cleanOptionsRole, readinessRole, connectivityRole } from './robot-model.js';
 import { favoriteList } from './favorites.js';
-import { callServiceWithResponse } from './service.js';
-import { roomsOverdueId } from './entity-ids.js';
 import { getMapView, setHiddenLayers, setMapZoom } from './map-view-store.js';
 import { attachZoom, panBy, zoomBy, zoomStyle, PAN_STEP, WHOLE_MAP, settle, ZoomView, ZOOM_STEP } from './map-zoom.js';
 import { rememberedView, rememberView, HOUSEHOLD_VIEW } from './view-memory.js';
-import { ActiveRoomRun, advanceActiveRoomRun, nextActiveRoomRunDeadline } from './active-room-run.js';
 import { relevantEntityIds, anyEntityChanged } from './relevant-entity-ids.js';
-import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, PRIME_MIXED_RUNS_FROM, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SKIP_ROOM_CERTAIN_FROM, SUCTION_PICK_FROM, SUCTION_WITH_START_FROM } from './version-check.js';
+import { checkMinimums, compareVersions, fetchIntegrationVersion, renderVersionNotice, VersionProblem, CHECK_SNOOZE_FROM, PRIME_SKIP_BUTTON_FROM, SKIP_ROOM_CERTAIN_FROM } from './version-check.js';
 
 import { STYLES } from './styles.js';
 
@@ -60,34 +54,7 @@ import { STYLES } from './styles.js';
 // Card
 // ──────────────────────────────────────────────
 
-/** Attributes that name a control across re-renders (U30). */
-const FOCUS_KEYS = [
-  'data-tab', 'data-date', 'data-room-label', 'data-room', 'data-bar', 'data-maint', 'data-maint-done', 'data-maint-later', 'data-maint-snooze', 'data-reset',
-  'data-action', 'data-switch-entity', 'data-select-entity', 'data-history-tab',
-  'data-map-layer', 'data-map-zoom', 'data-fav-id', 'data-fav-entity', 'data-press-entity', 'data-explain', 'data-replay',
-  'data-map', 'data-settings-toggle', 'data-health-details-toggle', 'data-nav-details-toggle',
-  'data-lifetime-toggle', 'data-diag-toggle', 'data-diag-copy', 'data-plan-retry',
-  'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time',
-  'data-plan-room', 'data-plan-freq', 'data-plan-wet', 'data-plan-name', 'data-attention', 'data-household-back',
-  'data-robot-select', 'data-robot-pick', 'data-household-robot', 'data-history-retry', 'data-skip-room', 'data-retry-rooms', 'data-plan-same-day', 'data-quiet-edit', 'data-quiet-save', 'data-quiet-cancel', 'data-close', 'data-close-day', 'data-close-maint', 'data-hold-action',
-  'data-clean-seg', 'data-clean-tab', 'data-clean-focus', 'data-clean-move', 'data-clean-opt', 'data-clean-open',
-];
-
 const placeOf = (v: string | undefined): PanelPlace => v === 'last' ? 'last' : 'day';
-
-/** A selector that finds the focused control again after a re-render. */
-export function focusKey(el: Element | null): string | null {
-  if (!el) return null;
-  for (const a of FOCUS_KEYS) {
-    if (!el.hasAttribute(a)) continue;
-    const v = el.getAttribute(a) ?? '';
-    return v === '' ? `[${a}]` : `[${a}="${v.replace(/["\\]/g, '\\$&')}"]`;
-  }
-  return null;
-}
-
-/** Per entity registry: more than one Prime robot of Roomba+ (review 2 #8). */
-const SEVERAL_PRIME = new WeakMap<object, boolean>();
 
 class RoombaPlusCard extends HTMLElement {
   private config!: CardConfig;
@@ -132,39 +99,11 @@ class RoombaPlusCard extends HTMLElement {
    *  `retry:` + robot, until when. Only their own button waits; Pause and
    *  Return to dock stay free. */
   private readonly sentUntil = new Map<string, number>();
-  /** v3.5 (P1): quiet hours just saved. Roomba+ reads them again only every
-   *  15 minutes; until its answer changes, these are the ones in force. */
-  private quietSent: { robot: string; start: string; end: string; before: string; until: number } | null = null;
 
-  // v3.2 (R1): the clean dialog — what is being put together, whether it
-  // is open, what opened it (focus goes back there), the plan_clean answer.
-  private draft: CleanDraft = emptyDraft();
-  private dialogOpen = false;
-  private dialogOpener: string | null = null;
-  private plan: PlanView | null = null;
-  /** v3.4: the robot's plans for the Plan tab (not the clean dialog's
-   *  `plan` above), the state of their load, and what they were loaded
-   *  against — the calendar, plan switches and hold as they were. */
-  private schedulePlans: PlanSet | null = null;
-  private schedulePlansLoading = false;
-  private schedulePlansError = false;
-  private schedulePlansSig = '';
-  /** Which load of the plans is the latest; an older answer is dropped. */
-  private schedulePlansSeq = 0;
-  /** v3.4 b3: the plan being changed or made, Delete armed for the second
-   *  tap, and what the last write left (Z6). */
-  private planDraft: PlanDraft | null = null;
-  /** v3.5 (P1): the quiet hours being changed. One editor at a time. */
-  private quietDraft: { start: string; end: string } | null = null;
-  private planDeleteArmed = false;
-  private planDeleteTimer: ReturnType<typeof setTimeout> | null = null;
-  private planNote: PlanNote | null = null;
-  private planNoteTimer: ReturnType<typeof setTimeout> | null = null;
-  private planKey = '';
-  private planTimer: ReturnType<typeof setTimeout> | null = null;
-  /** v3.2 (R4): runs the card started, per robot (they outlive a view switch). */
-  private runs = new Map<string, ActiveRoomRun>();
-  private runTimer: ReturnType<typeof setTimeout> | null = null;
+  /** v3.7: the clean dialog, and the runs started from it. */
+  private readonly clean: CleanController;
+  /** v3.7: the Plan tab's plans, editors and writes. */
+  private readonly plans: PlanController;
   private settingsPanelOpen = false;     // B3: settings panel expanded state
 
   // Zone 3 health popovers
@@ -293,6 +232,29 @@ class RoombaPlusCard extends HTMLElement {
     this.mount = document.createElement('div');
     this.mount.className = 'rpc-mount';
     this.root.appendChild(this.mount);
+    const host = this.host();
+    this.plans = new PlanController(host);
+    this.clean = new CleanController(host);
+  }
+
+  /** What the controllers need, read from the card when they need it. */
+  private host(): PlanHost & CleanHost {
+    const card = this;
+    return {
+      get hass() { return card._hass; },
+      get config() { return card.config; },
+      get robotId() { return card.activeRobot; },
+      get robotName() { return card.robotName; },
+      get root() { return card.root; },
+      get ops() { return card.ops; },
+      get integrationVersion() { return card.integrationVersion; },
+      get confirmPending() { return card.confirmPending; },
+      client: () => card.apiClient ?? new MissionApiClient(card._hass, card.config, card.activeRobot),
+      requestUpdate: () => card.requestUpdate(),
+      runService: (...a) => card.runService(...a),
+      arm: () => { card.armedAt = Date.now(); },
+      sameTap: () => card.sameTap(),
+    };
   }
 
   connectedCallback() {
@@ -300,7 +262,7 @@ class RoombaPlusCard extends HTMLElement {
     // B3 (v2.1.0): delegated listeners on the persistent ShadowRoot.
     this.root.addEventListener('click', this.handleDelegatedClick);
     this.root.addEventListener('change', this.handleDelegatedChange);
-    this.root.addEventListener('input', this.handlePlanNameInput);
+    this.root.addEventListener('input', this.handleInput);
     this.root.addEventListener('keydown', this.handleDelegatedKeydown);
     // v3.0 A5: two columns on a wide card. Observed, not a media query —
     // the card's own width counts (a sections dashboard column, a panel
@@ -337,7 +299,7 @@ class RoombaPlusCard extends HTMLElement {
     document.removeEventListener('click', this.handleOutsideClick);
     this.root.removeEventListener('click', this.handleDelegatedClick);
     this.root.removeEventListener('change', this.handleDelegatedChange);
-    this.root.removeEventListener('input', this.handlePlanNameInput);
+    this.root.removeEventListener('input', this.handleInput);
     this.root.removeEventListener('keydown', this.handleDelegatedKeydown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -360,13 +322,12 @@ class RoombaPlusCard extends HTMLElement {
     this.maintArmed = null;
     this.maintLaterOpen = null;
     this.disarmSkip();
-    if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
+    this.clean.clearTimers();
     [this.alertCollapseTimer, this.confirmTimer].forEach(t => { if (t !== null) clearTimeout(t); });
     this.alertCollapseTimer = this.confirmTimer = null;
     this.confirmPending = null;
     // v3.4 b3: the plan editor's Delete arming and the timed note.
-    this.disarmPlanDelete();
-    if (this.planNoteTimer !== null) { clearTimeout(this.planNoteTimer); this.planNoteTimer = null; }
+    this.plans.clearTimers();
     // v3.0.3 (C3): a running "Locate" pulse or start ends with the robot or
     // view it was for.
     this.ops.clear();
@@ -435,7 +396,7 @@ class RoombaPlusCard extends HTMLElement {
 
     this.detectMissionEnd(hass);
     this.detectLateReport(hass);
-    if (this.runs.size) this.advanceRuns();
+    if (this.clean.runs.size) this.clean.advanceRuns();
 
     // Initial history load
     if (this.apiClient === null) {
@@ -530,18 +491,8 @@ class RoombaPlusCard extends HTMLElement {
   private resetRobotState(): void {
     this.apiClient         = null;
     this.history.reset();
-    this.draft             = emptyDraft();
-    this.closeDialog(false);
-    this.plan              = null;
-    this.planKey           = '';
-    this.schedulePlans     = null;
-    this.schedulePlansLoading = false;
-    this.schedulePlansError = false;
-    this.schedulePlansSig  = '';
-    this.planDraft         = null;
-    this.quietDraft        = null;
-    this.disarmPlanDelete();
-    this.setPlanNote(null);
+    this.clean.reset();
+    this.plans.reset();
     this.openPopover       = null;
     this.legendShown       = false;
     this.healthDetailsExpanded = false;
@@ -638,13 +589,6 @@ class RoombaPlusCard extends HTMLElement {
   }
   private justSent(op: 'skip' | 'retry'): boolean { return Date.now() < (this.sentUntil.get(`${op}:${this.activeRobot}`) ?? 0); }
 
-  private withQuietSent(set: PlanSet | null): PlanSet | null {
-    const q = this.quietSent;
-    if (!set || !q || q.robot !== this.activeRobot) return set;
-    if (Date.now() > q.until || JSON.stringify(set.quietHours) !== q.before) { this.quietSent = null; return set; }
-    return { ...set, quietHours: [{ ...set.quietHours[0], start: q.start, end: q.end, enabled: true }] };
-  }
-
   private disarmSkip(): void {
     if (this.skipArmTimer !== null) { clearTimeout(this.skipArmTimer); this.skipArmTimer = null; }
     this.skipArmed = null;
@@ -723,223 +667,6 @@ class RoombaPlusCard extends HTMLElement {
     if (shouldReloadForEvent(myEntryId, entryId)) this.loadHistory();
   }
 
-  /** v3.4: what the plans were loaded against — the schedule calendar, the
-   *  plan switches and the hold. A change (a plan switched, the app edited
-   *  the schedule) loads them again. */
-  private plansSignature(): string {
-    const hass = this._hass;
-    const r = robot(hass, this.robotName);
-    const ids = [r.id('calendar', 'schedule'), r.id('switch', 'schedule_hold'), r.id('binary_sensor', 'prime_quiet_hours'),
-      ...planSwitchIds(hass, this.robotName)]
-      .filter((id): id is string => !!id);
-    return ids.map(id => `${id}=${hass.states[id]?.state}@${hass.states[id]?.last_updated}`).join('|');
-  }
-
-  /** v3.4: load the plans while the Plan tab shows, once per change. */
-  private maybeLoadPlans(): void {
-    if (!this._hass || this.schedulePlansLoading) return;
-    const sig = this.plansSignature();
-    if (sig === this.schedulePlansSig && (this.schedulePlans || this.schedulePlansError)) return;
-    this.schedulePlansSig = sig;
-    void this.loadPlans();
-  }
-
-  /** v3.4: the integration's `/schedules` (Roomba+ 4.9, I27); before
-   *  that, the schedule calendar's coming week and the plan switches. */
-  private async loadPlans(): Promise<void> {
-    const hass = this._hass;
-    const n = this.robotName;
-    const robotAtStart = this.activeRobot;
-    const client = this.apiClient ?? new MissionApiClient(hass, this.config, this.activeRobot);
-    const seq = ++this.schedulePlansSeq;
-    this.schedulePlansLoading = true;
-    this.schedulePlansError = false;
-    this.requestUpdate();
-    let set: PlanSet | null = null;
-    let failed = false;
-    try {
-      const json = await client.fetchSchedules();
-      if (json !== undefined) set = parseSchedules(json);
-      if (!set) {
-        const cal = robot(hass, n).id('calendar', 'schedule');
-        const { start, end } = comingWeek();
-        const events = cal ? await client.fetchCalendarEvents(cal, start, end) : [];
-        set = plansFromCalendar(events as CalendarEventLite[], hass, n, hass.config?.time_zone);
-      }
-    } catch {
-      failed = true;
-    }
-    // Another robot, or a newer load started meanwhile (review 2 #12).
-    if (this.activeRobot !== robotAtStart || seq !== this.schedulePlansSeq) return;
-    this.schedulePlansLoading = false;
-    if (failed) this.schedulePlansError = true;
-    else {
-      this.schedulePlans = this.withQuietSent(set);
-      // b3: a plan open in the editor that is gone (changed in the app,
-      // deleted) closes; its draft would change something that is not there.
-      const open = this.planDraft;
-      // Not while a write runs (review 2 #3): a Classic robot's report
-      // between two calls changes the rows; the write closes it itself.
-      const writing = this.ops.pending('plan:save') || this.ops.pending('plan:delete');
-      if (open && !writing && open.key !== 'new' && !(set && canEditPlans(set) && planRows(set).some(r => rowKey(r) === open.key))) {
-        this.planDraft = null;
-        this.disarmPlanDelete();
-        // A refusal shown in that editor goes to the line above the plans
-        // (review b3 #5: a create went through, a delete did not).
-        const err = this.ops.error();
-        if (err?.key.startsWith('plan:')) {
-          this.setPlanNote({ kind: 'error', message: err.message });
-          this.ops.dismissError();
-        }
-      }
-    }
-    this.requestUpdate();
-  }
-
-  /** v3.4 b3: read the plans again, now (after a write: ids change). */
-  private reloadPlans(): Promise<void> {
-    this.schedulePlansSig = this.plansSignature();
-    return this.loadPlans();
-  }
-
-  /** The line after a write. "Saved." and "Deleted." go after 10 s; what
-   *  needs reading — stored otherwise, not confirmed, a refusal — stays
-   *  until the next change. */
-  private setPlanNote(note: PlanNote | null): void {
-    if (this.planNoteTimer !== null) { clearTimeout(this.planNoteTimer); this.planNoteTimer = null; }
-    this.planNote = note;
-    if (note && (note.kind === 'saved' || note.kind === 'deleted')) {
-      this.planNoteTimer = setTimeout(() => {
-        this.planNoteTimer = null;
-        if (this.planNote !== note) return;
-        // Focus on the line that goes moves on, not to the page (review 2 #4).
-        const hadFocus = this.root.activeElement?.classList?.contains('rpc-plan-result');
-        this.planNote = null;
-        this.requestUpdate();
-        if (hadFocus) queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-plan-new], [data-plan-edit], .rpc-plan .rpc-btn')?.focus());
-      }, 10000);
-    }
-  }
-
-  /** A refusal for an editor that is no longer open (the plans were read
-   *  again while the write ran, review 2 #3): to the line above the plans,
-   *  so it is not lost — the header leaves plan errors to the Plan tab. */
-  private keepPlanError(draft: PlanDraft, done: unknown): void {
-    if (done !== undefined || this.planDraft === draft) return;
-    const err = this.ops.error();
-    if (!err?.key.startsWith('plan:')) return;
-    this.setPlanNote({ kind: 'error', message: err.message });
-    this.ops.dismissError();
-  }
-
-  /** The editor closed with its Save or Delete: focus to the line that
-   *  says what happened (it is read out), not lost to the page. */
-  private focusPlanResult(): void {
-    this.requestUpdate();
-    queueMicrotask(() => this.root.querySelector<HTMLElement>('.rpc-plan-result')?.focus());
-  }
-
-  /** More than one Prime robot of Roomba+ in Home Assistant (review b3 #3). */
-  private severalPrimeRobots(): boolean {
-    const hass = this._hass;
-    const entities = hass?.entities;
-    if (!entities) return false;
-    const known = SEVERAL_PRIME.get(entities);
-    if (known !== undefined) return known;
-    const vacs = Object.values(entities)
-      .filter(e => e.entity_id.startsWith('vacuum.') && e.platform === 'roomba_plus')
-      .map(e => e.entity_id);
-    const several = vacs.filter(id => robotIndex(hass, id).generation === 'prime').length > 1;
-    SEVERAL_PRIME.set(entities, several);
-    return several;
-  }
-
-  private disarmPlanDelete(): void {
-    if (this.planDeleteTimer !== null) { clearTimeout(this.planDeleteTimer); this.planDeleteTimer = null; }
-    this.planDeleteArmed = false;
-  }
-
-  /** v3.4 b3: run schedule actions one after the other, as one operation.
-   *  Returns the answer to the last write and that call, or undefined when
-   *  one was refused (the reason shows in the editor). */
-  private runPlanCalls(key: string, calls: ScheduleCall[]): Promise<{ answer: SaveAnswer | null; call: ScheduleCall | null } | undefined> {
-    const hass = this._hass;
-    return this.ops.run(key, async () => {
-      let answer: SaveAnswer | null = null;
-      let call: ScheduleCall | null = null;
-      for (const c of calls) {
-        const r = await callServiceWithResponse<SaveAnswer>(hass, 'roomba_plus', c.service, c.data);
-        if (c.service !== 'delete_schedule') { answer = r; call = c; }
-      }
-      return { answer, call };
-    }, { describeError: e => describeServiceError(hass, e) });
-  }
-
-  /** v3.4 b3 (Z4, Z6): save the editor, then read the plans again and say
-   *  what the robot stored when it is not what was asked. */
-  private async savePlan(): Promise<void> {
-    const set = this.schedulePlans;
-    const draft = this.planDraft;
-    if (!canEditPlans(set) || !draft || !draftReady(draft) || sameDay(set, draft).blocked) return;
-    const calls = saveCalls(set, draft, this.activeRobot);
-    this.setPlanNote(null);
-    if (!calls.length) { this.planDraft = null; this.requestUpdate(); return; }
-    const robotAtStart = this.activeRobot;
-    const done = await this.runPlanCalls('plan:save', calls);
-    if (this.activeRobot !== robotAtStart) return;
-    this.keepPlanError(draft, done);
-    if (done) {
-      const sent = done.call && Array.isArray(done.call.data.days) ? done.call.data.days as Weekday[] : null;
-      const cmp = done.call ? compareSaved(set, draft, done.answer, sent) : { kind: 'ok' as const };
-      // A new plan where plans have rooms (Prime) cleans what its template
-      // cleaned (review b3 #2), and changed rooms are what Roomba+ made of
-      // the names (review b4-2 S5): say what it stored.
-      const roomsChanged = !draft.was || !sameRooms(draft.was.more.rooms, draft.more.rooms);
-      const rooms = roomsChanged && set.limits.rooms && Array.isArray((done.answer as { rooms?: unknown } | null)?.rooms)
-        ? ((done.answer as { rooms: unknown[] }).rooms) : null;
-      // Names where the integration has them all; else how many (review 2
-      // #7: never a room id like "map1/12").
-      const lang = resolveLang(this._hass.language);
-      const names = (rooms ?? []).map(r => (r as { name?: unknown })?.name).filter((x): x is string => typeof x === 'string' && x.trim() !== '');
-      const what = rooms === null ? undefined
-        : !rooms.length ? t(lang, 'plan.wholeHome')
-        : names.length === rooms.length ? names.join(', ')
-        : t(lang, 'plan.roomsCount', { count: rooms.length });
-      this.setPlanNote(cmp.kind === 'ok' ? { kind: 'saved', what } : cmp);
-      this.planDraft = null;
-      this.focusPlanResult();
-    }
-    // Also after a refusal: of several calls, the first may have gone through.
-    void this.reloadPlans();
-  }
-
-  private async deletePlan(): Promise<void> {
-    const draft = this.planDraft;
-    if (!draft || !draft.ids.length) return;
-    const robotAtStart = this.activeRobot;
-    const done = await this.runPlanCalls('plan:delete', deleteCalls(draft, this.activeRobot));
-    if (this.activeRobot !== robotAtStart) return;
-    this.keepPlanError(draft, done);
-    if (done) {
-      this.planDraft = null;
-      this.setPlanNote({ kind: 'deleted' });
-      this.focusPlanResult();
-    }
-    await this.reloadPlans();
-    if (!done || this.activeRobot !== robotAtStart || this.schedulePlansError) return;
-    // delete answers only with the id; the plans read again say whether it
-    // is gone. By id, time and days: classic_rooms renumbers ("mon-wed~2"
-    // becomes "mon-wed" when its twin goes, review 2 #2). Not after a
-    // failed read — the list is the old one.
-    const was = draft.was;
-    const still = !!was && !!this.schedulePlans?.plans.some(p => draft.ids.includes(p.id)
-      && p.time === was.time && p.days.length > 0 && p.days.every(d => was.days.includes(d)));
-    if (still && this.planNote?.kind === 'deleted') {
-      this.setPlanNote({ kind: 'deleteUnconfirmed' });
-      this.requestUpdate();
-    }
-  }
-
   /** Load (or reload) the history of the robot shown. */
   loadHistory(): Promise<void> {
     if (!this.apiClient) return Promise.resolve();
@@ -1001,7 +728,7 @@ class RoombaPlusCard extends HTMLElement {
 
     // The chip and the Care tab's badge agree: the badge also fires on
     // conditions that are no alert (a low health score, rooms overdue).
-    const segs = this.segs();
+    const segs = this.clean.segs();
     // v3.3 (M1): what Care has to do — the integration's due entries and an
     // obstacle review waiting — plus the notes at its top.
     const maintItems = maintenanceItems(this._hass, this.robotName);
@@ -1028,7 +755,7 @@ class RoombaPlusCard extends HTMLElement {
       activeRobot: this.activeRobot,
       ops: this.ops,
       attentionCount,
-      sentRun: this.runs.get(this.activeRobot)?.names ?? null,
+      sentRun: this.clean.runs.get(this.activeRobot)?.names ?? null,
       skipArmed: this.skipArmed,
       skipByCommand: this.primeSkipByCommand(),
       skipRoomCertain: (compareVersions(this.integrationVersion, SKIP_ROOM_CERTAIN_FROM) ?? -1) >= 0,
@@ -1037,7 +764,7 @@ class RoombaPlusCard extends HTMLElement {
 
     // v3.2: the selection as the map shows it — name → number in the run.
     const mapOrder = new Map<string, number>();
-    for (const p of pickedList(this.draft, segs.segments)) if (p.segment && p.n !== null) mapOrder.set(p.segment.name, p.n);
+    for (const p of pickedList(this.clean.draft, segs.segments)) if (p.segment && p.n !== null) mapOrder.set(p.segment.name, p.n);
 
     const badges = {
       health:  careBadge,
@@ -1069,14 +796,14 @@ class RoombaPlusCard extends HTMLElement {
       openMaintPopover: this.openMaintPopover, navDetailsExpanded: this.navDetailsExpanded,
       settingsPanelOpen: this.settingsPanelOpen,
       plan: {
-        set: this.schedulePlans, loading: this.schedulePlansLoading, error: this.schedulePlansError,
+        set: this.plans.set, loading: this.plans.loading, error: this.plans.error,
         robotLabel: String(this._hass.states[this.activeRobot]?.attributes?.friendly_name ?? ''),
         pending: (k: string) => this.ops.pending(k),
         slow: (k: string) => this.ops.slow(k),
-        quietDraft: this.quietDraft,
-        draft: this.planDraft, deleteArmed: this.planDeleteArmed, note: this.planNote,
-        severalPrime: panelTab === 'plan' && this.severalPrimeRobots(),
-        ...(panelTab === 'plan' && this.planDraft ? (() => {
+        quietDraft: this.plans.quietDraft,
+        draft: this.plans.draft, deleteArmed: this.plans.deleteArmed, note: this.plans.note,
+        severalPrime: panelTab === 'plan' && this.plans.severalPrime(),
+        ...(panelTab === 'plan' && this.plans.draft ? (() => {
           const o = planRoomOptions(this._hass, this.robotName);
           return { planRooms: o.options, mapCount: o.mapCount,
             wetnessLevels: cleanOptionsRole(this._hass, this.robotName).run.wetnessLevels };
@@ -1094,7 +821,7 @@ class RoombaPlusCard extends HTMLElement {
         : nothing,
       alertZone,
     };
-    if (panelTab === 'plan' && !this.tabCollapsed) this.maybeLoadPlans();
+    if (panelTab === 'plan' && !this.tabCollapsed) this.plans.maybeLoad();
     const tabPanel = this.tabCollapsed || panelTab === null ? nothing : html`
       <div class="rpc-tab-panel" id=${TAB_PANEL_ID} role="tabpanel" aria-labelledby=${tabButtonId(panelTab)}>
         ${renderTabContent(panelTab, tabCtx)}
@@ -1127,10 +854,10 @@ class RoombaPlusCard extends HTMLElement {
         ${renderVersionNotice(this.versionProblems, lang)}
         ${body}
       </ha-card>
-      ${this.dialogOpen ? html`<dialog class="rpc-clean-dialog" aria-labelledby="rpc-clean-title"
-          @close=${() => this.closeDialog(true)}>${renderCleanDialog(this.dialogProps(caps, segs, lang))}</dialog>` : nothing}
+      ${this.clean.isOpen ? html`<dialog class="rpc-clean-dialog" aria-labelledby="rpc-clean-title"
+          @close=${() => this.clean.close(true)}>${renderCleanDialog(this.clean.props(caps, segs, lang))}</dialog>` : nothing}
     `, this.mount);
-    this.syncDialog();
+    this.clean.sync();
     this.measureMap();
     this.syncZoom();
     // v3.1 (U30): the header and the tab bar keep their elements across
@@ -1197,9 +924,6 @@ class RoombaPlusCard extends HTMLElement {
 
   /** A double click is one tap, not a question and its answer. */
   private sameTap(): boolean { return Date.now() - this.armedAt < 500; }
-  /** When the clean dialog went, and which opening of it is the present one. */
-  private dialogClosedAt = 0;
-  private dialogNo = 0;
 
   private readonly handleDelegatedClick = (e: Event): void => {
     const target = e.target as Element | null;
@@ -1211,7 +935,7 @@ class RoombaPlusCard extends HTMLElement {
     // key or a screen reader (detail 0).
     const { detail, clientX: x, clientY: y } = e as MouseEvent;
     const t0 = Date.now();
-    if (detail > 0 && t0 - this.dialogClosedAt < 500) return;
+    if (detail > 0 && t0 - this.clean.closedAt < 500) return;
     // The same for anything else that changed under the pointer: where
     // "Cancel" of a waiting start was, "Start full clean" is now.
     if (detail > 0) {
@@ -1225,47 +949,10 @@ class RoombaPlusCard extends HTMLElement {
   /** The last click that counted: when, where and on which control. */
   private lastClick: { t: number; x: number; y: number; id: string } | null = null;
 
-  /** b4 (review #8): the plan's name as it is typed, so Save knows of it
-   *  before the field loses focus. Only the draft — no render needed for
-   *  the field itself; Save's state follows. */
-  private readonly handlePlanNameInput = (e: Event): void => {
-    const input = (e.target as Element | null)?.closest?.('[data-plan-name]') as HTMLInputElement | null;
-    if (!input || !this.planDraft) return;
-    this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, name: input.value } };
-    this.requestUpdate();
-  };
+  private readonly handleInput = (e: Event): void => this.plans.input(e.target as Element | null);
 
   private readonly handleDelegatedChange = (e: Event): void => {
-    // v3.4 b4 (Z5): the plan's name.
-    const nameInput = (e.target as Element | null)?.closest('[data-plan-name]') as HTMLInputElement | null;
-    if (nameInput) {
-      e.stopPropagation();
-      if (this.planDraft) {
-        this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, name: nameInput.value } };
-        this.requestUpdate();
-      }
-      return;
-    }
-    // v3.4 b3: the time in the plan editor.
-    const time = (e.target as Element | null)?.closest('[data-plan-time]') as HTMLInputElement | null;
-    if (time) {
-      e.stopPropagation();
-      if (this.planDraft) {
-        this.planDraft = { ...this.planDraft, time: time.value.slice(0, 5) };
-        this.requestUpdate();
-      }
-      return;
-    }
-    // v3.5 (P1): the start or end of the quiet hours.
-    const quiet = (e.target as Element | null)?.closest('[data-quiet-time]') as HTMLInputElement | null;
-    if (quiet) {
-      e.stopPropagation();
-      if (this.quietDraft) {
-        this.quietDraft = { ...this.quietDraft, [quiet.dataset.quietTime === 'end' ? 'end' : 'start']: quiet.value.slice(0, 5) };
-        this.requestUpdate();
-      }
-      return;
-    }
+    if (this.plans.change(e.target as Element | null)) { e.stopPropagation(); return; }
     // v3.2 (U16): a select entity's menu (floor, carpet boost, passes).
     const sel = (e.target as Element | null)?.closest('[data-select-entity]') as HTMLSelectElement | null;
     if (sel) {
@@ -1292,23 +979,8 @@ class RoombaPlusCard extends HTMLElement {
     // v3.3: Esc closes the clean dialog (natively) — and only the dialog. A
     // Bubble Card pop-up around the card closes on any Escape that reaches
     // window; without this it closed together with the dialog.
-    if (ke.key === 'Escape' && this.dialogOpen) e.stopPropagation();
-    // v3.4 b3: Esc in the plan editor closes it, like Cancel.
-    if (ke.key === 'Escape' && !this.dialogOpen && this.planDraft && (e.target as Element | null)?.closest?.('.rpc-plan-editor')) {
-      e.stopPropagation();
-      // Not while a write runs (review 2 #6): Cancel is disabled then too.
-      if (this.ops.pending('plan:save') || this.ops.pending('plan:delete')) return;
-      const cancel = this.root.querySelector('[data-plan-cancel]');
-      if (cancel) this.dispatchClick('plan-cancel', cancel);
-      return;
-    }
-    // v3.5: the same for the quiet hours.
-    if (ke.key === 'Escape' && !this.dialogOpen && this.quietDraft && (e.target as Element | null)?.closest?.('.rpc-plan-quiet-block')) {
-      e.stopPropagation();
-      const cancel = this.root.querySelector('[data-quiet-cancel]');
-      if (cancel && !this.ops.pending('plan:quiet')) this.dispatchClick('quiet-cancel', cancel);
-      return;
-    }
+    if (ke.key === 'Escape' && this.clean.isOpen) e.stopPropagation();
+    if (ke.key === 'Escape' && !this.clean.isOpen && this.plans.escape(e.target as Element | null)) { e.stopPropagation(); return; }
     // v3.2 (X2): in the clean dialog's order list, the arrow keys move the
     // focused room one place earlier or later; focus stays on it.
     const chip = (e.target as Element | null)?.closest?.('[data-clean-focus]') as HTMLElement | null;
@@ -1316,7 +988,7 @@ class RoombaPlusCard extends HTMLElement {
       e.preventDefault();
       const key = chip.dataset.cleanFocus!;
       const dir = ke.key === 'ArrowLeft' || ke.key === 'ArrowUp' ? -1 : 1;
-      this.updateDraft(d => draftMove(setFocus(d, key), dir));
+      this.clean.move(key, dir);
       return;
     }
     // v3.6: the arrow keys move a zoomed map, from one of its rooms or its
@@ -1413,6 +1085,8 @@ class RoombaPlusCard extends HTMLElement {
       return;
     }
 
+    if (this.plans.click(key, ds) || this.clean.click(key, ds, el)) return;
+
     // Effectful cases — service calls / async — stay imperative.
     switch (key) {
       case 'action':
@@ -1466,34 +1140,6 @@ class RoombaPlusCard extends HTMLElement {
           void this.runService('retry-rooms', 'roomba_plus', 'retry_missed_rooms', { entity_id: id, mission_id: ds.retryRooms! }).then(() => this.holdSent('retry', id, 15000)); }
         return;
 
-      case 'plan-same-day':
-        if (!this.planDraft) return;
-        this.planDraft = { ...this.planDraft, sameDay: ds.planSameDay === 'replace' ? 'replace' : 'keep' };
-        this.requestUpdate();
-        return;
-
-      case 'quiet-edit': {
-        if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
-        const w = this.schedulePlans?.quietHours[0];
-        this.quietDraft = this.quietDraft ? null : { start: w?.start ?? '22:00', end: w?.end ?? '07:00' };
-        this.planDraft = null;
-        this.disarmPlanDelete();
-        this.setPlanNote(null);
-        this.requestUpdate();
-        if (this.quietDraft) queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-quiet-time="start"]')?.focus());
-        return;
-      }
-
-      case 'quiet-cancel':
-        this.quietDraft = null;
-        if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
-        this.requestUpdate();
-        queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-quiet-edit]')?.focus());
-        return;
-
-      case 'quiet-save':
-        void this.saveQuietHours();
-        return;
 
       case 'attention':
         // v3.1 (U1, U21): the header's "⚠ n" opens the Care tab; v3.3 (M1):
@@ -1548,59 +1194,10 @@ class RoombaPlusCard extends HTMLElement {
         // v3.2 (R1, X2): a room tapped on the map joins the run with its
         // number, the same selection the dialog shows.
         const name = ds.room ?? ds.roomPoly ?? ds.roomLabel;
-        const seg = name ? segmentsRole(this._hass, this.robotName).segments.find(sg => sg.name === name) : undefined;
-        if (seg) this.updateDraft(d => draftToggle(d, seg.key, this.segs().segments, this.segs().zonesWithRooms));
+        if (name) this.clean.toggleNamed(name);
         return;
       }
 
-      case 'clean-open':
-        this.openDialog((ds.cleanOpen as DialogTab | undefined) || 'rooms', el);
-        return;
-
-      case 'clean-close':
-        this.closeDialog(true);
-        return;
-
-      case 'clean-seg':
-        this.updateDraft(d => draftToggle(d, ds.cleanSeg!, this.segs().segments, this.segs().zonesWithRooms));
-        return;
-
-      case 'clean-tab':
-        this.updateDraft(d => setTab(d, ds.cleanTab as DialogTab));
-        return;
-
-      case 'clean-switch':
-        this.updateDraft(d => ds.cleanSwitch === 'yes' ? confirmSwitch(d) : cancelSwitch(d));
-        return;
-
-      case 'clean-move':
-        this.updateDraft(d => draftMove(d, ds.cleanMove === '-1' ? -1 : 1));
-        return;
-
-      case 'clean-focus':
-        this.updateDraft(d => setFocus(d, ds.cleanFocus!));
-        return;
-
-      case 'clean-clear':
-        this.updateDraft(d => draftClear(d));
-        return;
-
-      case 'clean-opt': {
-        const k = ds.cleanOpt as keyof RunOptions;
-        const v = ds.cleanVal || null;
-        this.updateDraft(d => setOption(d, k, ((k === 'twoPass' || k === 'smartScrub' || k === 'waitBattery') ? (v ? true : null) : v) as never));
-        return;
-      }
-
-      case 'clean-take': {
-        const overdue = this.overdueRooms();
-        this.updateDraft(d => fromNames(d, overdue, this.segs().segments));
-        return;
-      }
-
-      case 'clean-start':
-        void this.runCleanRun();
-        return;
 
       case 'reset': {
         const key     = ds.reset!;
@@ -1621,7 +1218,7 @@ class RoombaPlusCard extends HTMLElement {
         if (this.confirmTimer !== null) { clearTimeout(this.confirmTimer); this.confirmTimer = null; }
         this.confirmPending = null;
         this.resettingKey = key;
-        const entity = this.activeRobot, dialogNo = this.dialogNo;
+        const entity = this.activeRobot, dialogNo = this.clean.opening;
         void this.ops.run(`reset:${key}`, () => callService(this._hass, 'roomba_plus', service, { entity_id: entity }), {
           describeError: e => describeServiceError(this._hass, e),
         }).then(() => {
@@ -1630,7 +1227,7 @@ class RoombaPlusCard extends HTMLElement {
           const ok = this.ops.error()?.key !== `reset:${key}`;
           if (this.openPopover === key && ok) { this.openPopover = null; this.requestUpdate(); }
           // v3.2: a suggestion started from the clean dialog closes it.
-          if (service === 'clean_overdue_rooms' || service === 'auto_clean_dirty_rooms') this.closeDialogIfOk(`reset:${key}`, dialogNo);
+          if (service === 'clean_overdue_rooms' || service === 'auto_clean_dirty_rooms') this.clean.closeIfOk(`reset:${key}`, dialogNo);
         });
         return;
       }
@@ -1654,9 +1251,9 @@ class RoombaPlusCard extends HTMLElement {
       case 'fav-id': {
         // v3.0 B4: favourites from the vacuum's `favorites` attribute, both
         // generations, started through the integration's service.
-        const dialogNo = this.dialogNo;
+        const dialogNo = this.clean.opening;
         void this.runService('favorite', 'roomba_plus', 'run_favorite', { entity_id: this.activeRobot, favorite_id: ds.favId! })
-          .then(() => this.closeDialogIfOk('favorite', dialogNo));
+          .then(() => this.clean.closeIfOk('favorite', dialogNo));
         return;
       }
 
@@ -1673,104 +1270,6 @@ class RoombaPlusCard extends HTMLElement {
         }
         return;
 
-      case 'plan-retry':
-        this.schedulePlansSig = '';
-        this.schedulePlansError = false;
-        this.maybeLoadPlans();
-        return;
-
-      // v3.4 b3 (Z4): a row opens its editor (again: closes it); New plan.
-      case 'plan-edit':
-      case 'plan-new': {
-        const k = key === 'plan-new' ? 'new' : ds.planEdit!;
-        this.quietDraft = null;
-        this.disarmPlanDelete();
-        this.setPlanNote(null);
-        if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
-        if (this.planDraft?.key === k) {
-          this.planDraft = null;
-        } else {
-          const row = k === 'new' || !this.schedulePlans ? null : planRows(this.schedulePlans).find(r => rowKey(r) === k) ?? null;
-          if (k !== 'new' && !row) return;
-          this.planDraft = draftFor(row);
-        }
-        this.requestUpdate();
-        // Into the editor, its first field — after the render that makes it
-        // (review b3 #4: queued before it, focus stayed or fell to the page).
-        if (this.planDraft) queueMicrotask(() => this.root.querySelector<HTMLElement>('[data-plan-time]')?.focus());
-        return;
-      }
-
-      case 'plan-day': {
-        const d = ds.planDay as Weekday;
-        if (!this.planDraft || !WEEKDAYS.includes(d)) return;
-        const days = this.planDraft.days.includes(d) ? this.planDraft.days.filter(x => x !== d) : [...this.planDraft.days, d];
-        this.planDraft = { ...this.planDraft, days: WEEKDAYS.filter(x => days.includes(x)) };
-        this.requestUpdate();
-        return;
-      }
-
-      // b4 (Z5): rooms in tap order, how often, wetness.
-      case 'plan-room': {
-        const name = ds.planRoom;
-        if (!this.planDraft || !name) return;
-        // By its id where it has one: two rooms of a plan may share a name.
-        const id = ds.planRoomId ?? null;
-        const same = (r: { name: string; id: string | null }) => id ? r.id === id : (r.id === null && r.name === name);
-        const m = this.planDraft.more;
-        const has = m.rooms.some(same);
-        // Put back or added with its id: the plan's own, or the list's (I33).
-        const rooms = has ? m.rooms.filter(r => !same(r)) : [...m.rooms, { name, id }];
-        this.planDraft = { ...this.planDraft, more: { ...m, rooms } };
-        this.requestUpdate();
-        return;
-      }
-      case 'plan-freq':
-        if (!this.planDraft || !ds.planFreq) return;
-        this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, frequency: ds.planFreq } };
-        this.requestUpdate();
-        return;
-      case 'plan-wet': {
-        const v = Number(ds.planWet);
-        if (!this.planDraft || !(v >= 1 && v <= 3)) return;
-        this.planDraft = { ...this.planDraft, more: { ...this.planDraft.more, padWetness: v } };
-        this.requestUpdate();
-        return;
-      }
-
-      case 'plan-enabled':
-        if (!this.planDraft || this.planDraft.enabled === null) return;
-        this.planDraft = { ...this.planDraft, enabled: !this.planDraft.enabled };
-        this.requestUpdate();
-        return;
-
-      case 'plan-cancel': {
-        const back = this.planDraft && this.planDraft.key !== 'new' ? `[data-plan-edit="${this.planDraft.key}"]` : '[data-plan-new]';
-        this.planDraft = null;
-        this.disarmPlanDelete();
-        if (this.ops.error()?.key.startsWith('plan:')) this.ops.dismissError();
-        this.requestUpdate();
-        queueMicrotask(() => this.root.querySelector<HTMLElement>(back)?.focus());
-        return;
-      }
-
-      case 'plan-save':
-        void this.savePlan();
-        return;
-
-      case 'plan-delete':
-        // D8: the first tap arms, the second deletes.
-        if (!this.planDeleteArmed) {
-          this.planDeleteArmed = true;
-          this.armedAt = Date.now();
-          this.planDeleteTimer = setTimeout(() => { this.planDeleteArmed = false; this.planDeleteTimer = null; this.requestUpdate(); }, 5000);
-          this.requestUpdate();
-          return;
-        }
-        if (this.sameTap()) return;
-        this.disarmPlanDelete();
-        void this.deletePlan();
-        return;
 
       case 'diag-copy': {
         // v3.0 A4: Markdown for an issue. Clipboard needs a secure context
@@ -1812,9 +1311,9 @@ class RoombaPlusCard extends HTMLElement {
 
       case 'fav-entity': {
         // A3 (v2.1.0): favourite routines — stateless button.press.
-        const dialogNo = this.dialogNo;
+        const dialogNo = this.clean.opening;
         void this.runService(`press:${ds.favEntity}`, 'button', 'press', { entity_id: ds.favEntity! })
-          .then(() => this.closeDialogIfOk(`press:${ds.favEntity}`, dialogNo));
+          .then(() => this.clean.closeIfOk(`press:${ds.favEntity}`, dialogNo));
         return;
       }
 
@@ -1878,12 +1377,12 @@ class RoombaPlusCard extends HTMLElement {
     const plan = planAction(action);
     switch (plan.kind) {
       case 'open-clean':
-        this.openDialog('rooms', this.root.querySelector('[data-action="open-clean"]'));
+        this.clean.open('rooms', this.root.querySelector('[data-action="open-clean"]'));
         return;
       case 'repeat-last': {
-        const dialogNo = this.dialogNo;
+        const dialogNo = this.clean.opening;
         await this.runRepeatLast();
-        this.closeDialogIfOk('repeat-last', dialogNo);
+        this.clean.closeIfOk('repeat-last', dialogNo);
         return;
       }
       case 'vacuum':         return this.runVacuumAction(plan.domain, plan.service, plan.action, plan.pulse);
@@ -1898,66 +1397,6 @@ class RoombaPlusCard extends HTMLElement {
       holdMs,
       describeError: e => describeServiceError(this._hass, e),
     });
-  }
-
-  // ── v3.2 clean dialog ────────────────────────────────────────────────
-
-  /** What the dialog offers; `show_rooms: false` keeps rooms and zones out
-   *  (favourites and suggestions stay). */
-  private segs(): ReturnType<typeof segmentsRole> {
-    // v3.3 (I19/I20): from integration 4.8 a Prime run mixes rooms and zones.
-    const primeMixed = !!this.integrationVersion && (compareVersions(this.integrationVersion, PRIME_MIXED_RUNS_FROM) ?? -1) >= 0;
-    const r = segmentsRole(this._hass, this.robotName, undefined, { primeMixed });
-    return this.config.show_rooms === false ? { ...r, segments: [] } : r;
-  }
-
-  private updateDraft(f: (d: CleanDraft) => CleanDraft): void {
-    this.draft = f(this.draft);
-    this.schedulePlan();
-    this.requestUpdate();
-  }
-
-  /** Rooms the integration calls overdue, worst first (`rooms_overdue`). */
-  private overdueRooms(): string[] {
-    const s = this._hass.states[roomsOverdueId(this._hass, this.robotName) ?? ''];
-    const list = s?.attributes?.overdue_rooms;
-    return Array.isArray(list) ? list.map(String) : [];
-  }
-
-  private openDialog(tab: DialogTab, opener: Element | null): void {
-    // Without rooms to choose from, what there is to start comes first.
-    if (tab === 'rooms' && this.segs().segments.length === 0
-      && favoriteList(this._hass, this.robotName).length > 0) tab = 'favorites';
-    this.dialogNo++;
-    this.dialogOpener = focusKey(opener);
-    this.draft = setTab(this.draft, tab);
-    this.dialogOpen = true;
-    // The finish time counts from now: ask again, also for the same rooms.
-    this.plan = null;
-    this.planKey = '';
-    this.schedulePlan();
-    this.requestUpdate();
-  }
-
-  /** Close the dialog; `restoreFocus` puts focus back on what opened it. */
-  private closeDialog(restoreFocus: boolean): void {
-    if (!this.dialogOpen) return;
-    this.dialogOpen = false;
-    this.dialogClosedAt = Date.now();
-    if (this.planTimer !== null) { clearTimeout(this.planTimer); this.planTimer = null; }
-    const el = this.root?.querySelector?.('dialog.rpc-clean-dialog') as HTMLDialogElement | null;
-    if (el?.open && typeof el.close === 'function') el.close();
-    this.requestUpdate();
-    if (restoreFocus && this.dialogOpener) {
-      const sel = this.dialogOpener;
-      queueMicrotask(() => queueMicrotask(() => this.root.querySelector<HTMLElement>(sel)?.focus()));
-    }
-  }
-
-  /** After what was started from the dialog — unless that dialog is gone and
-   *  another one is open now (a slow answer, perhaps another robot's). */
-  private closeDialogIfOk(opKey: string, dialogNo: number): void {
-    if (this.dialogOpen && this.dialogNo === dialogNo && this.ops.error()?.key !== opKey) this.closeDialog(true);
   }
 
   /** v3.2 (U15): the map frame's width decides which labels fit. Measured
@@ -2020,16 +1459,6 @@ class RoombaPlusCard extends HTMLElement {
     }
   }
 
-  /** Open the native dialog modally once it is in the DOM. */
-  private syncDialog(): void {
-    const el = this.root.querySelector('dialog.rpc-clean-dialog') as HTMLDialogElement | null;
-    if (!el || el.open) return;
-    try {
-      if (typeof el.showModal === 'function') el.showModal();
-      else el.setAttribute('open', '');
-    } catch { el.setAttribute('open', ''); }
-  }
-
   /** v3.5 (V2): whether the rooms the last run left out can be cleaned now —
    *  only at rest, with the clean dialog's checks before a start. */
   private retryRooms(lang: string): RetryState | null {
@@ -2038,178 +1467,15 @@ class RoombaPlusCard extends HTMLElement {
     const R = robot(this._hass, this.robotName);
     const readiness = readinessRole(this._hass, this.robotName, R);
     const check = precheck({
-      lang, readiness, connectivity: connectivityRole(this._hass, this.robotName, R), draft: emptyDraft(), run: this.runOptions(R),
+      lang, readiness, connectivity: connectivityRole(this._hass, this.robotName, R), draft: emptyDraft(), run: this.clean.runOptions(R),
       notReadyText: readiness.notReady ? formatState(this._hass, readiness.notReady.entityId, readiness.notReady.slug) : null,
     });
     return { ...check, pending: this.ops.anyPending(HEADER_OPS) || this.justSent('retry'), busy: this.ops.busy('retry-rooms') };
   }
 
-  /** v3.5 (P1): send the quiet hours. They are the household's, and Roomba+
-   *  reads them back later, so the line above says what was sent. */
-  private async saveQuietHours(): Promise<void> {
-    const draft = this.quietDraft;
-    if (!draft || !quietReady(draft)) return;
-    const robotAtStart = this.activeRobot;
-    this.setPlanNote(null);
-    await this.runService('plan:quiet', 'roomba_plus', 'set_quiet_hours', { entity_id: robotAtStart, start: `${draft.start}:00`, end: `${draft.end}:00` });
-    if (this.activeRobot !== robotAtStart || this.ops.error()?.key === 'plan:quiet') return;
-    if (this.quietDraft === draft) this.quietDraft = null;
-    const before = this.quietSent?.robot === robotAtStart ? this.quietSent.before : JSON.stringify(this.schedulePlans?.quietHours ?? []);
-    this.quietSent = { robot: robotAtStart, start: draft.start, end: draft.end, before, until: Date.now() + 20 * 60 * 1000 };
-    this.setPlanNote({ kind: 'quiet', start: draft.start, end: draft.end });
-    this.focusPlanResult();
-    void this.reloadPlans();
-  }
-
-  private dialogProps(caps: import('./types.js').RobotCapabilities, segs: ReturnType<typeof segmentsRole>, lang: string) {
-    const R = robot(this._hass, this.robotName);
-    const repeat = R.st('button', 'repeat_mission');
-    const readiness = readinessRole(this._hass, this.robotName, R);
-    return {
-      lang,
-      locale: this._hass.language || 'en',
-      timeZone: this._hass.config?.time_zone,
-      entityId: this.activeRobot,
-      robotLabel: String(this._hass.states[this.activeRobot]?.attributes?.friendly_name ?? this.robotName),
-      draft: this.draft,
-      segs,
-      run: this.runOptions(R),
-      readiness,
-      connectivity: connectivityRole(this._hass, this.robotName, R),
-      favorites: favoriteList(this._hass, this.robotName),
-      canRepeat: !!repeat && repeat.state !== 'unavailable',
-      overdue: this.overdueRooms(),
-      hasSuggestions: caps.hasRoomsOverdue,
-      plan: this.plan,
-      hideRooms: this.config.show_rooms === false,
-      battery: batteryRole(this._hass, this.robotName, R)?.level ?? null,
-      docked: this._hass.states[this.activeRobot]?.state === 'docked',
-      notReadyText: readiness.notReady ? formatState(this._hass, readiness.notReady.entityId, readiness.notReady.slug) : null,
-      ops: this.ops,
-      confirmPending: this.confirmPending,
-    };
-  }
-
-  /**
-   * R3: ask `plan_clean` what the selection takes (integration ≥ 4.6.0),
-   * 400 ms after the last change; a late answer for an older selection is
-   * dropped. Zone runs have no plan.
-   */
-  private schedulePlan(): void {
-    if (this.planTimer !== null) { clearTimeout(this.planTimer); this.planTimer = null; }
-    const segs = this.segs();
-    const req = draftRequest(this.draft, segs.segments, this.activeRobot, segs.zonesWithRooms);
-    const has = !!this._hass?.services?.roomba_plus?.plan_clean;
-    if (!this.dialogOpen || !req || req.service !== 'clean_room' || !has) { this.plan = null; this.planKey = ''; return; }
-    const key = JSON.stringify(req.names);
-    if (key === this.planKey && this.plan && !this.plan.loading) return;
-    this.planKey = key;
-    this.plan = { loading: true, totalSec: null, end: null, withoutEstimate: [], batteryNeeded: null };
-    this.planTimer = setTimeout(() => {
-      this.planTimer = null;
-      callServiceWithResponse<{ total_sec?: number | null; end?: string | null; rooms_without_estimate?: string[]; battery_needed?: number | null }>(
-        this._hass, 'roomba_plus', 'plan_clean', { entity_id: this.activeRobot, room_name: req.names })
-        .then(r => {
-          if (this.planKey !== key) return;
-          this.plan = {
-            loading: false,
-            totalSec: typeof r?.total_sec === 'number' ? r.total_sec : null,
-            end: typeof r?.end === 'string' ? r.end : null,
-            withoutEstimate: Array.isArray(r?.rooms_without_estimate) ? r.rooms_without_estimate.map(String) : [],
-            batteryNeeded: typeof r?.battery_needed === 'number' ? r.battery_needed : null,
-          };
-          this.requestUpdate();
-        })
-        .catch(() => {
-          if (this.planKey !== key) return;
-          this.plan = null;          // no estimate — the start still works
-          this.requestUpdate();
-        });
-    }, 400);
-  }
-
   /** Start what the dialog holds: `clean_room` (rooms, Classic zones) in the
    *  tapped order, or `clean_zone` (Prime zones). Closes the dialog on
    *  success; a refusal stays in it with the integration's reason. */
-  /** The run's options as the robot offers them; suction only where the
-   *  select is a pick for the next start (Roomba+ 4.8 on) — before, it is
-   *  the robot's stored setting, and a run would change it for good. */
-  private runOptions(R?: RobotEntities): CleanOptionsRole['run'] {
-    const run = (R ? cleanOptionsRole(this._hass, this.robotName, R) : cleanOptionsRole(this._hass, this.robotName)).run;
-    const pick = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_PICK_FROM) ?? -1) >= 0;
-    return pick ? run : { ...run, suction: null };
-  }
-
-  private async runCleanRun(): Promise<void> {
-    const segs = this.segs();
-    // Only what the robot is offered now and fits the run's mode (review b3
-    // #11, b4): see forRun.
-    const run = this.runOptions();
-    const draft = { ...this.draft, options: forRun(this.draft.options, run) };
-    // I33: from Roomba+ 4.9.0b5 the suction goes with the start (see request).
-    const withStart = !!this.integrationVersion && (compareVersions(this.integrationVersion, SUCTION_WITH_START_FROM) ?? -1) >= 0;
-    // I34: only `clean_room` waits for the battery (the dialog offers it there).
-    const waitFor = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms)?.service === 'clean_room' && waitKept({
-      plan: this.plan, battery: batteryRole(this._hass, this.robotName)?.level ?? null,
-      readiness: readinessRole(this._hass, this.robotName),
-      docked: this._hass.states[this.activeRobot]?.state === 'docked',
-    }, !!draft.options.waitBattery);
-    const req = draftRequest(draft, segs.segments, this.activeRobot, segs.zonesWithRooms, withStart, waitFor);
-    if (!req) return;
-    // v3.4 b4 (#67): otherwise the suction is a pick the next start carries.
-    const suction = draft.options.suction && run.suction && !('suction_level' in req.data)
-      ? { id: run.suction.id, option: draft.options.suction } : null;
-    // R4: the state shown when the call goes out — that report predates it.
-    const entity = this.activeRobot;
-    const before = this._hass.states[entity];
-    const startedAt = Date.now();
-    const dialogNo = this.dialogNo;
-    const ok = await this.ops.run(CLEAN_RUN_OP, async () => {
-      if (suction) await callService(this._hass, 'select', 'select_option', { entity_id: suction.id, option: suction.option });
-      await callService(this._hass, 'roomba_plus', req.service, req.data);
-      return true;
-    }, { describeError: e => describeServiceError(this._hass, e) });
-    if (ok) {
-      // A start that waits for the battery is not a run yet: the header
-      // shows the wait (`waiting_start`) and the run when the robot goes.
-      if (!waitFor) {
-        this.runs.set(entity, {
-          entity, names: req.names, startedAt, seenActive: false,
-          reportedState: before?.state, reportedChangedAt: before?.last_changed,
-        });
-        this.advanceRuns();
-      }
-      this.draft = draftStarted(this.draft, draft.picked);
-      // Rooms tapped meanwhile are another run: they stay, and so does the
-      // dialog, as does one opened since.
-      if (this.draft.picked.length === 0 && this.dialogNo === dialogNo) this.closeDialog(false);
-      else this.schedulePlan();
-      this.requestUpdate();
-    }
-  }
-
-  /**
-   * R4: move every started run on with its robot's state (active-room-run.ts):
-   * it shows from the start until the robot is done, and goes when the robot
-   * never started. A quiet Home Assistant sends no update at the deadline, so
-   * a timer re-checks then.
-   */
-  private advanceRuns(): void {
-    if (this.runTimer !== null) { clearTimeout(this.runTimer); this.runTimer = null; }
-    const now = Date.now();
-    let next = Infinity;
-    for (const [entity, run] of [...this.runs]) {
-      const s = this._hass?.states[entity];
-      const r = advanceActiveRoomRun(run, s?.state, now, s?.last_changed);
-      if (r) { this.runs.set(entity, r); next = Math.min(next, nextActiveRoomRunDeadline(r)); }
-      else this.runs.delete(entity);
-    }
-    if (next !== Infinity) {
-      this.runTimer = setTimeout(() => { this.runTimer = null; this.advanceRuns(); this.requestUpdate(); },
-        Math.max(0, Math.min(next - now, 2 ** 31 - 1)));
-    }
-  }
-
   /** Repeat the last mission. */
   private async runRepeatLast(): Promise<void> {
     await this.runService('repeat-last', 'button', 'press', { entity_id: (robot(this._hass, this.robotName).id('button', 'repeat_mission') ?? '') });
