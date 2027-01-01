@@ -763,12 +763,20 @@ test.describe('fingers', () => {
 
 // v3.7: a disabled button drops the focus in a browser; it comes back once
 // the command is answered.
-test('Pause keeps the focus over its command, also where it is Resume then', async ({ page }) => {
+for (const nested of [false, true]) test(`Pause keeps the focus over its command, also where it is Resume then${nested ? ', inside another shadow root' : ''}`, async ({ page }) => {
   await openCard(page, { vacuum: 'cleaning' });
+  // Home Assistant's dashboards hold the cards in shadow roots.
+  if (nested) await page.evaluate(() => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    host.attachShadow({ mode: 'open' }).append(document.querySelector('roomba-plus-card')!);
+    (window as any).__card = host.shadowRoot!.querySelector('roomba-plus-card');
+  });
+  else await page.evaluate(() => { (window as any).__card = document.querySelector('roomba-plus-card'); });
   const pause = page.locator('roomba-plus-card [data-action="pause"]');
-  const focused = () => page.evaluate(() => (document.querySelector('roomba-plus-card')!.shadowRoot!.activeElement as HTMLElement | null)?.dataset.action ?? null);
+  const focused = () => page.evaluate(() => ((window as any).__card.shadowRoot!.activeElement as HTMLElement | null)?.dataset.action ?? null);
   const slow = () => page.evaluate(() => {
-    const el = document.querySelector('roomba-plus-card') as any;
+    const el = (window as any).__card;
     const wait = () => new Promise(r => { (window as any).__answer = r; });
     (window as any).__hass = { ...(window as any).__hass, callService: wait };
     el.hass = (window as any).__hass;
@@ -784,9 +792,9 @@ test('Pause keeps the focus over its command, also where it is Resume then', asy
   expect(await focused()).toBe('pause');
   // Paused at once: before the browser has dropped the focus.
   await page.evaluate(() => {
-    (document.querySelector('roomba-plus-card')!.shadowRoot!.activeElement as HTMLElement).click();
+    ((window as any).__card.shadowRoot!.activeElement as HTMLElement).click();
     const h = (window as any).__hass; const id = 'vacuum.i7';
-    (document.querySelector('roomba-plus-card') as any).hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: 'paused' } } };
+    ((window as any).__card).hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: 'paused' } } };
   });
   await answer();
   await expect.poll(focused).toBe('resume');

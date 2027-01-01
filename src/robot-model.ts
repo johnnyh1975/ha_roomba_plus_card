@@ -549,9 +549,11 @@ const isMode = (v: unknown): v is CleaningMode => typeof v === 'string' && (MODE
 
 /** A mop without brushes (Braava), as against a Combo. Roomba+ creates the
  *  main brush's sensor on a Braava too (its pad is counted there); the side
- *  brush's only where there are brushes. */
+ *  brush's only where there are brushes. A bin tells a Combo whose side brush
+ *  sensor is disabled: disabled entities are not there for the card. */
 export function isMopRobot(r: RobotEntities): boolean {
-  return !!r.st('sensor', 'mop_pad') && !r.st('sensor', 'part_edge_brush');
+  return !!r.st('sensor', 'mop_pad') && !r.st('sensor', 'part_edge_brush')
+    && !r.st('binary_sensor', 'bin_present') && !r.st('binary_sensor', 'bin_full');
 }
 
 export function cleanOptionsRole(hass: HomeAssistant, n: string, r: RobotEntities = robot(hass, n)): CleanOptionsRole {

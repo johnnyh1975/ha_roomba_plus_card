@@ -157,6 +157,11 @@ describe('what nobody can say is not claimed', () => {
     expect(text(el, '.rpc-plan-summary')).not.toMatch(/None planned|On/);
     expect(text(el, '.rpc-plan-summary')).toContain('Unavailable');
   });
+  it('plan: a paused schedule that is unavailable cannot be tapped, which would pause it again', async () => {
+    const el = await mount({ 'switch.a_schedule_hold': st('unavailable'), 'binary_sensor.a_schedule_hold_active': st('on') }, { default_tab: 'plan' });
+    expect(text(el, '.rpc-plan-master').trim()).toBe('Schedule Unavailable');
+    expect(q(el, '[data-hold-action]')).toBeNull();
+  });
   it('care: a status that is away is not an old Roomba+ or a disabled sensor', async () => {
     const at = async (states: Record<string, HAState>) => text(await mount(states, { default_tab: 'health' }), '.rpc-care-missing');
     expect(await at({ 'sensor.a_maintenance_status': st('unavailable') })).toBe('Roomba+ gives no maintenance status right now.');

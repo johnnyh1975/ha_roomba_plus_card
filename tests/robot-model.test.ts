@@ -597,6 +597,14 @@ describe('cleanOptionsRole.run', () => {
     expect(forRun(wet, run('mop'))).toMatchObject({ mode: null, wetness: '3' });
   });
 
+  it('a Combo whose side brush sensor is disabled is no Braava: it has a bin', () => {
+    const run = cleanOptionsRole(makeHass({
+      'vacuum.roomba': st('docked'), 'sensor.roomba_mop_pad': st('reusable'), 'binary_sensor.roomba_bin_present': st('on'),
+      'select.roomba_prime_cleaning_mode': st('vacuum', { options: ['vacuum', 'mop'] }),
+    }), 'roomba').run;
+    expect(run).toMatchObject({ modes: ['vacuum', 'mop'], currentMode: 'vacuum', sendMode: null });
+  });
+
   // The passes select's states are the integration's option strings
   // (select.py OPT_*): "Auto", "One pass", "Two passes" — not slugs.
   it('"as set" reads the passes select\'s real states; Auto is neither', () => {

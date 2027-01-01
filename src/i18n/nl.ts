@@ -440,7 +440,7 @@ export const nl: TranslationDict = {
   'plan.cancel': 'Annuleren',
   'plan.delete': 'Verwijderen',
   'plan.deleteConfirm': 'Echt verwijderen?',
-  'plan.changedElsewhere': 'Deze planning is intussen elders gewijzigd. Er is niets verzonden; de lijst toont hoe hij nu is.',
+  'plan.changedMeanwhile': 'De planningen zijn intussen gewijzigd. Er is niets verzonden; de lijst toont ze zoals ze nu zijn.',
   'plan.saved': 'Opgeslagen.',
   'plan.deleted': 'Verwijderd.',
   'plan.unconfirmed': 'Verzonden. De robot heeft het nog niet bevestigd — de lijst toont wat hij meldt.',

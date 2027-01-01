@@ -290,12 +290,18 @@ describe('a start that is not answered yet', () => {
     hass.callWS = (async (m: { type: string }) => m.type === 'call_service' ? never.promise : callWS(m as never)) as HomeAssistant['callWS'];
     el.hass = { ...hass };
     await press('[data-action="open-clean"]', '[data-clean-tab="favorites"]', '[data-fav-id]');
+    await press('[data-clean-tab="rooms"]', '[data-clean-seg]');
+    expect((q('[data-clean-start]') as HTMLButtonElement).disabled).toBe(true);
     await press('[data-clean-tab="suggestions"]');
     expect((q('[data-reset="overdue-clean"]') as HTMLButtonElement).disabled).toBe(true);
     expect((q('[data-action="start"]') as HTMLButtonElement).disabled).toBe(true);
     el.hass = { ...hass, states: { ...hass.states, 'vacuum.a': st('cleaning', { friendly_name: 'A' }) } };
     await flush(40);
     for (const a of ['pause', 'return_home']) expect((q(`[data-action="${a}"]`) as HTMLButtonElement).disabled, a).toBe(false);
+    // And each of them only for itself.
+    await press('[data-action="pause"]');
+    expect((q('[data-action="pause"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((q('[data-action="return_home"]') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
@@ -316,7 +322,7 @@ describe('a plan the app changed while the card shows the old one', () => {
     await press('[data-plan-delete]', '[data-plan-delete]');
     expect(calls).toEqual([]);
     expect(q('[data-plan-time]')).toBeNull();
-    expect(q('.rpc-plan-result')!.textContent).toContain('changed elsewhere');
+    expect(q('.rpc-plan-result')!.textContent).toContain('changed in the meantime');
     expect(q('[data-plan-edit="sat"]')!.textContent).toContain('3:00');
   });
 
@@ -326,6 +332,32 @@ describe('a plan the app changed while the card shows the old one', () => {
     change([sat('08:00', [{ id: 'm1/2', name: 'Hall', kind: 'room' }])]);
     await press('[data-plan-save]');
     expect(calls).toEqual([]);
+  });
+
+  it('nor is a day taken from another plan that has another time now', async () => {
+    const { press, calls, change, q } = await open();
+    const mon = (time: string) => ({ id: 'mon', enabled: true, days: ['mon'], time, rooms: [] });
+    change([sat('08:00'), mon('15:00')]);
+    await press('[data-tab="history"]', '[data-tab="plan"]', '[data-plan-edit="sat"]', '[data-plan-day="mon"]');
+    const replace = q('[data-plan-same-day="replace"]'); if (replace) await press('[data-plan-same-day="replace"]');
+    change([sat('08:00'), mon('19:00')]);
+    await press('[data-plan-save]');
+    expect(calls).toEqual([]);
+    await press('[data-plan-save]');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read without an answer does not keep the change from being sent', async () => {
+    let hang = false;
+    const rest = (async (url: string) => url.includes('/schedules') && hang ? new Promise(() => {})
+      : jsonResponse(url.includes('/schedules') ? { ...plansOf('b'), schedules: [sat('08:00')] } : [])) as HomeAssistant['fetchWithAuth'];
+    const { press, calls } = await household({ rest });
+    await press('[data-tab="plan"]', '[data-plan-edit="sat"]', '[data-plan-day="sun"]');
+    hang = true;
+    vi.useFakeTimers();
+    const pressed = press('[data-plan-save]');
+    await vi.advanceTimersByTimeAsync(6000); await pressed;
+    expect(calls).toHaveLength(1);
   });
 
   it('is read again when the Plan tab comes into view', async () => {

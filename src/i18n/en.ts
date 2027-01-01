@@ -454,7 +454,7 @@ export const en = {
   'plan.cancel': 'Cancel',
   'plan.delete': 'Delete',
   'plan.deleteConfirm': 'Really delete?',
-  'plan.changedElsewhere': 'This plan was changed elsewhere in the meantime. Nothing was sent; the list shows it as it is now.',
+  'plan.changedMeanwhile': 'The plans have changed in the meantime. Nothing was sent; the list shows them as they are now.',
   'plan.saved': 'Saved.',
   'plan.deleted': 'Deleted.',
   'plan.unconfirmed': 'Sent. The robot has not confirmed it yet — the list shows what it reports.',
