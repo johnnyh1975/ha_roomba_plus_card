@@ -58,6 +58,8 @@ export interface OpsView {
 }
 
 /** What stops a run or takes it over. */
+/** What stops the robot waits only for itself: any other command can take
+ *  long to answer. */
 const HALT_OPS = ['pause', 'return_home', 'stop'];
 /** Operation keys the header's buttons wait for. */
 export const HEADER_OPS = [...START_OPS, ...HALT_OPS, 'locate', 'cancel-waiting', 'skip-room'];
@@ -656,9 +658,6 @@ export function renderHeader(props: HeaderProps, m: HeaderModel = headerModel(pr
   const { ops } = props;
   const anyPending = ops.anyPending(HEADER_OPS);
   const waiting = ops.anySlow(HEADER_OPS);
-  // A start can take long to answer, and the robot is off by then: what
-  // stops it waits only for its own kind.
-  const halting = ops.anyPending(HALT_OPS);
   // v3.4 b3: a refused plan change shows in the plan editor, where it was tapped.
   const err0 = ops.error();
   const err = err0 && !err0.key.startsWith('plan:') ? err0 : null;
@@ -692,7 +691,7 @@ export function renderHeader(props: HeaderProps, m: HeaderModel = headerModel(pr
         const busy = ops.busy(a.action);
         return html`<button class="rpc-btn${a.primary ? ' rpc-btn-primary' : ''}${busy ? ' rpc-btn-loading' : ''}"
           data-action=${a.action}
-          ?disabled=${HALT_OPS.includes(a.action) ? halting : anyPending && a.action !== 'open-clean'}
+          ?disabled=${HALT_OPS.includes(a.action) ? ops.pending(a.action) : anyPending && a.action !== 'open-clean'}
           aria-busy=${busy ? 'true' : 'false'}
           aria-haspopup=${a.haspopup ? 'dialog' : nothing}>
           ${busy ? spinner() : icon(a.mdi, a.emoji)}<span>${a.label}</span>

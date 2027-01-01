@@ -12,7 +12,7 @@ const FOCUS_KEYS = [
   'data-plan-edit', 'data-plan-new', 'data-plan-day', 'data-plan-enabled', 'data-plan-save', 'data-plan-delete', 'data-plan-time',
   'data-plan-room', 'data-plan-freq', 'data-plan-wet', 'data-plan-name', 'data-attention', 'data-household-back',
   'data-robot-select', 'data-robot-pick', 'data-household-robot', 'data-history-retry', 'data-skip-room', 'data-retry-rooms', 'data-plan-same-day', 'data-quiet-edit', 'data-quiet-save', 'data-quiet-cancel', 'data-close', 'data-close-day', 'data-hold-action',
-  'data-clean-seg', 'data-clean-tab', 'data-clean-focus', 'data-clean-move', 'data-clean-opt', 'data-clean-open',
+  'data-clean-seg', 'data-clean-tab', 'data-clean-focus', 'data-clean-move', 'data-clean-opt', 'data-clean-open', 'data-clean-start',
 ];
 
 /** A selector that finds the focused control again after a re-render. */

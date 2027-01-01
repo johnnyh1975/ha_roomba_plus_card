@@ -441,7 +441,7 @@ export const it: TranslationDict = {
   'plan.cancel': 'Annulla',
   'plan.delete': 'Elimina',
   'plan.deleteConfirm': 'Eliminare davvero?',
-  'plan.changedElsewhere': 'Nel frattempo questo piano è stato modificato altrove. Non è stato inviato nulla; l’elenco lo mostra com’è ora.',
+  'plan.changedMeanwhile': 'Nel frattempo i piani sono cambiati. Non è stato inviato nulla; l’elenco li mostra come sono ora.',
   'plan.saved': 'Salvato.',
   'plan.deleted': 'Eliminato.',
   'plan.unconfirmed': 'Inviato. Il robot non l’ha ancora confermato: l’elenco mostra ciò che riporta.',

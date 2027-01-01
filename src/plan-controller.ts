@@ -40,6 +40,9 @@ export interface PlanHost {
 /** Per entity registry: more than one Prime robot of Roomba+ (review 2 #8). */
 const SEVERAL_PRIME = new WeakMap<object, boolean>();
 
+/** How long a write waits for the plans read once more. */
+const READ_AGAIN_MS = 5000;
+
 /** The plan behind the editor is another one by now. */
 class PlanChanged extends Error {}
 
@@ -328,13 +331,13 @@ export class PlanController {
         if (err?.key.startsWith('plan:')) {
           this.setNote({ kind: 'error', message: err.message });
           this.host.ops.dismissError();
-        } else if (!gone) this.setNote({ kind: 'error', message: this.changedText() });
+        } else if (!gone && set?.source === 'integration') this.setNote({ kind: 'error', message: this.changedText() });
       }
     }
     this.host.requestUpdate();
   }
 
-  private changedText(): string { return t(resolveLang(this.host.hass.language), 'plan.changedElsewhere'); }
+  private changedText(): string { return t(resolveLang(this.host.hass.language), 'plan.changedMeanwhile'); }
 
   /** The Plan tab comes into view: read the plans again. A Classic robot's
    *  calendar tells only of its next run, so a change in the app to another
@@ -342,12 +345,20 @@ export class PlanController {
   shown(): void { if (this.set) this.sig = ''; }
 
   /** The plan to change or delete, read once more: what is sent holds its id
-   *  and, with changed rooms, all its rooms. Throws when it is another now;
-   *  without an answer the write goes on as it is. */
-  private async stillThere(client: MissionApiClient, draft: PlanDraft): Promise<void> {
-    if (!draft.was) return;
-    const now = await client.fetchSchedules().then(j => j === undefined ? null : parseSchedules(j)).catch(() => null);
-    if (now && !draftCurrent(now, draft)) throw new PlanChanged();
+   *  and, with changed rooms, all its rooms. A save may also take days from
+   *  other plans (`from`: the plans its question was asked about). Throws
+   *  when they are others now; without an answer in time the write goes on
+   *  as it is. */
+  private async stillThere(client: MissionApiClient, draft: PlanDraft, from: PlanSet | null): Promise<void> {
+    const taken = (s: PlanSet) => JSON.stringify(sameDay(s, draft).taken);
+    if (!draft.was && !(from && sameDay(from, draft).taken.length)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const now = await Promise.race([
+      client.fetchSchedules().then(j => j === undefined ? null : parseSchedules(j)).catch(() => null),
+      new Promise<null>(r => { timer = setTimeout(() => r(null), READ_AGAIN_MS); }),
+    ]);
+    clearTimeout(timer);
+    if (now && (!draftCurrent(now, draft) || (from && taken(now) !== taken(from)))) throw new PlanChanged();
   }
 
   /** v3.4 b3: read the plans again, now (after a write: ids change). */
@@ -411,11 +422,11 @@ export class PlanController {
   /** v3.4 b3: run schedule actions one after the other, as one operation.
    *  Returns the answer to the last write and that call, or undefined when
    *  one was refused (the reason shows in the editor). */
-  private runCalls(key: string, calls: ScheduleCall[], draft: PlanDraft): Promise<{ answer: SaveAnswer | null; call: ScheduleCall | null } | undefined> {
+  private runCalls(key: string, calls: ScheduleCall[], draft: PlanDraft, from: PlanSet | null = null): Promise<{ answer: SaveAnswer | null; call: ScheduleCall | null } | undefined> {
     const hass = this.host.hass;
     const client = this.host.client();
     return this.host.ops.run(key, async () => {
-      await this.stillThere(client, draft);
+      await this.stillThere(client, draft, from);
       let answer: SaveAnswer | null = null;
       let call: ScheduleCall | null = null;
       for (const c of calls) {
@@ -436,7 +447,7 @@ export class PlanController {
     this.setNote(null);
     if (!calls.length) { this.draft = null; this.host.requestUpdate(); return; }
     const robotAtStart = this.host.robotId;
-    const done = await this.runCalls('plan:save', calls, draft);
+    const done = await this.runCalls('plan:save', calls, draft, set);
     if (this.host.robotId !== robotAtStart) return;
     this.keepError(draft, done);
     if (done) {

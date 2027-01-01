@@ -306,7 +306,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
   const req = request(draft, segs.segments, p.entityId, segs.zonesWithRooms);
   const check = precheck(p);
   const busy = ops.busy(CLEAN_RUN_OP);
-  const pending = ops.pending(CLEAN_RUN_OP);
+  const pending = ops.anyPending(START_OPS);
   const err = ops.error();
   const tab = (id: CleanDraft['tab'], key: Parameters<typeof t>[1]) => html`
     <button class="rpc-clean-tab${draft.tab === id ? ' rpc-clean-tab--on' : ''}" data-clean-tab=${id}
@@ -344,7 +344,7 @@ export function renderCleanDialog(p: CleanDialogProps): TemplateResult {
               [{ v: null, text: t(lang, 'clean.startNow') }, { v: 'true' as const, text: t(lang, 'clean.startCharged') }],
               draft.options.waitBattery ? 'true' : null, 'waitBattery')}` : nothing}
           ${err && err.key === CLEAN_RUN_OP ? html`<div class="rpc-send-error" role="alert">${err.message}</div>`
-            : ops.slow(CLEAN_RUN_OP) ? html`<div class="rpc-send-waiting">${t(lang, 'card.stillWaiting')}</div>` : nothing}
+            : ops.anySlow(START_OPS) ? html`<div class="rpc-send-waiting">${t(lang, 'card.stillWaiting')}</div>` : nothing}
           <div class="rpc-clean-actions">
             ${picked.length ? html`<button class="rpc-btn rpc-btn-quiet" data-clean-clear>${t(lang, 'clean.clear')}</button>` : nothing}
             <button class="rpc-btn rpc-btn-primary${busy ? ' rpc-btn-loading' : ''}" data-clean-start

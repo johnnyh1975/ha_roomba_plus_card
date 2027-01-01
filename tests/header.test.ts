@@ -1070,7 +1070,7 @@ describe('header — v3.1 honest header', () => {
   });
   it('B2: a pending command disables the header buttons at once, the spinner waits', () => {
     const html = render({ 'vacuum.roomba': st('cleaning') }, { ops: fakeOps({ pending: ['pause'] }) });
-    expect(html.match(/<button[^>]*data-action="return_home"[^>]*>/)?.[0]).toContain('disabled');
+    expect(html.match(/<button[^>]*data-action="pause"[^>]*>/)?.[0]).toContain('disabled');
     expect(html).not.toContain('rpc-spinner');
   });
 });

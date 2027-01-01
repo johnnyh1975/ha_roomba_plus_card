@@ -242,7 +242,9 @@ function summary(props: PlanProps): TemplateResult {
     // "None planned" only when something says so.
     : t(lang, nextRunAway(hass, n) ? 'header.stateUnavailable' : 'plan.noNext');
   const pending = props.pending('hold');
-  const holdAway = !!holdSwitch && !held && switchState(hass.states[holdSwitch]) === null;
+  // Also while it is held: that is told by a sensor which stays, and a tap
+  // would send the other direction.
+  const holdAway = !!holdSwitch && switchState(hass.states[holdSwitch]) === null;
   // v3.7: a next run the header names already is not said twice.
   const said = !held && !!next && !!props.nextInHeader;
   if (said && !holdSwitch) return html``;
