@@ -170,7 +170,7 @@ jobs:
       # without its file (Roomba+ 4.9.1b1 did).
       - name: Create the release as a draft, with the card
         id: release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           # The commit that was built — not the default branch. Without it a
